@@ -98,7 +98,7 @@
             <div class="animate-spin rounded-full h-14 w-14 border-b-4 border-blue-600 mb-5"></div>
             <h3 class="text-xl font-bold text-blue-900 mb-1">กำลังอัปเดตข้อมูล SRTD</h3>
             <p id="loadingText" class="text-sm text-gray-500 font-medium">กรุณารอสักครู่...</p>
-            <button id="btnRetryLoad" onclick="loadData(3, lastLoadPreserveState)" class="hidden mt-6 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition duration-300 shadow-md flex items-center justify-center gap-2">
+            <button id="btnRetryLoad" onclick="loadData(3, lastLoadPreserveState, lastLoadShowToast)" class="hidden mt-6 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition duration-300 shadow-md flex items-center justify-center gap-2">
                 <span>🔄</span> ลองโหลดใหม่อีกครั้ง
             </button>
         </div>
@@ -255,26 +255,28 @@
 
     <main class="max-w-7xl mx-auto p-4 md:p-6 space-y-6 relative z-10">
 
-        <!-- 🌟 แท็บแสดงผลการกรองข้อมูลรวม + ปุ่มรีเฟรชข้อมูลและเวลาอัปเดตล่าสุด 🌟 -->
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <!-- 🌟 แท็บแสดงผลการกรองข้อมูลรวม (ปีงบประมาณ + หน่วยงาน + ปุ่มรีเฟรชข้อมูล) 🌟 -->
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
             <div>
                 <h2 id="dashboard-title" class="text-lg font-bold text-blue-900 flex items-center gap-2">
-                    📊 สรุปภาพรวม SRTD ประจำปีงบประมาณ พ.ศ. 2569
+                    📊 สรุปภาพรวม SRTD (ทุกปีงบประมาณ)
                 </h2>
                 <p id="lastSyncTime" class="text-xs text-gray-500 mt-1">🕒 อัปเดตล่าสุด: กำลังโหลดข้อมูล...</p>
             </div>
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto no-print">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full xl:w-auto no-print flex-wrap">
                 <button type="button" id="btnManualRefresh" onclick="manualRefreshData()" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-800 border-2 border-blue-200 rounded-lg text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">
                     <span>🔄</span> รีเฟรชข้อมูล
                 </button>
-                <div class="flex items-center gap-2 w-full sm:w-auto">
-                    <label class="text-sm font-medium text-gray-600 hidden xl:block whitespace-nowrap">ดูข้อมูลเฉพาะ:</label>
-                    <select id="globalFilterCategory" onchange="applyGlobalFilter()" class="w-full sm:w-auto border-2 border-blue-200 rounded-lg px-4 py-2 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-blue-50 font-bold text-blue-900 shadow-sm transition hover:bg-blue-100 cursor-pointer">
-                        <option value="">🌍 ภาพรวม (กกท. และ สมาคมกีฬาฯ)</option>
-                        <option value="กกท.">🏢 โดย การกีฬาแห่งประเทศไทย</option>
-                        <option value="สมาคมกีฬา">🏅 โดย สมาคมกีฬาแห่งประเทศไทย</option>
-                    </select>
-                </div>
+                <select id="globalFilterYear" onchange="applyGlobalFilter()" class="w-full sm:w-auto border-2 border-indigo-200 rounded-lg px-4 py-2 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-indigo-50 font-bold text-indigo-900 shadow-sm transition hover:bg-indigo-100 cursor-pointer">
+                    <option value="" selected>📅 รวมทุกปีงบประมาณ</option>
+                    <option value="2569">📅 ปีงบประมาณ พ.ศ. 2569</option>
+                    <option value="2570">📅 ปีงบประมาณ พ.ศ. 2570</option>
+                </select>
+                <select id="globalFilterCategory" onchange="applyGlobalFilter()" class="w-full sm:w-auto border-2 border-blue-200 rounded-lg px-4 py-2 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-blue-50 font-bold text-blue-900 shadow-sm transition hover:bg-blue-100 cursor-pointer">
+                    <option value="">🌍 ภาพรวม (กกท. และ สมาคมกีฬาฯ)</option>
+                    <option value="กกท.">🏢 โดย การกีฬาแห่งประเทศไทย</option>
+                    <option value="สมาคมกีฬา">🏅 โดย สมาคมกีฬาแห่งประเทศไทย</option>
+                </select>
             </div>
         </div>
 
@@ -366,10 +368,10 @@
                 </div>
             </div>
 
-            <!-- แผนผังระยะเวลา (Timeline) -->
+            <!-- 🌟 แผนผังระยะเวลาดำเนินโครงการตามปีงบประมาณ (ต.ค. – ก.ย.) 🌟 -->
             <div id="timeline-section" class="bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col print:break-inside-avoid">
-                <div class="p-4 border-b border-gray-100 flex justify-between items-center">
-                    <h3 class="font-bold text-blue-900 flex items-center gap-2">🗓️ แผนผังระยะเวลาดำเนินโครงการ (Timeline)</h3>
+                <div class="p-4 border-b border-gray-100 flex flex-col sm:flex-row justify-between sm:items-center gap-2">
+                    <h3 class="font-bold text-blue-900 flex items-center gap-2">🗓️ แผนผังระยะเวลาดำเนินโครงการ (ปีงบประมาณ ต.ค. – ก.ย.)</h3>
                     <div class="flex gap-4 text-xs text-gray-500">
                         <div class="flex items-center gap-1"><div class="w-3 h-3 bg-blue-500 rounded-sm"></div> อยู่ระหว่างดำเนินการ</div>
                         <div class="flex items-center gap-1"><div class="w-3 h-3 bg-green-500 rounded-sm"></div> เสร็จสิ้น</div>
@@ -381,6 +383,9 @@
                         <thead>
                             <tr class="bg-gray-50 text-gray-600 border-b">
                                 <th class="p-2 border-r min-w-[200px] max-w-[250px]">ชื่อโครงการ / รหัส</th>
+                                <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">ต.ค.</th>
+                                <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">พ.ย.</th>
+                                <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">ธ.ค.</th>
                                 <th class="p-2 border-r text-center w-[6%]">ม.ค.</th>
                                 <th class="p-2 border-r text-center w-[6%]">ก.พ.</th>
                                 <th class="p-2 border-r text-center w-[6%]">มี.ค.</th>
@@ -390,9 +395,6 @@
                                 <th class="p-2 border-r text-center w-[6%]">ก.ค.</th>
                                 <th class="p-2 border-r text-center w-[6%]">ส.ค.</th>
                                 <th class="p-2 border-r text-center w-[6%]">ก.ย.</th>
-                                <th class="p-2 border-r text-center w-[6%]">ต.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%]">พ.ย.</th>
-                                <th class="p-2 border-r text-center w-[6%]">ธ.ค.</th>
                             </tr>
                         </thead>
                         <tbody id="timelineBody" class="divide-y divide-gray-100">
@@ -508,22 +510,31 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 print:grid-cols-2">
                 <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center">
                     <div>
-                        <p class="text-sm text-gray-500 font-medium">อัตราการเบิกจ่ายงบประมาณรวมทั้งระบบ</p>
+                        <p class="text-sm text-gray-500 font-medium">อัตราการเบิกจ่ายงบประมาณรวม (<span class="analytics-year-label">ทุกปีงบประมาณ</span>)</p>
                         <h3 id="analytics-budget-percent" class="text-3xl font-bold text-blue-600 mt-1">0%</h3>
                     </div>
                     <div class="text-4xl opacity-80">💰</div>
                 </div>
                 <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center">
                     <div>
-                        <p class="text-sm text-gray-500 font-medium">อัตราความสำเร็จผู้ผ่านการอบรมรวมทั้งระบบ</p>
+                        <p class="text-sm text-gray-500 font-medium">อัตราความสำเร็จผู้ผ่านการอบรม (<span class="analytics-year-label">ทุกปีงบประมาณ</span>)</p>
                         <h3 id="analytics-people-percent" class="text-3xl font-bold text-green-600 mt-1">0%</h3>
                     </div>
                     <div class="text-4xl opacity-80">👥</div>
                 </div>
             </div>
 
+            <!-- 🌟 กราฟเปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 vs พ.ศ. 2570) 🌟 -->
             <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 w-full print:break-inside-avoid">
-                <h3 class="font-bold text-blue-900 mb-4 flex items-center gap-2">📈 ความหนาแน่นของการจัดโครงการรายเดือน (Peak Season)</h3>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <h3 class="font-bold text-blue-900 flex items-center gap-2">📊 เปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 vs พ.ศ. 2570)</h3>
+                    <span id="year-compare-summary" class="text-xs text-gray-500">ข้อมูลเปรียบเทียบรวมทั้งระบบ</span>
+                </div>
+                <div class="relative h-64 flex justify-center"><canvas id="yearCompareChart"></canvas></div>
+            </div>
+
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 w-full print:break-inside-avoid">
+                <h3 class="font-bold text-blue-900 mb-4 flex items-center gap-2">📈 ความหนาแน่นของการจัดโครงการรายเดือนตามปีงบประมาณ (ต.ค. – ก.ย.)</h3>
                 <div class="relative h-64 flex justify-center"><canvas id="monthlyDensityChart"></canvas></div>
             </div>
 
@@ -539,7 +550,7 @@
             </div>
             
             <div class="bg-gradient-to-r from-blue-50 to-white border-l-4 border-yellow-500 p-6 rounded-xl shadow-sm print:break-before-page">
-                <h3 class="text-xl font-bold text-blue-900 mb-4 flex items-center gap-2">💡 สรุปวิเคราะห์การบริหารงบประมาณ</h3>
+                <h3 class="text-xl font-bold text-blue-900 mb-4 flex items-center gap-2">💡 สรุปวิเคราะห์การบริหารงบประมาณ (<span class="analytics-year-label">ทุกปีงบประมาณ</span>)</h3>
                 <div id="smart-insights-text" class="space-y-6">
                     <p class="text-gray-500">กำลังประมวลผลข้อมูล...</p>
                 </div>
@@ -635,7 +646,7 @@
                     <div id="pdf-drop-area" class="mb-6 bg-blue-50 drag-area p-6 rounded-xl flex flex-col items-center justify-center text-center cursor-pointer border-2 border-dashed border-blue-300 transition-all hover:bg-blue-100 relative overflow-hidden">
                         <div class="text-3xl mb-2">📄</div>
                         <h3 class="font-bold text-blue-900 mb-1">ลากไฟล์ PDF ประกาศอนุมัติมาวางที่นี่</h3>
-                        <p class="text-xs text-blue-600 mb-3">หรือคลิกเพื่อเลือกไฟล์ (ระบบจะอ่านเอกสารและกรอกข้อมูลฟอร์มให้อัตโนมัติ)</p>
+                        <p class="text-xs text-blue-600 mb-3">รองรับรหัสปี 2569 (NSDF-69-01/) และปี 2570 (NSDF-70-01/) อัตโนมัติ</p>
                         <input type="file" id="pdfFileInput" accept=".pdf" class="hidden">
                         <button type="button" onclick="document.getElementById('pdfFileInput').click()" class="bg-white border border-blue-300 text-blue-700 px-4 py-1.5 rounded-lg text-sm font-bold shadow-sm hover:bg-blue-50 transition">
                             เลือกไฟล์ PDF
@@ -647,11 +658,12 @@
                     
                     <form id="projectForm" class="space-y-6">
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">รหัส ID โครงการ <span class="text-red-500">*</span> <span class="text-xs text-gray-500 font-normal">(กรอกตัวเลข 5 หลักหลังเครื่องหมาย /)</span></label>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">รหัส ID โครงการ <span class="text-red-500">*</span> <span class="text-xs text-gray-500 font-normal">(เลือกปีงบประมาณ และกรอกตัวเลข 5 หลักหลังเครื่องหมาย /)</span></label>
                             <div class="flex shadow-sm rounded-lg">
-                                <span class="inline-flex items-center px-3 sm:px-4 rounded-l-lg border border-r-0 border-gray-300 bg-gray-100 text-gray-600 font-mono text-sm sm:text-base font-bold">
-                                    NSDF-69-01/
-                                </span>
+                                <select id="projectIdPrefix" class="inline-flex items-center px-2.5 sm:px-3 rounded-l-lg border border-r-0 border-gray-300 bg-blue-50 text-blue-900 font-mono text-sm sm:text-base font-bold focus:ring-blue-500 focus:border-blue-500 cursor-pointer">
+                                    <option value="NSDF-70-01/">NSDF-70-01/</option>
+                                    <option value="NSDF-69-01/">NSDF-69-01/</option>
+                                </select>
                                 <input type="text" id="projectIdInput" maxlength="5" minlength="5" pattern="\d{5}" inputmode="numeric" required placeholder="02142" class="flex-1 border border-gray-300 rounded-none rounded-r-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 font-mono text-lg tracking-widest transition-all">
                             </div>
                             <p id="idSearchHint" class="text-xs text-emerald-600 mt-1 hidden">✓ พบข้อมูลโครงการเดิมในระบบ (ดึงข้อมูลให้แล้ว)</p>
@@ -668,7 +680,7 @@
                         <div id="subCategoryDiv" class="hidden">
                             <label id="subCategoryLabel" class="block text-sm font-medium text-gray-700 mb-1">2. หลักสูตร / สมาคม (หมวดหมู่ย่อย) <span class="text-red-500">*</span></label>
                             <div class="relative">
-                                <input type="text" id="subCategory" list="subCategoryOptions" required autocomplete="off" class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all" placeholder="คลิกเพื่อเลือก หรือพิมพ์ค้นหารายชื่อ...">
+                                <input type="text" id="subCategory" list="subCategoryOptions" required autocomplete="off" class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all" placeholder="คลิกเพื่อเลือก หรือพิมพ์ชื่อหลักสูตรใหม่ได้ทันที...">
                                 <datalist id="subCategoryOptions"></datalist>
                             </div>
                         </div>
@@ -739,7 +751,7 @@
                     <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col md:flex-row justify-between items-center gap-3">
                         <div class="text-sm text-blue-800">
                             <p class="font-bold">คำแนะนำก่อนนำเข้าข้อมูล:</p>
-                            <p>กรุณาดาวน์โหลดไฟล์ Template ต้นแบบ เพื่อนำไปกรอกข้อมูลให้ครบถ้วนก่อนทำการอัปโหลดเข้าระบบ</p>
+                            <p>กรุณาดาวน์โหลดไฟล์ Template ต้นแบบ (รองรับรหัสทั้งปี 2569 และ 2570) เพื่อกรอกข้อมูลก่อนอัปโหลด</p>
                         </div>
                         <button type="button" onclick="downloadTemplate()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg shadow whitespace-nowrap">
                             📥 โหลดไฟล์ Template
@@ -803,6 +815,7 @@
         let budgetChartInstance = null;
         let agencyChartInstance = null;
         let monthlyDensityChartInstance = null;
+        let yearCompareChartInstance = null;
 
         let isAdminActive = false;
         const ADMIN_PIN = "123456";
@@ -811,6 +824,10 @@
         let uploadedPdfName = null;
         let toastTimer = null;
         let lastLoadPreserveState = false;
+        let lastLoadShowToast = false;
+
+        // ลำดับเดือนตามปีงบประมาณไทย (ต.ค. – ก.ย.)
+        const FISCAL_MONTH_LABELS = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
 
         Chart.register(ChartDataLabels);
 
@@ -835,7 +852,65 @@
             return match ? match[1] : '';
         }
 
-        // อัปเดตเวลาซิงก์ข้อมูลล่าสุดบนแถบด้านบน
+        // แปลงวันที่แบบ Local Time ป้องกันปัญหาคลาดเคลื่อนจาก Timezone
+        function parseDateSafe(dateStr) {
+            const s = String(dateStr || '').trim();
+            if (!s || s === '-') return null;
+            const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            const d = new Date(s);
+            return isNaN(d.getTime()) ? null : d;
+        }
+
+        // จำแนกปีงบประมาณจากรหัส ID (NSDF-69- / NSDF-70-) พร้อมสำรองจากวันที่เริ่มต้น
+        function getFiscalYear(item) {
+            const idStr = String(item.ID || '').trim();
+            const match = idStr.match(/NSDF\s*-\s*(\d{2})\s*-/i);
+            if (match) {
+                return '25' + match[1];
+            }
+            const dt = parseDateSafe(item.Start_Date);
+            if (dt) {
+                const fy = dt.getMonth() >= 9 ? dt.getFullYear() + 544 : dt.getFullYear() + 543;
+                return String(fy);
+            }
+            return '';
+        }
+
+        function getFiscalYearBadgeHtml(item) {
+            const fy = getFiscalYear(item);
+            if (fy === '2570') {
+                return `<span class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-indigo-100 text-indigo-700">ปี 70</span>`;
+            }
+            if (fy === '2569') {
+                return `<span class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-slate-100 text-slate-600">ปี 69</span>`;
+            }
+            return fy ? `<span class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-gray-100 text-gray-600">ปี ${fy.slice(-2)}</span>` : '';
+        }
+
+        function getFiscalMonthIndex(calendarMonth) {
+            return (calendarMonth + 3) % 12; // ต.ค.(9)->0, พ.ย.(10)->1, ธ.ค.(11)->2, ม.ค.(0)->3 ... ก.ย.(8)->11
+        }
+
+        function getYearFilteredData(dataset) {
+            const yearFilter = document.getElementById('globalFilterYear').value;
+            if (!yearFilter) return [...dataset];
+            return dataset.filter(item => getFiscalYear(item) === yearFilter);
+        }
+
+        function updateDashboardHeaderTitle() {
+            const yearFilter = document.getElementById('globalFilterYear').value;
+            const categoryFilter = document.getElementById('globalFilterCategory').value;
+            const yearText = yearFilter ? `ประจำปีงบประมาณ พ.ศ. ${yearFilter}` : '(ทุกปีงบประมาณ)';
+            const agencyText = categoryFilter === 'กกท.' ? ' (กกท.)' : categoryFilter === 'สมาคมกีฬา' ? ' (สมาคมกีฬาฯ)' : '';
+            document.getElementById('dashboard-title').innerHTML = `📊 สรุปภาพรวม SRTD${agencyText} ${yearText}`;
+
+            const shortYearText = yearFilter ? `ปีงบประมาณ พ.ศ. ${yearFilter}` : 'ทุกปีงบประมาณ';
+            document.querySelectorAll('.analytics-year-label').forEach(el => {
+                el.innerText = shortYearText;
+            });
+        }
+
         function updateLastSyncTimestamp() {
             const el = document.getElementById('lastSyncTime');
             if (!el) return;
@@ -845,9 +920,8 @@
             el.innerText = `🕒 อัปเดตล่าสุด: ${dateStr} เวลา ${timeStr} น.`;
         }
 
-        // ปุ่มรีเฟรชข้อมูลด้วยตนเอง (ไม่หลุดจากโหมดแอดมินและคงหน้า/ตัวกรองเดิม)
         function manualRefreshData() {
-            loadData(3, true);
+            loadData(3, true, true);
         }
 
         function showToast(message, isError = false) {
@@ -1047,7 +1121,16 @@
                 activeBtn.className = "px-3 sm:px-4 py-2 rounded-md font-bold text-xs sm:text-sm bg-yellow-500 text-blue-900 shadow transition";
                 if (tabName === 'form' && !isAdminActive) activeBtn.classList.add('hidden');
             }
-            if(tabName === 'dashboard' || tabName === 'analytics') loadData(3, false);
+
+            if (tabName === 'form') {
+                const yearFilter = document.getElementById('globalFilterYear').value;
+                const prefixEl = document.getElementById('projectIdPrefix');
+                if (prefixEl && !document.getElementById('projectIdInput').value) {
+                    prefixEl.value = (yearFilter === '2569') ? 'NSDF-69-01/' : 'NSDF-70-01/';
+                }
+            }
+
+            if(tabName === 'dashboard' || tabName === 'analytics') loadData(3, true, false);
             
             if(tabName === 'map') {
                 if(!mapInstance) initMap();
@@ -1090,7 +1173,22 @@
             }
         }
 
-        const satCourses = ["การเพิ่มศักยภาพในการบริหารจัดการกีฬาไปสู่ความเป็นเลิศฯ (ธรรมาภิบาล)", "การจัดการกีฬาขั้นสูงตามแนวทาง International Olympic Academy", "การพัฒนานักจัดระดับความพิการ (National Classifier)", "การพัฒนาบุคลากรกีฬาสู่นักบริหารจัดการองค์กรกีฬาเพื่อความยั่งยืน", "การสร้างมาตรฐานบุคลากรกีฬาสู่ผู้นำกีฬา"];
+        // ชุดหลักสูตร กกท. แยกตามปีงบประมาณ (พร้อมเพิ่มชื่อหลักสูตรใหม่ปี 2570 ได้ทันที)
+        const satCourses2569 = [
+            "การเพิ่มศักยภาพในการบริหารจัดการกีฬาไปสู่ความเป็นเลิศฯ (ธรรมาภิบาล)",
+            "การจัดการกีฬาขั้นสูงตามแนวทาง International Olympic Academy",
+            "การพัฒนานักจัดระดับความพิการ (National Classifier)",
+            "การพัฒนาบุคลากรกีฬาสู่นักบริหารจัดการองค์กรกีฬาเพื่อความยั่งยืน",
+            "การสร้างมาตรฐานบุคลากรกีฬาสู่ผู้นำกีฬา"
+        ];
+        const satCourses2570 = [
+            ...satCourses2569
+        ];
+
+        function getSatCoursesForId(prefixOrId) {
+            return String(prefixOrId || '').includes('-70-') ? satCourses2570 : satCourses2569;
+        }
+
         const associations = ["ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์ สมาคมกีฬา", "สมาคมกีฬากระดานโต้คลื่นแห่งประเทศไทย", "สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬากอล์ฟแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬากาบัดดี้แห่งประเทศไทย", "สมาคมกีฬากีฬาไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาขี่ม้าแห่งประเทศไทย", "สมาคมกีฬาคนพิการทางสมองแห่งประเทศไทย", "สมาคมกีฬาคนพิการแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาคนหูหนวกแห่งประเทศไทย", "สมาคมกีฬาคริกเก็ตแห่งประเทศไทย", "สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย", "สมาคมกีฬาคาราเต้แห่งประเทศไทย", "สมาคมกีฬาคิกบ็อกซิ่งแห่งประเทศไทย", "สมาคมกีฬาคูราชแห่งประเทศไทย", "สมาคมกีฬางัดข้อแห่งประเทศไทย", "สมาคมกีฬาจักรยานแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาจานร่อนแห่งประเทศไทย", "สมาคมกีฬาชักกะเย่อแห่งประเทศไทย", "สมาคมกีฬาซอฟท์บอลแห่งประเทศไทย", "สมาคมกีฬาซอฟท์เทนนิสแห่งประเทศไทย", "สมาคมกีฬาซูโม่แห่งประเทศไทย", "สมาคมกีฬาดำน้ำแห่งประเทศไทย", "สมาคมกีฬาตะกร้อแห่งประเทศไทย", "สมาคมกีฬาทางน้ำแห่งประเทศไทย", "สมาคมกีฬาทางอากาศและการบินแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาบริดจ์แห่งประเทศไทย", "สมาคมกีฬาบาสเกตบอลแห่งประเทศไทย", "สมาคมกีฬาบิลเลียดแห่งประเทศไทย", "สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย", "สมาคมกีฬาปันจักสีลัตแห่งประเทศไทย", "สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย", "สมาคมกีฬาผู้เปลี่ยนอวัยวะแห่งประเทศไทย", "สมาคมกีฬาพาวเวอร์ลิฟติ้งแห่งประเทศไทย", "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร", "สมาคมกีฬาฟิกเกอร์และสปีดสเก็ตติ้งแห่งประเทศไทย", "สมาคมกีฬาฟุตวอลเลย์แห่งประเทศไทย", "สมาคมกีฬามวยปล้ำแห่งประเทศไทย", "สมาคมกีฬามวยสากลแห่งประเทศไทย", "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร", "สมาคมกีฬามิกซ์มาเชียลอาร์ตแห่งประเทศไทย", "สมาคมกีฬายกน้ำหนักสมัครเล่นแห่งประเทศไทย", "สมาคมกีฬายิงธนูแห่งประเทศไทย", "สมาคมกีฬายิงปืนรณยุทธแห่งประเทศไทย", "สมาคมกีฬายิงปืนแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬายิงเป้าบินแห่งประเทศไทย", "สมาคมกีฬายิมนาสติกแห่งประเทศไทย", "สมาคมกีฬายูยิตสูแห่งประเทศไทย", "สมาคมกีฬายูโดแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬารักบี้ฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาลอนเทนนิสแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาลอนโบวล์สแห่งประเทศไทย", "สมาคมกีฬาลีลาศแห่งประเทศไทย", "สมาคมกีฬาวินด์เซิร์ฟแห่งประเทศไทย", "สมาคมกีฬาวูซูแห่งประเทศไทย", "สมาคมกีฬาวู้ดบอลแห่งประเทศไทย", "สมาคมกีฬาสกีและสโนว์บอร์ดแห่งประเทศไทย", "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชุปถัมภ์", "สมาคมกีฬาสเปเชียลโอลิมปิคไทยแห่งประเทศไทย", "สมาคมกีฬาหมากรุกสากลแห่งประเทศไทย", "สมาคมกีฬาหมากรุกเซี่ยงฉีแห่งประเทศไทย", "สมาคมกีฬาหมากล้อมแห่งประเทศไทย", "สมาคมกีฬาอีสปอร์ตแห่งประเทศไทย", "สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย", "สมาคมกีฬาฮอกกี้แห่งประเทศไทย", "สมาคมกีฬาเจ็ตสกีแห่งประเทศไทย ในพระอุปถัมภ์ของทูลกระหม่อมหญิงอุบลรัตนราชกัญญาสิริวัฒนาพรรณวดี", "สมาคมกีฬาเชียร์แห่งประเทศไทย", "สมาคมกีฬาเทคบอลแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "สมาคมกีฬาเทเบิลเทนนิสแห่งประเทศไทย", "สมาคมกีฬาเนตบอลแห่งประเทศไทย", "สมาคมกีฬาเบสบอลแห่งประเทศไทย", "สมาคมกีฬาเปตองแห่งประเทศไทย ในพระราชูปถัมภ์สมเด็จพระศรีนครินทราบรมราชชนนี", "สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย", "สมาคมกีฬาเรือพายแห่งประเทศไทย", "สมาคมกีฬาเรือเร็วแห่งประเทศไทย", "สมาคมกีฬาเอ็กซ์ตรีมแห่งประเทศไทย", "สมาคมกีฬาแข่งรถจักรยานยนต์แห่งประเทศไทย", "สมาคมกีฬาแข่งเรือใบแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาแบดมินตันแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาแฮนด์บอลแห่งประเทศไทย", "สมาคมกีฬาโบว์ลิ่งแห่งประเทศไทย", "สมาคมกีฬาโววีนัมแห่งประเทศไทย", "สมาคมคนพิการทางปัญญาแห่งประเทศไทย"];
 
         const opStatusSelect = document.getElementById('operationStatus');
@@ -1104,21 +1202,21 @@
 
         opStatusSelect.innerHTML = defaultOpOptions; payStatusSelect.innerHTML = defaultPayOptions;
 
-        document.getElementById('mainCategory').addEventListener('change', function() {
-            const val = this.value;
-            document.getElementById('subCategory').value = ''; 
+        function populateFormSubCategoryOptions(mainCatVal, clearValue = true) {
+            if (clearValue) document.getElementById('subCategory').value = '';
             document.getElementById('subCategoryOptions').innerHTML = '';
             let currentOp = opStatusSelect.value; let currentPay = payStatusSelect.value;
 
-            if (val === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
+            if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
                 document.getElementById('subCategoryDiv').classList.remove('hidden');
                 document.getElementById('projectActivityDiv').classList.add('hidden'); document.getElementById('projectNameDiv').classList.add('hidden');
                 document.getElementById('subCategoryLabel').innerHTML = '2. หลักสูตร <span class="text-red-500">*</span>';
-                satCourses.forEach(c => document.getElementById('subCategoryOptions').innerHTML += `<option value="${c}">`);
+                const coursesList = getSatCoursesForId(document.getElementById('projectIdPrefix').value);
+                coursesList.forEach(c => document.getElementById('subCategoryOptions').innerHTML += `<option value="${c}">`);
                 opStatusSelect.innerHTML = defaultOpOptions; payStatusSelect.innerHTML = defaultPayOptions;
                 if(currentOp === 'ยกเลิกรายการ') opStatusSelect.value = 'อยู่ระหว่างการดำเนินงาน'; else if(currentOp) opStatusSelect.value = currentOp;
                 if(currentPay === 'ส่งเงินคืนกองทุนฯ') payStatusSelect.value = 'อยู่ระหว่างการเบิกจ่าย'; else if(currentPay) payStatusSelect.value = currentPay;
-            } else if (val === 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย') {
+            } else if (mainCatVal === 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย') {
                 document.getElementById('subCategoryDiv').classList.remove('hidden');
                 document.getElementById('projectActivityDiv').classList.remove('hidden'); document.getElementById('projectNameDiv').classList.remove('hidden');
                 document.getElementById('subCategoryLabel').innerHTML = '2. สมาคมกีฬา <span class="text-red-500">*</span>';
@@ -1131,6 +1229,10 @@
                 document.getElementById('projectActivityDiv').classList.add('hidden'); document.getElementById('projectNameDiv').classList.add('hidden');
                 opStatusSelect.innerHTML = defaultOpOptions; payStatusSelect.innerHTML = defaultPayOptions;
             }
+        }
+
+        document.getElementById('mainCategory').addEventListener('change', function() {
+            populateFormSubCategoryOptions(this.value, true);
         });
 
         opStatusSelect.addEventListener('change', function() {
@@ -1148,7 +1250,7 @@
         const editOpSelect = document.getElementById('editOperationStatus');
         const editPaySelect = document.getElementById('editPaymentStatus');
 
-        function updateEditCategoryUI(mainCatVal, clearSub = true) {
+        function updateEditCategoryUI(mainCatVal, clearSub = true, projectIdRef = '') {
             const subOptions = document.getElementById('editSubCategoryOptions');
             const subLabel = document.getElementById('editSubCategoryLabel');
             const actDiv = document.getElementById('editProjectActivityDiv');
@@ -1161,7 +1263,8 @@
             if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
                 actDiv.classList.add('hidden');
                 subLabel.innerHTML = '2. หลักสูตร <span class="text-red-500">*</span>';
-                satCourses.forEach(c => subOptions.innerHTML += `<option value="${c}">`);
+                const idForCourse = projectIdRef || document.getElementById('editProjectIdHidden').value;
+                getSatCoursesForId(idForCourse).forEach(c => subOptions.innerHTML += `<option value="${c}">`);
                 editOpSelect.innerHTML = defaultOpOptions;
                 editPaySelect.innerHTML = defaultPayOptions;
                 editOpSelect.value = (curOp && curOp !== 'ยกเลิกรายการ') ? curOp : 'อยู่ระหว่างการดำเนินงาน';
@@ -1209,7 +1312,7 @@
 
             const mainCat = item.Main_Category || '';
             document.getElementById('editMainCategory').value = mainCat;
-            updateEditCategoryUI(mainCat, false);
+            updateEditCategoryUI(mainCat, false, item.ID);
 
             document.getElementById('editSubCategory').value = item.Sub_Category || '';
             if (mainCat.includes('สมาคมกีฬา')) {
@@ -1351,8 +1454,6 @@
             input.addEventListener('focus', function() { if(this.value === '0') this.value = ''; });
         });
 
-        const idPrefix = "NSDF-69-01/";
-
         function resetFormToNewMode() {
             const submitBtn = document.getElementById('submitBtn');
             document.getElementById('idSearchHint').classList.add('hidden');
@@ -1364,13 +1465,16 @@
             document.querySelectorAll('.border-green-500').forEach(el => { el.classList.remove('border-green-500', 'bg-green-50', 'ring-2', 'ring-green-200'); el.classList.add('border-gray-300'); });
         }
 
-        document.getElementById('projectIdInput').addEventListener('input', function() {
-            this.value = this.value.replace(/\D/g, '');
-            if (this.value.length === 5) {
-                const fullIdToSearch = (idPrefix + this.value).trim();
+        function lookupExistingProjectById() {
+            const idInput = document.getElementById('projectIdInput');
+            const prefix = document.getElementById('projectIdPrefix').value;
+            idInput.value = idInput.value.replace(/\D/g, '');
+            if (idInput.value.length === 5) {
+                const fullIdToSearch = (prefix + idInput.value).trim();
                 const existingData = globalData.find(item => String(item.ID).trim() === fullIdToSearch);
                 if(existingData) {
-                    document.getElementById('mainCategory').value = existingData.Main_Category || ''; document.getElementById('mainCategory').dispatchEvent(new Event('change'));
+                    document.getElementById('mainCategory').value = existingData.Main_Category || '';
+                    populateFormSubCategoryOptions(existingData.Main_Category || '', false);
                     setTimeout(() => {
                         document.getElementById('subCategory').value = existingData.Sub_Category || '';
                         if((existingData.Main_Category || '').includes('สมาคมกีฬา')) {
@@ -1393,6 +1497,15 @@
             } else {
                 if(!document.querySelector('.border-green-500')) resetFormToNewMode();
             }
+        }
+
+        document.getElementById('projectIdInput').addEventListener('input', lookupExistingProjectById);
+        document.getElementById('projectIdPrefix').addEventListener('change', function() {
+            const mainCatVal = document.getElementById('mainCategory').value;
+            if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
+                populateFormSubCategoryOptions(mainCatVal, false);
+            }
+            lookupExistingProjectById();
         });
 
         const pdfDropArea = document.getElementById('pdf-drop-area'); const pdfFileInput = document.getElementById('pdfFileInput'); const pdfStatusBanner = document.getElementById('pdf-status-banner');
@@ -1428,9 +1541,11 @@
                 const pdf = await pdfjsLib.getDocument(typedarray).promise; let fullText = "";
                 for (let i = 1; i <= pdf.numPages; i++) { const page = await pdf.getPage(i); const textContent = await page.getTextContent(); fullText += textContent.items.map(item => item.str).join(" ") + " "; }
                 
-                const idMatch = fullText.match(/NSDF\s*-\s*69\s*-\s*01\s*\/\s*(\d{5})/);
+                // รองรับทั้ง NSDF-69-01/ และ NSDF-70-01/
+                const idMatch = fullText.match(/NSDF\s*-\s*(69|70)\s*-\s*01\s*\/\s*(\d{5})/i);
                 const extractedData = {
-                    id: idMatch ? idMatch[1].trim() : null,
+                    prefix: idMatch ? `NSDF-${idMatch[1]}-01/` : null,
+                    id: idMatch ? idMatch[2].trim() : null,
                     approved: (fullText.match(/รวมงบประมาณที่อนุมัติ\s*([0-9.,\s]+)/) || [])[1] ? parseFloat((fullText.match(/รวมงบประมาณที่อนุมัติ\s*([0-9.,\s]+)/)[1]).replace(/,/g, '').replace(/\s/g, '')) : null,
                     used: (fullText.match(/รวมงบประมาณใช้จริงทั้งหมด\s*([0-9.,\s]+)/) || [])[1] ? parseFloat((fullText.match(/รวมงบประมาณใช้จริงทั้งหมด\s*([0-9.,\s]+)/)[1]).replace(/,/g, '').replace(/\s/g, '')) : null,
                     remaining: (fullText.match(/รวมงบประมาณคงเหลือคืนกองทุนทั้งหมด\s*([0-9.,\s]+)/) || [])[1] ? parseFloat((fullText.match(/รวมงบประมาณคงเหลือคืนกองทุนทั้งหมด\s*([0-9.,\s]+)/)[1]).replace(/,/g, '').replace(/\s/g, '')) : null
@@ -1443,6 +1558,11 @@
 
         function applyPdfDataToForm(data, fileName) {
             let successCount = 0;
+            if (data.prefix) {
+                const prefixEl = document.getElementById('projectIdPrefix');
+                prefixEl.value = data.prefix;
+                highlightAutoFill(prefixEl);
+            }
             if (data.id) { const idInput = document.getElementById('projectIdInput'); idInput.value = data.id; highlightAutoFill(idInput); idInput.dispatchEvent(new Event('input')); successCount++; }
             setTimeout(() => {
                 if (data.approved !== null) { const appInput = document.getElementById('approvedBudget'); appInput.value = formatNumberInput(String(data.approved)); highlightAutoFill(appInput); successCount++; }
@@ -1451,12 +1571,13 @@
                     if (Math.abs((data.approved - data.used) - data.remaining) < 0.01) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลจากไฟล์ <i>${fileName}</i> เรียบร้อย และตัวเลขบัญชีสมดุลกัน`);
                     else showPdfStatus("warning", `<b>ตรวจสอบข้อมูล:</b> ดึงข้อมูลสำเร็จ แต่พบตัวเลขบัญชีไม่สมดุล (อนุมัติ ${data.approved.toLocaleString()} - ใช้จริง ${data.used.toLocaleString()} = ควรจะเหลือ ${(data.approved - data.used).toLocaleString()} แต่เอกสารระบุ ${data.remaining.toLocaleString()})`);
                 } else if (successCount > 0) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลบางส่วนจากไฟล์ <i>${fileName}</i> เรียบร้อย`);
-                else showPdfStatus("error", `<b>ไม่พบข้อมูลที่ต้องการ:</b> ระบบไม่พบรหัสโครงการหรืองบประมาณตามรูปแบบ กกท. ในไฟล์ <i>${fileName}</i>`);
+                else showPdfStatus("error", `<b>ไม่พบข้อมูลที่ต้องการ:</b> ระบบไม่พบรหัสโครงการ (NSDF-69-01/ หรือ NSDF-70-01/) หรืองบประมาณตามรูปแบบ กกท. ในไฟล์ <i>${fileName}</i>`);
             }, 300);
         }
 
-        async function loadData(retryCount = 3, preserveState = false) {
+        async function loadData(retryCount = 3, preserveState = false, showSuccessToast = false) {
             lastLoadPreserveState = preserveState;
+            lastLoadShowToast = showSuccessToast;
             const overlay = document.getElementById('loadingOverlay');
             const loadingText = document.getElementById('loadingText');
             const btnRetry = document.getElementById('btnRetryLoad');
@@ -1471,9 +1592,9 @@
                 try {
                     if (i > 0) loadingText.innerHTML = `<span class="text-orange-500 font-bold">การเชื่อมต่อขัดข้อง กำลังพยายามใหม่ (${i + 1}/${retryCount})...</span>`;
                     
-                    // เพิ่มพารามิเตอร์ป้องกัน HTTP Cache เพื่อให้ได้ข้อมูลล่าสุดเสมอ
                     const cacheBustUrl = SCRIPT_URL + (SCRIPT_URL.includes('?') ? '&' : '?') + 't=' + Date.now();
-                    const response = await fetch(cacheBustUrl); 
+                    const response = await fetch(cacheBustUrl);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
                     const result = await response.json();
                     
                     if(result.status === 'success') {
@@ -1487,14 +1608,14 @@
                         if (preserveState) {
                             refreshDashboardAfterEdit();
                         } else {
-                            applyGlobalFilter(); renderAnalytics(globalData); 
-                            if(!thailandGeoJson) initMap(); else processMapData();
+                            applyGlobalFilter();
+                            if(!thailandGeoJson) initMap();
                         }
 
                         updateLastSyncTimestamp();
                         overlay.classList.add('hidden');
                         if (btnRefresh) btnRefresh.disabled = false;
-                        if (preserveState) showToast('รีเฟรชข้อมูลล่าสุดจากฐานข้อมูลเรียบร้อยแล้ว');
+                        if (showSuccessToast) showToast('รีเฟรชข้อมูลล่าสุดจากฐานข้อมูลเรียบร้อยแล้ว');
                         return; 
                     }
                 } catch (error) { 
@@ -1510,21 +1631,22 @@
 
         // รีเฟรช UI ทั้งระบบหลังแก้ไขหรือกดรีเฟรช โดยรักษาหน้าปัจจุบัน คำค้นหา และตัวกรองกราฟ/บุคลากรไว้
         function refreshDashboardAfterEdit() {
+            const yearData = getYearFilteredData(globalData);
             const categoryFilter = document.getElementById('globalFilterCategory').value;
+
             if (categoryFilter === '') {
-                currentFilteredData = [...globalData];
-                document.getElementById('dashboard-title').innerHTML = '📊 สรุปภาพรวม SRTD ประจำปีงบประมาณ พ.ศ. 2569';
+                currentFilteredData = [...yearData];
             } else if (categoryFilter === 'กกท.') {
-                currentFilteredData = globalData.filter(i => (i.Main_Category || '').includes('การกีฬา'));
-                document.getElementById('dashboard-title').innerHTML = '📊 สรุปภาพรวม SRTD (กกท.) ประจำปีงบประมาณ พ.ศ. 2569';
+                currentFilteredData = yearData.filter(i => (i.Main_Category || '').includes('การกีฬา'));
             } else {
-                currentFilteredData = globalData.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
-                document.getElementById('dashboard-title').innerHTML = '📊 สรุปภาพรวม SRTD (สมาคมกีฬาฯ) ประจำปีงบประมาณ พ.ศ. 2569';
+                currentFilteredData = yearData.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
             }
+
+            updateDashboardHeaderTitle();
             updateDashboardCardsAndCharts(currentFilteredData);
             filterTableDataset();
             renderPaginatedView();
-            renderAnalytics(globalData);
+            renderAnalytics(yearData);
             if (!thailandGeoJson) initMap(); else processMapData();
         }
 
@@ -1658,12 +1780,19 @@
         }
 
         function applyGlobalFilter() {
+            const yearData = getYearFilteredData(globalData);
             const categoryFilter = document.getElementById('globalFilterCategory').value;
             clearChartFilter(false);
-            if (categoryFilter === '') { currentFilteredData = [...globalData]; document.getElementById('dashboard-title').innerHTML = '📊 สรุปภาพรวม SRTD ประจำปีงบประมาณ พ.ศ. 2569'; }
-            else if (categoryFilter === 'กกท.') { currentFilteredData = globalData.filter(i => (i.Main_Category || '').includes('การกีฬา')); document.getElementById('dashboard-title').innerHTML = '📊 สรุปภาพรวม SRTD (กกท.) ประจำปีงบประมาณ พ.ศ. 2569'; }
-            else { currentFilteredData = globalData.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา')); document.getElementById('dashboard-title').innerHTML = '📊 สรุปภาพรวม SRTD (สมาคมกีฬาฯ) ประจำปีงบประมาณ พ.ศ. 2569'; }
-            updateDashboardCardsAndCharts(currentFilteredData); applyTableSearch(); processMapData();
+
+            if (categoryFilter === '') { currentFilteredData = [...yearData]; }
+            else if (categoryFilter === 'กกท.') { currentFilteredData = yearData.filter(i => (i.Main_Category || '').includes('การกีฬา')); }
+            else { currentFilteredData = yearData.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา')); }
+
+            updateDashboardHeaderTitle();
+            updateDashboardCardsAndCharts(currentFilteredData);
+            applyTableSearch();
+            renderAnalytics(yearData);
+            processMapData();
         }
 
         function handleChartClick(chartType, label) {
@@ -1759,14 +1888,18 @@
                 let activityName = (item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : '') + (item.Project_Name && item.Project_Name !== '-' ? ` (${item.Project_Name})` : ''); activityName = activityName || '-';
                 let payClass = getPaymentBadgeClass(item.Payment_Status);
                 let safeId = escapeJsString(item.ID);
+                let fyBadge = getFiscalYearBadgeHtml(item);
                 let adminEditFooter = isAdminActive
                     ? `<button type="button" onclick="openEditModal('${safeId}')" class="mt-1 w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1 no-print">✏️ แก้ไขข้อมูล</button>`
                     : '';
 
                 let cardHtml = `<div class="kanban-card bg-white p-3 rounded-lg shadow-sm border border-gray-100 flex flex-col gap-2">
                     <div class="flex justify-between items-start gap-2">
-                        <span class="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">${item.ID || ''}</span>
-                        <span class="text-[10px] text-gray-400">${item.Start_Date && item.Start_Date !== '-' ? item.Start_Date : 'ไม่ระบุวัน'}</span>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">${item.ID || ''}</span>
+                            ${fyBadge}
+                        </div>
+                        <span class="text-[10px] text-gray-400 whitespace-nowrap">${item.Start_Date && item.Start_Date !== '-' ? item.Start_Date : 'ไม่ระบุวัน'}</span>
                     </div>
                     <div>
                         <div class="font-bold text-sm text-gray-800 line-clamp-2" title="${title}">${title}</div>
@@ -1794,26 +1927,48 @@
             });
         }
 
+        // วาด Timeline ตามปีงบประมาณไทย (ต.ค. = 0 ถึง ก.ย. = 11)
         function renderTimeline(data) {
             const tbody = document.getElementById('timelineBody'); let html = '';
             if(data.length === 0) { tbody.innerHTML = `<tr><td colspan="13" class="p-4 text-center text-gray-400">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</td></tr>`; return; }
             data.forEach(item => {
-                let startStr = String(item.Start_Date || '').trim(); let endStr = String(item.End_Date || '').trim();
-                let hasValidDate = startStr !== '' && startStr !== '-' && endStr !== '' && endStr !== '-';
-                let startMonth = -1; let endMonth = -1;
-                if (hasValidDate) { let start = new Date(startStr); let end = new Date(endStr); if (!isNaN(start.getTime()) && !isNaN(end.getTime())) { startMonth = start.getMonth(); endMonth = end.getMonth(); } else hasValidDate = false; }
+                let start = parseDateSafe(item.Start_Date);
+                let end = parseDateSafe(item.End_Date);
+                let hasValidDate = Boolean(start && end);
+                let invalidOrder = false;
+                let startFiscal = -1; let endFiscal = -1; let spanMonths = 0;
+
+                if (hasValidDate) {
+                    if (end < start) {
+                        hasValidDate = false;
+                        invalidOrder = true;
+                    } else {
+                        startFiscal = getFiscalMonthIndex(start.getMonth());
+                        endFiscal = getFiscalMonthIndex(end.getMonth());
+                        spanMonths = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+                    }
+                }
+
                 let name = (item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : (item.Sub_Category || 'ไม่ระบุ')) + (item.Project_Name && item.Project_Name !== '-' ? ` (${item.Project_Name})` : '');
                 let barClass = 'gantt-bar' + (item.Operation_Status === 'ดำเนินการเสร็จสิ้นแล้ว' ? ' done' : item.Operation_Status === 'ยกเลิกรายการ' ? ' cancel' : '');
-                html += `<tr><td class="p-2 border-r border-b text-gray-700 truncate max-w-[250px]" title="${name}"><div class="font-medium">${name}</div><div class="text-[10px] text-gray-400 font-mono">${item.ID || ''}</div></td>`;
-                if (hasValidDate) { 
-                    let isCrossYear = startMonth > endMonth;
-                    for(let i=0; i<12; i++) { 
-                        let isActive = isCrossYear ? (i >= startMonth || i <= endMonth) : (i >= startMonth && i <= endMonth);
-                        let isStart = (i === startMonth); let isEnd = (i === endMonth);
-                        html += `<td class="border-r border-b gantt-cell p-0 h-10 border-gray-100">${isActive ? `<div class="${barClass}${isStart?' start':''}${isEnd?' end':''}"></div>` : ''}</td>`; 
-                    } 
-                } 
-                else { html += `<td colspan="12" class="border-b text-center text-xs text-red-500 bg-red-50/50 font-medium tracking-wide">⚠️ ไม่สามารถวาดกราฟได้ (ไม่มีข้อมูลวันที่ หรือรูปแบบผิด)</td>`; }
+                let fyBadge = getFiscalYearBadgeHtml(item);
+
+                html += `<tr><td class="p-2 border-r border-b text-gray-700 truncate max-w-[250px]" title="${name}"><div class="font-medium truncate">${name}</div><div class="flex items-center gap-1.5 mt-0.5"><span class="text-[10px] text-gray-400 font-mono">${item.ID || ''}</span>${fyBadge}</div></td>`;
+                if (hasValidDate) {
+                    let isFullYear = spanMonths >= 11;
+                    let isCrossFiscal = startFiscal > endFiscal;
+                    for(let i = 0; i < 12; i++) {
+                        let isActive = isFullYear ? true : (isCrossFiscal ? (i >= startFiscal || i <= endFiscal) : (i >= startFiscal && i <= endFiscal));
+                        let isStart = !isFullYear && (i === startFiscal);
+                        let isEnd = !isFullYear && (i === endFiscal);
+                        html += `<td class="border-r border-b gantt-cell p-0 h-10 border-gray-100">${isActive ? `<div class="${barClass}${isStart?' start':''}${isEnd?' end':''}"></div>` : ''}</td>`;
+                    }
+                } else {
+                    const warnMsg = invalidOrder
+                        ? '⚠️ วันที่สิ้นสุดอยู่ก่อนวันที่เริ่มต้น'
+                        : '⚠️ ไม่สามารถวาดกราฟได้ (ไม่มีข้อมูลวันที่ หรือรูปแบบผิด)';
+                    html += `<td colspan="12" class="border-b text-center text-xs text-red-500 bg-red-50/50 font-medium tracking-wide">${warnMsg}</td>`;
+                }
                 html += `</tr>`;
             });
             tbody.innerHTML = html;
@@ -1836,6 +1991,7 @@
                 let payClass = getPaymentBadgeClass(item.Payment_Status);
                 let safeId = escapeJsString(item.ID);
                 let isAssoc = (item.Main_Category || '').includes('สมาคมกีฬา');
+                let fyBadge = getFiscalYearBadgeHtml(item);
 
                 let editBtnHtml = isAdminActive
                     ? `<div class="mt-2 no-print"><button type="button" onclick="openEditModal('${safeId}')" class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[11px] font-sans font-semibold transition shadow-sm">✏️ แก้ไข</button></div>`
@@ -1870,7 +2026,8 @@
 
                 return `<tr class="hover:bg-blue-50/50 border-gray-100 transition">
                     <td class="p-3 border-b font-mono text-xs font-semibold text-blue-700 align-top">
-                        <div>${item.ID || ''} ${item.Evidence_File ? `<a href="${item.Evidence_File}" target="_blank" class="text-blue-500 hover:text-blue-700 ml-1" title="เปิดไฟล์หลักฐาน">📄</a>` : ''}</div>
+                        <div class="flex items-center gap-1 flex-wrap">${item.ID || ''} ${item.Evidence_File ? `<a href="${item.Evidence_File}" target="_blank" class="text-blue-500 hover:text-blue-700" title="เปิดไฟล์หลักฐาน">📄</a>` : ''}</div>
+                        <div class="mt-1">${fyBadge}</div>
                         ${editBtnHtml}
                     </td>
                     <td class="p-3 border-b"><div class="font-medium text-gray-800">${item.Sub_Category || ''}</div><div class="text-xs text-gray-400">${item.Main_Category || ''}</div></td>
@@ -1917,7 +2074,7 @@
 
         function renderInteractiveTable(assocData, filterType) {
             const container = document.getElementById('interactive-table-content');
-            if (!assocData || assocData.length === 0) { container.innerHTML = `<div class="p-6 bg-gray-50 text-gray-500 text-center">ไม่มีข้อมูลสมาคมกีฬาในระบบขณะนี้</div>`; return; }
+            if (!assocData || assocData.length === 0) { container.innerHTML = `<div class="p-6 bg-gray-50 text-gray-500 text-center">ไม่มีข้อมูลสมาคมกีฬาในปีงบประมาณที่เลือก</div>`; return; }
             
             let filteredList = filterType === 'cancel' ? assocData.filter(i => i.Operation_Status === 'ยกเลิกรายการ') : filterType === 'done' ? assocData.filter(i => i.Operation_Status === 'ดำเนินการเสร็จสิ้นแล้ว') : filterType === 'op_progress' ? assocData.filter(i => i.Operation_Status === 'อยู่ระหว่างการดำเนินงาน') : filterType === 'transferred' ? assocData.filter(i => i.Payment_Status === 'โอนเงินแล้ว') : assocData.filter(i => i.Payment_Status === 'อยู่ระหว่างการเบิกจ่าย');
             
@@ -1941,6 +2098,8 @@
         
         function exportInteractiveTable() {
             const filterElement = document.getElementById('interactiveTableFilter'); const filterType = filterElement.value; const filterText = filterElement.options[filterElement.selectedIndex].text.replace(/[\uD83C-\uDBFF\uDC00-\uDFFF]+/g, '').trim(); 
+            const yearFilter = document.getElementById('globalFilterYear').value;
+            const yearSuffix = yearFilter ? `ปีงบประมาณ_${yearFilter}` : 'รวมทุกปีงบประมาณ';
             const assocData = window.currentAssocDataForTable; if (!assocData || assocData.length === 0) { alert("ไม่มีข้อมูลให้ Export"); return; }
             
             let filteredList = filterType === 'cancel' ? assocData.filter(i => i.Operation_Status === 'ยกเลิกรายการ') : filterType === 'done' ? assocData.filter(i => i.Operation_Status === 'ดำเนินการเสร็จสิ้นแล้ว') : filterType === 'op_progress' ? assocData.filter(i => i.Operation_Status === 'อยู่ระหว่างการดำเนินงาน') : filterType === 'transferred' ? assocData.filter(i => i.Payment_Status === 'โอนเงินแล้ว') : assocData.filter(i => i.Payment_Status === 'อยู่ระหว่างการเบิกจ่าย');
@@ -1951,22 +2110,71 @@
             filteredList.forEach(item => { let amt = parseSafeNumber(item.Approved_Budget); totalBudget += amt; uniqueAssoc.add(item.Sub_Category || '-'); let act = item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : ''; let subAct = item.Project_Name && item.Project_Name !== '-' ? item.Project_Name : ''; let activityName = (act + (subAct ? (act ? ` (${subAct})` : subAct) : '')) || '-'; exportData.push([item.ID || '-', item.Sub_Category || '-', activityName, amt]); });
             exportData.push([]); exportData.push(["สรุป", `รวม ${uniqueAssoc.size} สมาคม`, `รวม ${filteredList.length} โครงการ`, totalBudget]);
             const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(exportData); ws['!cols'] = [{wch: 20}, {wch: 40}, {wch: 30}, {wch: 25}];
-            XLSX.utils.book_append_sheet(wb, ws, "รายงานเจาะลึกสมาคม"); XLSX.writeFile(wb, `${filterText}.xlsx`);
+            XLSX.utils.book_append_sheet(wb, ws, "รายงานเจาะลึกสมาคม"); XLSX.writeFile(wb, `${filterText}_${yearSuffix}.xlsx`);
+        }
+
+        // วาดกราฟเปรียบเทียบงบประมาณ พ.ศ. 2569 vs พ.ศ. 2570 จากข้อมูลรวมทั้งระบบ
+        function renderYearComparisonChart(allData) {
+            const fy69 = allData.filter(i => getFiscalYear(i) === '2569');
+            const fy70 = allData.filter(i => getFiscalYear(i) === '2570');
+
+            const app69 = fy69.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0);
+            const used69 = fy69.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0);
+            const app70 = fy70.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0);
+            const used70 = fy70.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0);
+
+            const summaryEl = document.getElementById('year-compare-summary');
+            if (summaryEl) {
+                summaryEl.innerText = `ปี 2569: ${fy69.length.toLocaleString()} โครงการ | ปี 2570: ${fy70.length.toLocaleString()} โครงการ`;
+            }
+
+            if (yearCompareChartInstance) yearCompareChartInstance.destroy();
+            yearCompareChartInstance = new Chart(document.getElementById('yearCompareChart').getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: ['ปีงบประมาณ พ.ศ. 2569', 'ปีงบประมาณ พ.ศ. 2570'],
+                    datasets: [
+                        { label: 'งบอนุมัติ (บาท)', data: [app69, app70], backgroundColor: '#2563eb', borderRadius: 6 },
+                        { label: 'งบใช้จริง (บาท)', data: [used69, used70], backgroundColor: '#10b981', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        datalabels: { display: false },
+                        legend: { position: 'top' }
+                    },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
         }
 
         function renderAnalytics(data) {
-            if (!data || data.length === 0) return;
-            let totalAppBudget = data.reduce((sum, item) => sum + parseSafeNumber(item.Approved_Budget), 0); let totalUsedBudget = data.reduce((sum, item) => sum + parseSafeNumber(item.Used_Budget), 0);
-            let totalTarget = data.reduce((sum, item) => sum + parseSafeNumber(item.Target_People), 0); let totalPassed = data.reduce((sum, item) => sum + parseSafeNumber(item.Passed_People), 0);
+            renderYearComparisonChart(globalData);
+
+            const datasetSafe = Array.isArray(data) ? data : [];
+            let totalAppBudget = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Approved_Budget), 0);
+            let totalUsedBudget = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Used_Budget), 0);
+            let totalTarget = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Target_People), 0);
+            let totalPassed = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Passed_People), 0);
+
             document.getElementById('analytics-budget-percent').innerText = (totalAppBudget > 0 ? ((totalUsedBudget / totalAppBudget) * 100).toFixed(2) : 0) + '%';
             document.getElementById('analytics-people-percent').innerText = (totalTarget > 0 ? ((totalPassed / totalTarget) * 100).toFixed(2) : 0) + '%';
 
-            let satData = data.filter(i => (i.Main_Category || '').includes('การกีฬา')); let assocData = data.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
-            window.currentAssocDataForTable = assocData; const interactiveBox = document.getElementById('interactive-summary-box');
-            if(assocData.length > 0) { interactiveBox.classList.remove('hidden'); renderInteractiveTable(assocData, document.getElementById('interactiveTableFilter').value); } else interactiveBox.classList.add('hidden');
+            let satData = datasetSafe.filter(i => (i.Main_Category || '').includes('การกีฬา'));
+            let assocData = datasetSafe.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
+            window.currentAssocDataForTable = assocData;
+            const interactiveBox = document.getElementById('interactive-summary-box');
+            if(assocData.length > 0) {
+                interactiveBox.classList.remove('hidden');
+                renderInteractiveTable(assocData, document.getElementById('interactiveTableFilter').value);
+            } else {
+                interactiveBox.classList.add('hidden');
+            }
 
             function generateInsightBlock(title, dataset, isAssoc) {
-                if (!dataset || dataset.length === 0) return `<div class="mb-4"><h4 class="font-bold text-blue-900 text-lg border-b-2 border-gray-200 pb-2 mb-3">${title}</h4><p class="text-gray-500">ยังไม่มีข้อมูลโครงการ</p></div>`;
+                if (!dataset || dataset.length === 0) return `<div class="mb-4"><h4 class="font-bold text-blue-900 text-lg border-b-2 border-gray-200 pb-2 mb-3">${title}</h4><p class="text-gray-500">ยังไม่มีข้อมูลโครงการในปีงบประมาณที่เลือก</p></div>`;
                 let appBudget = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Approved_Budget), 0); let useBudget = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Used_Budget), 0);
                 let targPeople = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Target_People), 0); let passPeople = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Passed_People), 0);
                 let completedCount = dataset.filter(i => i.Operation_Status === 'ดำเนินการเสร็จสิ้นแล้ว').length; let cancelledCount = dataset.filter(i => i.Operation_Status === 'ยกเลิกรายการ').length; let inProgressCount = dataset.length - completedCount - cancelledCount;
@@ -1998,25 +2206,34 @@
                 }
                 html += `<ul class="space-y-2 text-sm text-gray-700 bg-white p-4 rounded-lg border border-blue-50 shadow-sm print:break-inside-avoid">`; let hasAdvice = false;
                 if (overB.length > 0) { html += `<li class="flex items-start gap-2"><span class="text-red-500">🚨</span> <span><b>พบการใช้งบเกิน:</b> ${overB.join(', ')} แนะนำให้ตรวจสอบสาเหตุด่วน</span></li>`; hasAdvice = true; }
-                if (highB.length > 0) { html += `<li class="flex items-start gap-2"><span class="text-orange-500">⚠️</span> <span><b>เฝ้าระวังงบใกล้หมด (>90%):</b> ${highB.join(', ')} ควบคุมค่าใช้จ่ายส่วนที่เหลืออย่างรัดกุม</span></li>`; hasAdvice = true; }
-                if (lowB.length > 0) { html += `<li class="flex items-start gap-2"><span class="text-yellow-500">⏱️</span> <span><b>การเบิกจ่ายล่าช้า (<30%):</b> ${lowB.join(', ')} ติดตามเร่งรัดการดำเนินงานให้เป็นตามแผน</span></li>`; hasAdvice = true; }
+                if (highB.length > 0) { html += `<li class="flex items-start gap-2"><span class="text-orange-500">⚠️</span> <span><b>เฝ้าระวังงบใกล้หมด (&gt;90%):</b> ${highB.join(', ')} ควบคุมค่าใช้จ่ายส่วนที่เหลืออย่างรัดกุม</span></li>`; hasAdvice = true; }
+                if (lowB.length > 0) { html += `<li class="flex items-start gap-2"><span class="text-yellow-500">⏱️</span> <span><b>การเบิกจ่ายล่าช้า (&lt;30%):</b> ${lowB.join(', ')} ติดตามเร่งรัดการดำเนินงานให้เป็นตามแผน</span></li>`; hasAdvice = true; }
                 if (surpTotal > 0) { html += `<li class="flex items-start gap-2"><span class="text-green-600">💸</span> <span><b>งบเหลือจ่ายส่งคืน (โครงการเสร็จแล้ว):</b> <b>${surpTotal.toLocaleString()} บาท</b> รวบรวมเอกสารส่งคืนเงินกองทุนฯ</span></li>`; hasAdvice = true; }
                 if (!hasAdvice) html += `<li class="text-green-600 flex items-start gap-2"><span>✨</span> <span>ภาพรวมการบริหารงบประมาณอยู่ในเกณฑ์ปกติ เป็นไปตามแผน</span></li>`;
                 html += `</ul></div>`; return html;
             }
             document.getElementById('smart-insights-text').innerHTML = generateInsightBlock('🏢 การกีฬาแห่งประเทศไทย (กกท.)', satData, false) + generateInsightBlock('🏅 สมาคมกีฬาแห่งประเทศไทย', assocData, true);
 
+            // กราฟความหนาแน่นรายเดือนตามปีงบประมาณ (ต.ค. – ก.ย.)
             let monthlyCounts = Array(12).fill(0);
-            data.forEach(item => { if(item.Operation_Status !== 'ยกเลิกรายการ' && item.Start_Date && item.Start_Date !== '-') { let sMonth = new Date(item.Start_Date).getMonth(); if(sMonth >= 0 && sMonth <= 11) monthlyCounts[sMonth]++; } });
+            datasetSafe.forEach(item => {
+                if(item.Operation_Status !== 'ยกเลิกรายการ') {
+                    let dt = parseDateSafe(item.Start_Date);
+                    if(dt) {
+                        let fMonth = getFiscalMonthIndex(dt.getMonth());
+                        monthlyCounts[fMonth]++;
+                    }
+                }
+            });
             if(monthlyDensityChartInstance) monthlyDensityChartInstance.destroy();
-            monthlyDensityChartInstance = new Chart(document.getElementById('monthlyDensityChart').getContext('2d'), { type: 'bar', data: { labels: ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'], datasets: [{ label: 'จำนวนโครงการ', data: monthlyCounts, backgroundColor: '#eab308', borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { display: true, color: '#1e3a8a', font: { weight: 'bold' }, anchor: 'end', align: 'top', formatter: (val) => val > 0 ? val : '' } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } } });
+            monthlyDensityChartInstance = new Chart(document.getElementById('monthlyDensityChart').getContext('2d'), { type: 'bar', data: { labels: FISCAL_MONTH_LABELS, datasets: [{ label: 'จำนวนโครงการ', data: monthlyCounts, backgroundColor: '#eab308', borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { display: true, color: '#1e3a8a', font: { weight: 'bold' }, anchor: 'end', align: 'top', formatter: (val) => val > 0 ? val : '' } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } } });
 
             const barOptions = { responsive: true, maintainAspectRatio: false, plugins: { datalabels: { display: false } } };
             if(agencyChartInstance) agencyChartInstance.destroy();
             agencyChartInstance = new Chart(document.getElementById('agencyCompareChart').getContext('2d'), { type: 'bar', data: { labels: ['การกีฬาแห่งประเทศไทย', 'สมาคมกีฬาแห่งประเทศไทย'], datasets: [ { label: 'งบอนุมัติ', data: [satData.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0), assocData.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0)], backgroundColor: '#3b82f6', borderRadius: 4 }, { label: 'งบใช้จริง', data: [satData.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0), assocData.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0)], backgroundColor: '#10b981', borderRadius: 4 } ] }, options: barOptions });
 
             let aggregatedBudget = {};
-            data.forEach(item => { let name = item.Sub_Category || 'ไม่ระบุ'; if(!aggregatedBudget[name]) aggregatedBudget[name] = { app: 0, used: 0 }; aggregatedBudget[name].app += parseSafeNumber(item.Approved_Budget); aggregatedBudget[name].used += parseSafeNumber(item.Used_Budget); });
+            datasetSafe.forEach(item => { let name = item.Sub_Category || 'ไม่ระบุ'; if(!aggregatedBudget[name]) aggregatedBudget[name] = { app: 0, used: 0 }; aggregatedBudget[name].app += parseSafeNumber(item.Approved_Budget); aggregatedBudget[name].used += parseSafeNumber(item.Used_Budget); });
             let sortedBudgets = Object.keys(aggregatedBudget).map(key => ({ name: String(key).length > 20 ? String(key).substring(0, 20) + '...' : String(key), app: aggregatedBudget[key].app, used: aggregatedBudget[key].used })).sort((a, b) => b.app - a.app).slice(0, 15);
             if(budgetChartInstance) budgetChartInstance.destroy();
             budgetChartInstance = new Chart(document.getElementById('budgetCompareChart').getContext('2d'), { type: 'bar', data: { labels: sortedBudgets.map(i => i.name), datasets: [ { label: 'งบอนุมัติ', data: sortedBudgets.map(i => i.app), backgroundColor: '#60a5fa', borderRadius: 4 }, { label: 'งบใช้จริง', data: sortedBudgets.map(i => i.used), backgroundColor: '#34d399', borderRadius: 4 } ] }, options: barOptions });
@@ -2290,7 +2507,9 @@
         async function fetchWithRetry(url, options, maxRetries = 3, retryDelay = 2000, statusElement = null) {
             for (let i = 0; i < maxRetries; i++) {
                 try {
-                    const response = await fetch(url, options); const result = await response.json();
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const result = await response.json();
                     if (result.status === 'locked') {
                         if (i < maxRetries - 1) {
                             if (statusElement) statusElement.innerText = `กำลังจัดคิวบันทึกข้อมูล (รอ ${i + 1}/${maxRetries})...`;
@@ -2317,7 +2536,8 @@
             const btn = document.getElementById('submitBtn'); const originalText = btn.innerText; btn.innerText = 'กำลังส่งข้อมูล...'; btn.disabled = true;
 
             const isAssociation = document.getElementById('mainCategory').value.includes('สมาคมกีฬา');
-            const finalProjectId = (idPrefix + document.getElementById('projectIdInput').value).trim();
+            const selectedPrefix = document.getElementById('projectIdPrefix').value;
+            const finalProjectId = (selectedPrefix + document.getElementById('projectIdInput').value).trim();
             const payload = {
                 projectId: finalProjectId,
                 mainCategory: sanitizeGeneralWord(document.getElementById('mainCategory').value).trim(),
@@ -2344,9 +2564,10 @@
 
         function downloadTemplate() {
             const headers = ["รหัส ID โครงการ", "หมวดหมู่หลัก", "หลักสูตร/สมาคม", "กิจกรรม", "ชื่อรายการย่อย", "สถานที่", "วันที่เริ่มต้น (YYYY-MM-DD)", "วันที่สิ้นสุด (YYYY-MM-DD)", "เป้าหมาย(คน)", "ผ่านการอบรม(คน)", "งบอนุมัติ(บาท)", "งบใช้จริง(บาท)", "สถานะการดำเนินงาน", "สถานะการเบิกจ่าย"];
-            const exampleData = ["NSDF-EX-001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "อบรมผู้ฝึกสอน", "อบรมโค้ชระดับ 1", "กรุงเทพมหานคร", "2026-05-01", "2026-05-05", 50, 45, 150000, 145000, "ดำเนินการเสร็จสิ้นแล้ว", "เบิกจ่ายเรียบร้อย"];
-            const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet([headers, exampleData]); ws['!cols'] = headers.map(h => ({wch: Math.max(h.length, 15)}));
-            XLSX.utils.book_append_sheet(wb, ws, "Template"); XLSX.writeFile(wb, "Template_บันทึกข้อมูลโครงการ.xlsx");
+            const exampleData2569 = ["NSDF-69-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "อบรมผู้ฝึกสอน", "อบรมโค้ชระดับ 1", "กรุงเทพมหานคร", "2026-05-01", "2026-05-05", 50, 45, 150000, 145000, "ดำเนินการเสร็จสิ้นแล้ว", "เบิกจ่ายเรียบร้อย"];
+            const exampleData2570 = ["NSDF-70-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "อบรมผู้ตัดสิน", "อบรมผู้ตัดสินระดับชาติ", "เชียงใหม่", "2026-11-10", "2026-11-15", 40, 0, 200000, 0, "อยู่ระหว่างการดำเนินงาน", "อยู่ระหว่างการเบิกจ่าย"];
+            const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet([headers, exampleData2569, exampleData2570]); ws['!cols'] = headers.map(h => ({wch: Math.max(h.length, 18)}));
+            XLSX.utils.book_append_sheet(wb, ws, "Template"); XLSX.writeFile(wb, "Template_บันทึกข้อมูลโครงการ_SRTD.xlsx");
         }
 
         const dropAreaBatch = document.getElementById('batch-drop-area'); const fileInputBatch = document.getElementById('excelFileInput');
@@ -2361,7 +2582,7 @@
                 if(jsonData.length === 0) { alert("ไม่พบข้อมูลในไฟล์ Excel"); return; }
                 parsedBatchPayloads = jsonData.map(row => {
                     return {
-                        projectId: String(row["รหัส ID โครงการ"]).trim(), mainCategory: sanitizeGeneralWord(String(row["หมวดหมู่หลัก"] || "")).trim(), subCategory: sanitizeGeneralWord(String(row["หลักสูตร/สมาคม"] || "")).trim(),
+                        projectId: String(row["รหัส ID โครงการ"] || "").trim(), mainCategory: sanitizeGeneralWord(String(row["หมวดหมู่หลัก"] || "")).trim(), subCategory: sanitizeGeneralWord(String(row["หลักสูตร/สมาคม"] || "")).trim(),
                         projectActivity: sanitizeGeneralWord(String(row["กิจกรรม"] || "-")).trim(), projectName: sanitizeGeneralWord(String(row["ชื่อรายการย่อย"] || "-")).trim(), location: sanitizeGeneralWord(String(row["สถานที่"] || "-")).trim(),
                         startDate: row["วันที่เริ่มต้น (YYYY-MM-DD)"] || "-", endDate: row["วันที่สิ้นสุด (YYYY-MM-DD)"] || "-", targetPeople: parseSafeNumber(row["เป้าหมาย(คน)"]), passedPeople: parseSafeNumber(row["ผ่านการอบรม(คน)"]),
                         approvedBudget: parseSafeNumber(row["งบอนุมัติ(บาท)"]), usedBudget: parseSafeNumber(row["งบใช้จริง(บาท)"]), operationStatus: row["สถานะการดำเนินงาน"] || "อยู่ระหว่างการดำเนินงาน", paymentStatus: row["สถานะการเบิกจ่าย"] || "อยู่ระหว่างการเบิกจ่าย"
@@ -2385,7 +2606,7 @@
         if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then(reg => { console.log('Service Worker registered!'); }).catch(err => { console.log('Service Worker registration failed: ', err); }); }); }
 
         // สั่งเริ่มทำงานครั้งแรก
-        loadData(3, false);
+        loadData(3, false, false);
     </script>
 </body>
 </html>
