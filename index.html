@@ -255,7 +255,7 @@
 
     <main class="max-w-7xl mx-auto p-4 md:p-6 space-y-6 relative z-10">
 
-        <!-- 🌟 แท็บแสดงผลการกรองข้อมูลรวม (ปีงบประมาณ + หน่วยงาน + ปุ่มรีเฟรชข้อมูล) 🌟 -->
+        <!-- 🌟 แท็บแสดงผลการกรองข้อมูลรวม (ปีงบประมาณ 2569-2571 + หน่วยงาน + ปุ่มรีเฟรชข้อมูล) 🌟 -->
         <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
             <div>
                 <h2 id="dashboard-title" class="text-lg font-bold text-blue-900 flex items-center gap-2">
@@ -271,6 +271,7 @@
                     <option value="" selected>📅 รวมทุกปีงบประมาณ</option>
                     <option value="2569">📅 ปีงบประมาณ พ.ศ. 2569</option>
                     <option value="2570">📅 ปีงบประมาณ พ.ศ. 2570</option>
+                    <option value="2571">📅 ปีงบประมาณ พ.ศ. 2571</option>
                 </select>
                 <select id="globalFilterCategory" onchange="applyGlobalFilter()" class="w-full sm:w-auto border-2 border-blue-200 rounded-lg px-4 py-2 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-blue-50 font-bold text-blue-900 shadow-sm transition hover:bg-blue-100 cursor-pointer">
                     <option value="">🌍 ภาพรวม (กกท. และ สมาคมกีฬาฯ)</option>
@@ -524,10 +525,10 @@
                 </div>
             </div>
 
-            <!-- 🌟 กราฟเปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 vs พ.ศ. 2570) 🌟 -->
+            <!-- 🌟 กราฟเปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 – 2571) 🌟 -->
             <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 w-full print:break-inside-avoid">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                    <h3 class="font-bold text-blue-900 flex items-center gap-2">📊 เปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 vs พ.ศ. 2570)</h3>
+                    <h3 class="font-bold text-blue-900 flex items-center gap-2">📊 เปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 – 2571)</h3>
                     <span id="year-compare-summary" class="text-xs text-gray-500">ข้อมูลเปรียบเทียบรวมทั้งระบบ</span>
                 </div>
                 <div class="relative h-64 flex justify-center"><canvas id="yearCompareChart"></canvas></div>
@@ -646,7 +647,7 @@
                     <div id="pdf-drop-area" class="mb-6 bg-blue-50 drag-area p-6 rounded-xl flex flex-col items-center justify-center text-center cursor-pointer border-2 border-dashed border-blue-300 transition-all hover:bg-blue-100 relative overflow-hidden">
                         <div class="text-3xl mb-2">📄</div>
                         <h3 class="font-bold text-blue-900 mb-1">ลากไฟล์ PDF ประกาศอนุมัติมาวางที่นี่</h3>
-                        <p class="text-xs text-blue-600 mb-3">รองรับรหัสปี 2569 (NSDF-69-01/) และปี 2570 (NSDF-70-01/) อัตโนมัติ</p>
+                        <p class="text-xs text-blue-600 mb-3">รองรับรหัสปี 2569 (NSDF-69-01/), 2570 (NSDF-70-01/) และ 2571 (NSDF-71-01/) อัตโนมัติ</p>
                         <input type="file" id="pdfFileInput" accept=".pdf" class="hidden">
                         <button type="button" onclick="document.getElementById('pdfFileInput').click()" class="bg-white border border-blue-300 text-blue-700 px-4 py-1.5 rounded-lg text-sm font-bold shadow-sm hover:bg-blue-50 transition">
                             เลือกไฟล์ PDF
@@ -661,7 +662,8 @@
                             <label class="block text-sm font-medium text-gray-700 mb-1">รหัส ID โครงการ <span class="text-red-500">*</span> <span class="text-xs text-gray-500 font-normal">(เลือกปีงบประมาณ และกรอกตัวเลข 5 หลักหลังเครื่องหมาย /)</span></label>
                             <div class="flex shadow-sm rounded-lg">
                                 <select id="projectIdPrefix" class="inline-flex items-center px-2.5 sm:px-3 rounded-l-lg border border-r-0 border-gray-300 bg-blue-50 text-blue-900 font-mono text-sm sm:text-base font-bold focus:ring-blue-500 focus:border-blue-500 cursor-pointer">
-                                    <option value="NSDF-70-01/">NSDF-70-01/</option>
+                                    <option value="NSDF-71-01/">NSDF-71-01/</option>
+                                    <option value="NSDF-70-01/" selected>NSDF-70-01/</option>
                                     <option value="NSDF-69-01/">NSDF-69-01/</option>
                                 </select>
                                 <input type="text" id="projectIdInput" maxlength="5" minlength="5" pattern="\d{5}" inputmode="numeric" required placeholder="02142" class="flex-1 border border-gray-300 rounded-none rounded-r-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 font-mono text-lg tracking-widest transition-all">
@@ -751,7 +753,7 @@
                     <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col md:flex-row justify-between items-center gap-3">
                         <div class="text-sm text-blue-800">
                             <p class="font-bold">คำแนะนำก่อนนำเข้าข้อมูล:</p>
-                            <p>กรุณาดาวน์โหลดไฟล์ Template ต้นแบบ (รองรับรหัสทั้งปี 2569 และ 2570) เพื่อกรอกข้อมูลก่อนอัปโหลด</p>
+                            <p>กรุณาดาวน์โหลดไฟล์ Template ต้นแบบ (รองรับรหัสปี 2569, 2570 และ 2571) เพื่อกรอกข้อมูลก่อนอัปโหลด</p>
                         </div>
                         <button type="button" onclick="downloadTemplate()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg shadow whitespace-nowrap">
                             📥 โหลดไฟล์ Template
@@ -798,6 +800,10 @@
     <script>
         const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwSRqOD8z-ulipSSZUJb6DDl01W8lduHA0ugvhr3yiE8_lVQEFylIzaR8uHl6r7-VkzUA/exec';
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+        // 🌟 ตั้งค่าปีงบประมาณที่ระบบรองรับไว้จุดเดียว (เพิ่มปีใหม่ได้ง่ายในอนาคต) 🌟
+        const SUPPORTED_FISCAL_YEARS = ['2569', '2570', '2571'];
+        const DEFAULT_FORM_PREFIX = 'NSDF-70-01/';
 
         let globalData = [];         
         let currentFilteredData = []; 
@@ -862,7 +868,7 @@
             return isNaN(d.getTime()) ? null : d;
         }
 
-        // จำแนกปีงบประมาณจากรหัส ID (NSDF-69- / NSDF-70-) พร้อมสำรองจากวันที่เริ่มต้น
+        // จำแนกปีงบประมาณจากรหัส ID (NSDF-69- / NSDF-70- / NSDF-71-) พร้อมสำรองจากวันที่เริ่มต้น
         function getFiscalYear(item) {
             const idStr = String(item.ID || '').trim();
             const match = idStr.match(/NSDF\s*-\s*(\d{2})\s*-/i);
@@ -879,6 +885,9 @@
 
         function getFiscalYearBadgeHtml(item) {
             const fy = getFiscalYear(item);
+            if (fy === '2571') {
+                return `<span class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-teal-100 text-teal-700">ปี 71</span>`;
+            }
             if (fy === '2570') {
                 return `<span class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-indigo-100 text-indigo-700">ปี 70</span>`;
             }
@@ -1123,10 +1132,17 @@
             }
 
             if (tabName === 'form') {
+                // หากดูแบบ "รวมทุกปี" ให้ตั้งต้นคำนำหน้ารหัสที่ NSDF-70-01/ แต่ถ้ากรองปีเฉพาะให้ซิงก์ตามปีนั้น
                 const yearFilter = document.getElementById('globalFilterYear').value;
                 const prefixEl = document.getElementById('projectIdPrefix');
                 if (prefixEl && !document.getElementById('projectIdInput').value) {
-                    prefixEl.value = (yearFilter === '2569') ? 'NSDF-69-01/' : 'NSDF-70-01/';
+                    prefixEl.value = (yearFilter && SUPPORTED_FISCAL_YEARS.includes(yearFilter))
+                        ? `NSDF-${yearFilter.slice(-2)}-01/`
+                        : DEFAULT_FORM_PREFIX;
+                    const mainCatVal = document.getElementById('mainCategory').value;
+                    if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
+                        populateFormSubCategoryOptions(mainCatVal, false);
+                    }
                 }
             }
 
@@ -1173,20 +1189,24 @@
             }
         }
 
-        // ชุดหลักสูตร กกท. แยกตามปีงบประมาณ (พร้อมเพิ่มชื่อหลักสูตรใหม่ปี 2570 ได้ทันที)
-        const satCourses2569 = [
+        // 🌟 ชุดหลักสูตร กกท. แยกตามปีงบประมาณ (สามารถเพิ่มชื่อหลักสูตรใหม่ของแต่ละปีในภายหลังได้ตรงนี้) 🌟
+        const satCoursesDefault = [
             "การเพิ่มศักยภาพในการบริหารจัดการกีฬาไปสู่ความเป็นเลิศฯ (ธรรมาภิบาล)",
             "การจัดการกีฬาขั้นสูงตามแนวทาง International Olympic Academy",
             "การพัฒนานักจัดระดับความพิการ (National Classifier)",
             "การพัฒนาบุคลากรกีฬาสู่นักบริหารจัดการองค์กรกีฬาเพื่อความยั่งยืน",
             "การสร้างมาตรฐานบุคลากรกีฬาสู่ผู้นำกีฬา"
         ];
-        const satCourses2570 = [
-            ...satCourses2569
-        ];
+        const satCoursesByYear = {
+            '2569': [...satCoursesDefault],
+            '2570': [...satCoursesDefault],
+            '2571': [...satCoursesDefault]
+        };
 
         function getSatCoursesForId(prefixOrId) {
-            return String(prefixOrId || '').includes('-70-') ? satCourses2570 : satCourses2569;
+            const match = String(prefixOrId || '').match(/NSDF\s*-\s*(\d{2})\s*-/i);
+            const fy = match ? ('25' + match[1]) : '2570';
+            return satCoursesByYear[fy] || satCoursesDefault;
         }
 
         const associations = ["ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์ สมาคมกีฬา", "สมาคมกีฬากระดานโต้คลื่นแห่งประเทศไทย", "สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬากอล์ฟแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬากาบัดดี้แห่งประเทศไทย", "สมาคมกีฬากีฬาไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาขี่ม้าแห่งประเทศไทย", "สมาคมกีฬาคนพิการทางสมองแห่งประเทศไทย", "สมาคมกีฬาคนพิการแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาคนหูหนวกแห่งประเทศไทย", "สมาคมกีฬาคริกเก็ตแห่งประเทศไทย", "สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย", "สมาคมกีฬาคาราเต้แห่งประเทศไทย", "สมาคมกีฬาคิกบ็อกซิ่งแห่งประเทศไทย", "สมาคมกีฬาคูราชแห่งประเทศไทย", "สมาคมกีฬางัดข้อแห่งประเทศไทย", "สมาคมกีฬาจักรยานแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาจานร่อนแห่งประเทศไทย", "สมาคมกีฬาชักกะเย่อแห่งประเทศไทย", "สมาคมกีฬาซอฟท์บอลแห่งประเทศไทย", "สมาคมกีฬาซอฟท์เทนนิสแห่งประเทศไทย", "สมาคมกีฬาซูโม่แห่งประเทศไทย", "สมาคมกีฬาดำน้ำแห่งประเทศไทย", "สมาคมกีฬาตะกร้อแห่งประเทศไทย", "สมาคมกีฬาทางน้ำแห่งประเทศไทย", "สมาคมกีฬาทางอากาศและการบินแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาบริดจ์แห่งประเทศไทย", "สมาคมกีฬาบาสเกตบอลแห่งประเทศไทย", "สมาคมกีฬาบิลเลียดแห่งประเทศไทย", "สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย", "สมาคมกีฬาปันจักสีลัตแห่งประเทศไทย", "สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย", "สมาคมกีฬาผู้เปลี่ยนอวัยวะแห่งประเทศไทย", "สมาคมกีฬาพาวเวอร์ลิฟติ้งแห่งประเทศไทย", "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร", "สมาคมกีฬาฟิกเกอร์และสปีดสเก็ตติ้งแห่งประเทศไทย", "สมาคมกีฬาฟุตวอลเลย์แห่งประเทศไทย", "สมาคมกีฬามวยปล้ำแห่งประเทศไทย", "สมาคมกีฬามวยสากลแห่งประเทศไทย", "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร", "สมาคมกีฬามิกซ์มาเชียลอาร์ตแห่งประเทศไทย", "สมาคมกีฬายกน้ำหนักสมัครเล่นแห่งประเทศไทย", "สมาคมกีฬายิงธนูแห่งประเทศไทย", "สมาคมกีฬายิงปืนรณยุทธแห่งประเทศไทย", "สมาคมกีฬายิงปืนแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬายิงเป้าบินแห่งประเทศไทย", "สมาคมกีฬายิมนาสติกแห่งประเทศไทย", "สมาคมกีฬายูยิตสูแห่งประเทศไทย", "สมาคมกีฬายูโดแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬารักบี้ฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาลอนเทนนิสแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาลอนโบวล์สแห่งประเทศไทย", "สมาคมกีฬาลีลาศแห่งประเทศไทย", "สมาคมกีฬาวินด์เซิร์ฟแห่งประเทศไทย", "สมาคมกีฬาวูซูแห่งประเทศไทย", "สมาคมกีฬาวู้ดบอลแห่งประเทศไทย", "สมาคมกีฬาสกีและสโนว์บอร์ดแห่งประเทศไทย", "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชุปถัมภ์", "สมาคมกีฬาสเปเชียลโอลิมปิคไทยแห่งประเทศไทย", "สมาคมกีฬาหมากรุกสากลแห่งประเทศไทย", "สมาคมกีฬาหมากรุกเซี่ยงฉีแห่งประเทศไทย", "สมาคมกีฬาหมากล้อมแห่งประเทศไทย", "สมาคมกีฬาอีสปอร์ตแห่งประเทศไทย", "สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย", "สมาคมกีฬาฮอกกี้แห่งประเทศไทย", "สมาคมกีฬาเจ็ตสกีแห่งประเทศไทย ในพระอุปถัมภ์ของทูลกระหม่อมหญิงอุบลรัตนราชกัญญาสิริวัฒนาพรรณวดี", "สมาคมกีฬาเชียร์แห่งประเทศไทย", "สมาคมกีฬาเทคบอลแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "สมาคมกีฬาเทเบิลเทนนิสแห่งประเทศไทย", "สมาคมกีฬาเนตบอลแห่งประเทศไทย", "สมาคมกีฬาเบสบอลแห่งประเทศไทย", "สมาคมกีฬาเปตองแห่งประเทศไทย ในพระราชูปถัมภ์สมเด็จพระศรีนครินทราบรมราชชนนี", "สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย", "สมาคมกีฬาเรือพายแห่งประเทศไทย", "สมาคมกีฬาเรือเร็วแห่งประเทศไทย", "สมาคมกีฬาเอ็กซ์ตรีมแห่งประเทศไทย", "สมาคมกีฬาแข่งรถจักรยานยนต์แห่งประเทศไทย", "สมาคมกีฬาแข่งเรือใบแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาแบดมินตันแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาแฮนด์บอลแห่งประเทศไทย", "สมาคมกีฬาโบว์ลิ่งแห่งประเทศไทย", "สมาคมกีฬาโววีนัมแห่งประเทศไทย", "สมาคมคนพิการทางปัญญาแห่งประเทศไทย"];
@@ -1541,8 +1561,10 @@
                 const pdf = await pdfjsLib.getDocument(typedarray).promise; let fullText = "";
                 for (let i = 1; i <= pdf.numPages; i++) { const page = await pdf.getPage(i); const textContent = await page.getTextContent(); fullText += textContent.items.map(item => item.str).join(" ") + " "; }
                 
-                // รองรับทั้ง NSDF-69-01/ และ NSDF-70-01/
-                const idMatch = fullText.match(/NSDF\s*-\s*(69|70)\s*-\s*01\s*\/\s*(\d{5})/i);
+                // รองรับทุกปีที่กำหนดใน SUPPORTED_FISCAL_YEARS (NSDF-69-01/, NSDF-70-01/, NSDF-71-01/)
+                const yearSuffixPattern = SUPPORTED_FISCAL_YEARS.map(y => y.slice(-2)).join('|');
+                const idRegex = new RegExp(`NSDF\\s*-\\s*(${yearSuffixPattern})\\s*-\\s*01\\s*\\/\\s*(\\d{5})`, 'i');
+                const idMatch = fullText.match(idRegex);
                 const extractedData = {
                     prefix: idMatch ? `NSDF-${idMatch[1]}-01/` : null,
                     id: idMatch ? idMatch[2].trim() : null,
@@ -1562,6 +1584,10 @@
                 const prefixEl = document.getElementById('projectIdPrefix');
                 prefixEl.value = data.prefix;
                 highlightAutoFill(prefixEl);
+                const mainCatVal = document.getElementById('mainCategory').value;
+                if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
+                    populateFormSubCategoryOptions(mainCatVal, false);
+                }
             }
             if (data.id) { const idInput = document.getElementById('projectIdInput'); idInput.value = data.id; highlightAutoFill(idInput); idInput.dispatchEvent(new Event('input')); successCount++; }
             setTimeout(() => {
@@ -1571,7 +1597,7 @@
                     if (Math.abs((data.approved - data.used) - data.remaining) < 0.01) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลจากไฟล์ <i>${fileName}</i> เรียบร้อย และตัวเลขบัญชีสมดุลกัน`);
                     else showPdfStatus("warning", `<b>ตรวจสอบข้อมูล:</b> ดึงข้อมูลสำเร็จ แต่พบตัวเลขบัญชีไม่สมดุล (อนุมัติ ${data.approved.toLocaleString()} - ใช้จริง ${data.used.toLocaleString()} = ควรจะเหลือ ${(data.approved - data.used).toLocaleString()} แต่เอกสารระบุ ${data.remaining.toLocaleString()})`);
                 } else if (successCount > 0) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลบางส่วนจากไฟล์ <i>${fileName}</i> เรียบร้อย`);
-                else showPdfStatus("error", `<b>ไม่พบข้อมูลที่ต้องการ:</b> ระบบไม่พบรหัสโครงการ (NSDF-69-01/ หรือ NSDF-70-01/) หรืองบประมาณตามรูปแบบ กกท. ในไฟล์ <i>${fileName}</i>`);
+                else showPdfStatus("error", `<b>ไม่พบข้อมูลที่ต้องการ:</b> ระบบไม่พบรหัสโครงการ (NSDF-69-01/, NSDF-70-01/ หรือ NSDF-71-01/) หรืองบประมาณตามรูปแบบ กกท. ในไฟล์ <i>${fileName}</i>`);
             }, 300);
         }
 
@@ -2113,29 +2139,31 @@
             XLSX.utils.book_append_sheet(wb, ws, "รายงานเจาะลึกสมาคม"); XLSX.writeFile(wb, `${filterText}_${yearSuffix}.xlsx`);
         }
 
-        // วาดกราฟเปรียบเทียบงบประมาณ พ.ศ. 2569 vs พ.ศ. 2570 จากข้อมูลรวมทั้งระบบ
+        // วาดกราฟเปรียบเทียบงบประมาณ พ.ศ. 2569 – 2571 จากข้อมูลรวมทั้งระบบ
         function renderYearComparisonChart(allData) {
-            const fy69 = allData.filter(i => getFiscalYear(i) === '2569');
-            const fy70 = allData.filter(i => getFiscalYear(i) === '2570');
-
-            const app69 = fy69.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0);
-            const used69 = fy69.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0);
-            const app70 = fy70.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0);
-            const used70 = fy70.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0);
+            const yearStats = SUPPORTED_FISCAL_YEARS.map(yr => {
+                const list = allData.filter(i => getFiscalYear(i) === yr);
+                return {
+                    year: yr,
+                    count: list.length,
+                    approved: list.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0),
+                    used: list.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0)
+                };
+            });
 
             const summaryEl = document.getElementById('year-compare-summary');
             if (summaryEl) {
-                summaryEl.innerText = `ปี 2569: ${fy69.length.toLocaleString()} โครงการ | ปี 2570: ${fy70.length.toLocaleString()} โครงการ`;
+                summaryEl.innerText = yearStats.map(s => `ปี ${s.year}: ${s.count.toLocaleString()} โครงการ`).join(' | ');
             }
 
             if (yearCompareChartInstance) yearCompareChartInstance.destroy();
             yearCompareChartInstance = new Chart(document.getElementById('yearCompareChart').getContext('2d'), {
                 type: 'bar',
                 data: {
-                    labels: ['ปีงบประมาณ พ.ศ. 2569', 'ปีงบประมาณ พ.ศ. 2570'],
+                    labels: yearStats.map(s => `ปีงบประมาณ พ.ศ. ${s.year}`),
                     datasets: [
-                        { label: 'งบอนุมัติ (บาท)', data: [app69, app70], backgroundColor: '#2563eb', borderRadius: 6 },
-                        { label: 'งบใช้จริง (บาท)', data: [used69, used70], backgroundColor: '#10b981', borderRadius: 6 }
+                        { label: 'งบอนุมัติ (บาท)', data: yearStats.map(s => s.approved), backgroundColor: '#2563eb', borderRadius: 6 },
+                        { label: 'งบใช้จริง (บาท)', data: yearStats.map(s => s.used), backgroundColor: '#10b981', borderRadius: 6 }
                     ]
                 },
                 options: {
@@ -2566,7 +2594,8 @@
             const headers = ["รหัส ID โครงการ", "หมวดหมู่หลัก", "หลักสูตร/สมาคม", "กิจกรรม", "ชื่อรายการย่อย", "สถานที่", "วันที่เริ่มต้น (YYYY-MM-DD)", "วันที่สิ้นสุด (YYYY-MM-DD)", "เป้าหมาย(คน)", "ผ่านการอบรม(คน)", "งบอนุมัติ(บาท)", "งบใช้จริง(บาท)", "สถานะการดำเนินงาน", "สถานะการเบิกจ่าย"];
             const exampleData2569 = ["NSDF-69-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "อบรมผู้ฝึกสอน", "อบรมโค้ชระดับ 1", "กรุงเทพมหานคร", "2026-05-01", "2026-05-05", 50, 45, 150000, 145000, "ดำเนินการเสร็จสิ้นแล้ว", "เบิกจ่ายเรียบร้อย"];
             const exampleData2570 = ["NSDF-70-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "อบรมผู้ตัดสิน", "อบรมผู้ตัดสินระดับชาติ", "เชียงใหม่", "2026-11-10", "2026-11-15", 40, 0, 200000, 0, "อยู่ระหว่างการดำเนินงาน", "อยู่ระหว่างการเบิกจ่าย"];
-            const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet([headers, exampleData2569, exampleData2570]); ws['!cols'] = headers.map(h => ({wch: Math.max(h.length, 18)}));
+            const exampleData2571 = ["NSDF-71-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาทางน้ำแห่งประเทศไทย", "อบรมผู้ฝึกสอน", "อบรมผู้ฝึกสอนระดับนานาชาติ", "ภูเก็ต", "2027-11-10", "2027-11-15", 30, 0, 250000, 0, "อยู่ระหว่างการดำเนินงาน", "อยู่ระหว่างการเบิกจ่าย"];
+            const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet([headers, exampleData2569, exampleData2570, exampleData2571]); ws['!cols'] = headers.map(h => ({wch: Math.max(h.length, 18)}));
             XLSX.utils.book_append_sheet(wb, ws, "Template"); XLSX.writeFile(wb, "Template_บันทึกข้อมูลโครงการ_SRTD.xlsx");
         }
 
