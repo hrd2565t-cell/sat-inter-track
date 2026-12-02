@@ -8,7 +8,7 @@ const REQUIRED_HEADERS = [
   "ID", "Main_Category", "Sub_Category", "Project_Activity", "Project_Name",
   "Location", "Start_Date", "End_Date", "Target_People", "Passed_People",
   "Approved_Budget", "Used_Budget", "Operation_Status", "Payment_Status",
-  "Evidence_File", "Last_Updated", "Project_Level"
+  "Evidence_File", "Last_Updated", "Project_Level", "Training_Level"
 ];
 
 // 🌟 ฟังก์ชันบังคับขอสิทธิ์เข้าถึง Google Drive (กดเรียกใช้ 1 ครั้งหากยังไม่ได้ขอสิทธิ์)
@@ -126,6 +126,7 @@ function doPost(e) {
     const rowsToAppend = [];               // รวบรวมแถวใหม่ทั้งหมดเพื่อเขียนลงชีตครั้งเดียว
     const evidenceColIdx = headers.indexOf("Evidence_File");
     const projectLevelColIdx = headers.indexOf("Project_Level");
+    const trainingLevelColIdx = headers.indexOf("Training_Level");
     const tz = Session.getScriptTimeZone();
     let processedCount = 0;
 
@@ -194,6 +195,13 @@ function doPost(e) {
               return sanitizeText(String(item.projectLevel).trim());
             } else if (matchIdx !== -1 && projectLevelColIdx !== -1) {
               return values[matchIdx][projectLevelColIdx] || "";
+            }
+            return "";
+          case "Training_Level":
+            if (item.trainingLevel !== undefined && item.trainingLevel !== null && String(item.trainingLevel).trim() !== "") {
+              return sanitizeText(String(item.trainingLevel).trim());
+            } else if (matchIdx !== -1 && trainingLevelColIdx !== -1) {
+              return values[matchIdx][trainingLevelColIdx] || "";
             }
             return "";
           default:

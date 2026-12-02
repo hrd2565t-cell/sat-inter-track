@@ -44,8 +44,8 @@
             .print\:break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
             .print\:break-before-page { break-before: page; page-break-before: always; display: block; }
             #dashboard-cards-container .grid, #subCategorySummaryBar .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
-            #personnel-role-summary .grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 10px !important; }
-            #dashboard-cards-container .p-5, #personnel-role-summary .p-5 { padding: 12px !important; }
+            #personnel-role-summary .grid, #training-level-summary .grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 10px !important; }
+            #dashboard-cards-container .p-5, #personnel-role-summary .p-5, #training-level-summary .p-5 { padding: 12px !important; }
             canvas { max-width: 100% !important; height: auto !important; max-height: 250px !important; }
             .gantt-cell { min-width: 25px !important; }
         }
@@ -182,18 +182,31 @@
                     <datalist id="editSubCategoryOptions"></datalist>
                 </div>
 
-                <div id="editProjectLevelDiv">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">3. ระดับโครงการ <span class="text-red-500">*</span></label>
-                    <select id="editProjectLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
-                        <option value="">-- กรุณาเลือกระดับโครงการ --</option>
-                        <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
-                        <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
-                    </select>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div id="editProjectLevelDiv">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">3. ระดับโครงการ <span class="text-red-500">*</span></label>
+                        <select id="editProjectLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                            <option value="">-- กรุณาเลือกระดับโครงการ --</option>
+                            <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
+                            <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
+                        </select>
+                    </div>
+                    <div id="editTrainingLevelDiv">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">4. ระดับหลักสูตรการฝึกอบรม <span class="text-red-500">*</span></label>
+                        <select id="editTrainingLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                            <option value="">-- กรุณาเลือกระดับหลักสูตร --</option>
+                            <option value="L1">L1 - ระดับพื้นฐาน (ขั้นต้น / Level 1 / License C / 1 ดาว)</option>
+                            <option value="L2">L2 - ระดับกลาง (Level 2 / License B / 2 ดาว)</option>
+                            <option value="L3">L3 - ระดับสูง (Level 3 / License A / 3 ดาว)</option>
+                            <option value="อื่นๆ">อื่นๆ (ผู้บริหาร / TOECS / World / สัมมนา / เฉพาะทาง)</option>
+                        </select>
+                        <p id="editTrainingLevelHint" class="text-xs mt-1 hidden"></p>
+                    </div>
                 </div>
 
                 <div id="editProjectActivityDiv" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">4. กิจกรรม</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">5. กิจกรรม</label>
                         <select id="editProjectActivity" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500">
                             <option value="">-- กรุณาเลือกกิจกรรม --</option>
                             <option value="อบรมผู้ฝึกสอน">อบรมผู้ฝึกสอน</option>
@@ -203,7 +216,7 @@
                         </select>
                     </div>
                     <div id="editProjectNameDiv">
-                        <label class="block text-sm font-medium text-gray-700 mb-1">5. ชื่อรายการโครงการย่อย</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">6. ชื่อรายการโครงการย่อย</label>
                         <input type="text" id="editProjectName" placeholder="เช่น โครงการอบรมผู้ฝึกสอน..." class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500">
                     </div>
                     <div id="editSpecialistDetailDiv" class="hidden md:col-span-2">
@@ -389,6 +402,51 @@
                 </div>
             </div>
 
+            <!-- สรุปจำนวนโครงการและบุคลากรจำแนกตามระดับหลักสูตร (L1 / L2 / L3 / อื่นๆ / รอระบุระดับ) -->
+            <div id="training-level-summary" class="space-y-3 print:break-inside-avoid">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                    <h3 class="font-bold text-blue-800 flex items-center gap-2">🎓 สรุปหลักสูตรการฝึกอบรมจำแนกตามระดับ (ผ่านจริง / เป้าหมาย)</h3>
+                    <span class="text-xs text-gray-500 no-print">💡 คลิกที่การ์ดเพื่อกรองดูรายการ (รวม กกท. และ สมาคมกีฬาฯ • ตัดรายการยกเลิกออก)</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div onclick="handleTrainingLevelCardClick('L1', 'ระดับ L1 (พื้นฐาน)')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-emerald-500 cursor-pointer hover:shadow-md hover:bg-emerald-50/30 transition">
+                        <div class="flex justify-between items-center gap-1">
+                            <p class="text-sm text-gray-600 font-medium">🟢 L1 พื้นฐาน</p>
+                            <span id="card-tier-L1-count" class="text-xs font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                        </div>
+                        <h3 id="card-tier-L1" class="text-2xl font-bold text-emerald-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
+                    </div>
+                    <div onclick="handleTrainingLevelCardClick('L2', 'ระดับ L2 (กลาง)')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-amber-500 cursor-pointer hover:shadow-md hover:bg-amber-50/30 transition">
+                        <div class="flex justify-between items-center gap-1">
+                            <p class="text-sm text-gray-600 font-medium">🟡 L2 กลาง</p>
+                            <span id="card-tier-L2-count" class="text-xs font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                        </div>
+                        <h3 id="card-tier-L2" class="text-2xl font-bold text-amber-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
+                    </div>
+                    <div onclick="handleTrainingLevelCardClick('L3', 'ระดับ L3 (สูง)')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-purple-500 cursor-pointer hover:shadow-md hover:bg-purple-50/30 transition">
+                        <div class="flex justify-between items-center gap-1">
+                            <p class="text-sm text-gray-600 font-medium">🟣 L3 สูง</p>
+                            <span id="card-tier-L3-count" class="text-xs font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                        </div>
+                        <h3 id="card-tier-L3" class="text-2xl font-bold text-purple-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
+                    </div>
+                    <div onclick="handleTrainingLevelCardClick('อื่นๆ', 'ระดับอื่นๆ / ผู้บริหาร')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-slate-400 cursor-pointer hover:shadow-md hover:bg-slate-50 transition">
+                        <div class="flex justify-between items-center gap-1">
+                            <p class="text-sm text-gray-600 font-medium">⚪ อื่นๆ / ผู้บริหาร</p>
+                            <span id="card-tier-other-count" class="text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                        </div>
+                        <h3 id="card-tier-other" class="text-2xl font-bold text-slate-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
+                    </div>
+                    <div onclick="handleTrainingLevelCardClick('unassigned', 'รอระบุระดับหลักสูตร')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-rose-500 cursor-pointer hover:shadow-md hover:bg-rose-50/30 transition">
+                        <div class="flex justify-between items-center gap-1">
+                            <p class="text-sm text-gray-600 font-medium">⚠️ รอระบุระดับ</p>
+                            <span id="card-tier-unassigned-count" class="text-xs font-semibold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                        </div>
+                        <h3 id="card-tier-unassigned" class="text-2xl font-bold text-rose-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
+                    </div>
+                </div>
+            </div>
+
             <!-- 🌟 แผนผังระยะเวลาดำเนินโครงการตามปีงบประมาณ (ต.ค. – ก.ย.) 🌟 -->
             <div id="timeline-section" class="bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col print:break-inside-avoid">
                 <div class="p-4 border-b border-gray-100 flex flex-col sm:flex-row justify-between sm:items-center gap-2">
@@ -459,8 +517,18 @@
 
                     <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto no-print">
                         <!-- ตัวกรองอัจฉริยะ สมาคมกีฬา / หลักสูตร กกท. -->
-                        <select id="subCategoryFilter" onchange="applyTableSearch()" class="border-2 border-blue-200 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-blue-900 shadow-sm cursor-pointer w-full sm:w-64 max-w-full truncate">
+                        <select id="subCategoryFilter" onchange="applyTableSearch()" class="border-2 border-blue-200 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-blue-900 shadow-sm cursor-pointer w-full sm:w-56 max-w-full truncate">
                             <option value="">🏅 สมาคมกีฬาทั้งหมด</option>
+                        </select>
+
+                        <!-- ตัวกรองระดับหลักสูตรการฝึกอบรม -->
+                        <select id="trainingLevelFilter" onchange="applyTableSearch()" class="border-2 border-indigo-200 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-indigo-900 shadow-sm cursor-pointer w-full sm:w-48">
+                            <option value="">🎓 ทุกระดับหลักสูตร</option>
+                            <option value="L1">🟢 L1 - ระดับพื้นฐาน</option>
+                            <option value="L2">🟡 L2 - ระดับกลาง</option>
+                            <option value="L3">🟣 L3 - ระดับสูง</option>
+                            <option value="อื่นๆ">⚪ อื่นๆ / ผู้บริหาร</option>
+                            <option value="unassigned">⚠️ รอระบุระดับ</option>
                         </select>
 
                         <div class="flex bg-gray-200 p-1 rounded-lg border border-gray-300 w-full sm:w-auto justify-center">
@@ -708,16 +776,29 @@
                                 <datalist id="subCategoryOptions"></datalist>
                             </div>
                         </div>
-                        <div id="projectLevelDiv" class="hidden">
-                            <label class="block text-sm font-medium text-gray-700 mb-1">3. ระดับโครงการ <span class="text-red-500">*</span></label>
-                            <select id="projectLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
-                                <option value="">-- กรุณาเลือกระดับโครงการ --</option>
-                                <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
-                                <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
-                            </select>
+                        <div id="projectLevelsWrapper" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div id="projectLevelDiv">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">3. ระดับโครงการ <span class="text-red-500">*</span></label>
+                                <select id="projectLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                    <option value="">-- กรุณาเลือกระดับโครงการ --</option>
+                                    <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
+                                    <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
+                                </select>
+                            </div>
+                            <div id="trainingLevelDiv">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">4. ระดับหลักสูตรการฝึกอบรม <span class="text-red-500">*</span></label>
+                                <select id="trainingLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                    <option value="">-- กรุณาเลือกระดับหลักสูตร --</option>
+                                    <option value="L1">L1 - ระดับพื้นฐาน (ขั้นต้น / Level 1 / License C / 1 ดาว)</option>
+                                    <option value="L2">L2 - ระดับกลาง (Level 2 / License B / 2 ดาว)</option>
+                                    <option value="L3">L3 - ระดับสูง (Level 3 / License A / 3 ดาว)</option>
+                                    <option value="อื่นๆ">อื่นๆ (ผู้บริหาร / TOECS / World / สัมมนา / เฉพาะทาง)</option>
+                                </select>
+                                <p id="trainingLevelHint" class="text-xs mt-1 hidden"></p>
+                            </div>
                         </div>
                         <div id="projectActivityDiv" class="hidden">
-                            <label class="block text-sm font-medium text-gray-700 mb-1">4. กิจกรรม</label>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">5. กิจกรรม</label>
                             <select id="projectActivity" class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
                                 <option value="">-- กรุณาเลือกกิจกรรม --</option>
                                 <option value="อบรมผู้ฝึกสอน">อบรมผู้ฝึกสอน</option>
@@ -731,7 +812,7 @@
                             </div>
                         </div>
                         <div id="projectNameDiv" class="hidden">
-                            <label class="block text-sm font-medium text-gray-700 mb-1">5. ชื่อรายการโครงการย่อย</label>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">6. ชื่อรายการโครงการย่อย</label>
                             <input type="text" id="projectName" placeholder="เช่น อบรมผู้ฝึกสอน..." class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
                         </div>
                         <div>
@@ -963,6 +1044,102 @@
                 return `<span class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-rose-100 text-rose-700 border border-rose-200">🇹🇭 ระดับชาติ</span>`;
             }
             return '';
+        }
+
+        function normalizeTrainingLevel(val) {
+            const s = String(val || '').trim();
+            if (!s || s === '-') return '';
+            if (/^l1$|ระดับ\s*l1/i.test(s)) return 'L1';
+            if (/^l2$|ระดับ\s*l2/i.test(s)) return 'L2';
+            if (/^l3$|ระดับ\s*l3/i.test(s)) return 'L3';
+            if (s === 'อื่นๆ' || s === 'ระดับอื่นๆ') return 'อื่นๆ';
+            return '';
+        }
+
+        function autoDetectTrainingLevelFromText(text) {
+            const s = String(text || '').trim();
+            if (!s) return '';
+            if (/\bl3\b|level\s*3\b|ระดับ\s*3(?!\d)|ระดับสูง|ขั้นสูง|license\s*a\b|\ba[\s-]*license\b|\bpro[\s-]*license\b|3\s*ดาว|\b3[\s-]*star\b|\bgrade\s*a\b/i.test(s)) {
+                return 'L3';
+            }
+            if (/\bl2\b|level\s*2\b|ระดับ\s*2(?!\d)|ระดับกลาง|ขั้นกลาง|license\s*b\b|\bb[\s-]*license\b|2\s*ดาว|\b2[\s-]*star\b|\bgrade\s*b\b/i.test(s)) {
+                return 'L2';
+            }
+            if (/\bl1\b|level\s*1\b|ระดับ\s*1(?!\d)|ระดับพื้นฐาน|พื้นฐาน|ขั้นต้น|ระดับต้น|เบื้องต้น|license\s*c\b|\bc[\s-]*license\b|\bt[\s-]*license\b|\bg[\s-]*license\b|1\s*ดาว|\b1[\s-]*star\b|\bintroductory\b|\bbeginner\b|\bfoundation\b/i.test(s)) {
+                return 'L1';
+            }
+            if (/ผู้บริหาร|บริหารจัดการ|ธรรมาภิบาล|ผู้นำกีฬา|toecs|olympic\s*academy|\bioa\b|สัมมนา|seminar|refresher|รีเฟรช|ทบทวน|ฟื้นฟู|นักจัดระดับ|classifier|วิทยาศาสตร์การกีฬา|\bworld\b/i.test(s)) {
+                return 'อื่นๆ';
+            }
+            return '';
+        }
+
+        function getEffectiveTrainingLevel(item) {
+            const explicit = normalizeTrainingLevel(item.Training_Level);
+            if (explicit) return { level: explicit, source: 'manual' };
+            const combined = `${item.Project_Name || ''} ${item.Sub_Category || ''} ${item.Project_Activity || ''}`;
+            const detected = autoDetectTrainingLevelFromText(combined);
+            if (detected) return { level: detected, source: 'auto' };
+            return { level: 'unassigned', source: 'none' };
+        }
+
+        function getTrainingLevelDisplayLabel(level) {
+            if (level === 'L1') return 'L1 พื้นฐาน';
+            if (level === 'L2') return 'L2 กลาง';
+            if (level === 'L3') return 'L3 สูง';
+            if (level === 'อื่นๆ') return 'อื่นๆ';
+            return 'รอระบุระดับ';
+        }
+
+        function getTrainingLevelBadgeHtml(item) {
+            const { level, source } = getEffectiveTrainingLevel(item);
+            const titleAttr = source === 'auto'
+                ? ' title="จัดกลุ่มอัตโนมัติจากชื่อหลักสูตร/โครงการ"'
+                : source === 'manual'
+                    ? ' title="ระดับหลักสูตรที่บันทึกไว้ในระบบ"'
+                    : ' title="ยังไม่สามารถจัดกลุ่มอัตโนมัติได้ กรุณาระบุระดับ"';
+
+            if (level === 'L1') {
+                return `<span${titleAttr} class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-emerald-100 text-emerald-700 border border-emerald-200">L1 พื้นฐาน${source === 'auto' ? ' ✨' : ''}</span>`;
+            }
+            if (level === 'L2') {
+                return `<span${titleAttr} class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-amber-100 text-amber-800 border border-amber-200">L2 กลาง${source === 'auto' ? ' ✨' : ''}</span>`;
+            }
+            if (level === 'L3') {
+                return `<span${titleAttr} class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-purple-100 text-purple-700 border border-purple-200">L3 สูง${source === 'auto' ? ' ✨' : ''}</span>`;
+            }
+            if (level === 'อื่นๆ') {
+                return `<span${titleAttr} class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-slate-100 text-slate-700 border border-slate-200">อื่นๆ${source === 'auto' ? ' ✨' : ''}</span>`;
+            }
+            return `<span${titleAttr} class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-rose-100 text-rose-700 border border-rose-200">⚠️ รอระบุระดับ</span>`;
+        }
+
+        function setTrainingLevelHint(hintId, type, text) {
+            const hintEl = document.getElementById(hintId);
+            if (!hintEl) return;
+            if (!text) {
+                hintEl.classList.add('hidden');
+                hintEl.innerText = '';
+                return;
+            }
+            hintEl.className = `text-xs mt-1 ${type === 'auto' ? 'text-emerald-600' : 'text-amber-600'}`;
+            hintEl.innerText = text;
+        }
+
+        function applyTrainingLevelAutoSuggest(subCatId, projNameId, selectId, hintId) {
+            const selectEl = document.getElementById(selectId);
+            if (!selectEl || selectEl.dataset.manual === '1') return;
+            const subVal = (document.getElementById(subCatId) || {}).value || '';
+            const nameVal = (document.getElementById(projNameId) || {}).value || '';
+            const detected = autoDetectTrainingLevelFromText(`${nameVal} ${subVal}`);
+            if (detected) {
+                selectEl.value = detected;
+                setTrainingLevelHint(hintId, 'auto', `✨ ระบบแนะนำระดับ ${detected} อัตโนมัติ (เปลี่ยนเองได้)`);
+            } else if (!selectEl.value) {
+                setTrainingLevelHint(hintId, 'warn', '⚠️ จัดกลุ่มอัตโนมัติไม่ได้ กรุณาเลือกระดับหลักสูตรเอง');
+            } else {
+                setTrainingLevelHint(hintId, '', '');
+            }
         }
 
         function formatActivityForSave(activityVal, detailVal) {
@@ -1260,6 +1437,7 @@
                 "หน่วยงานที่ดำเนินการ",
                 "สมาคมกีฬา / หลักสูตร",
                 "ระดับโครงการ",
+                "ระดับหลักสูตร",
                 "กิจกรรม",
                 "ชื่อรายการย่อย",
                 "สถานที่",
@@ -1295,6 +1473,7 @@
                     item.Main_Category || '-',
                     item.Sub_Category || '-',
                     normalizeProjectLevel(item.Project_Level) || '-',
+                    getTrainingLevelDisplayLabel(getEffectiveTrainingLevel(item).level),
                     item.Project_Activity || '-',
                     item.Project_Name || '-',
                     item.Location || '-',
@@ -1313,7 +1492,7 @@
             const summaryRow = [
                 "รวมทั้งหมด",
                 `${finalDataForTable.length} โครงการ`,
-                "", "", "", "", "", "", "", "",
+                "", "", "", "", "", "", "", "", "",
                 totalTarget,
                 totalPassed,
                 totalApp,
@@ -1326,7 +1505,7 @@
             const wb = XLSX.utils.book_new();
             const ws = XLSX.utils.aoa_to_sheet(exportMatrix);
             ws['!cols'] = [
-                { wch: 18 }, { wch: 12 }, { wch: 36 }, { wch: 38 }, { wch: 16 },
+                { wch: 18 }, { wch: 12 }, { wch: 36 }, { wch: 38 }, { wch: 16 }, { wch: 16 },
                 { wch: 24 }, { wch: 34 }, { wch: 22 }, { wch: 13 },
                 { wch: 13 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
                 { wch: 16 }, { wch: 16 }, { wch: 22 }, { wch: 22 }
@@ -1440,6 +1619,38 @@
                 }
                 if (elCount) {
                     elCount.innerText = `${stats[role].count.toLocaleString()} โครงการ`;
+                }
+            });
+        }
+
+        // อัปเดตการ์ดสรุประดับหลักสูตรการฝึกอบรม 5 การ์ด (รวมทั้ง กกท. และ สมาคมกีฬาฯ, ตัดรายการยกเลิกออก)
+        function updateTrainingLevelSummary(data) {
+            const stats = {
+                L1: { passed: 0, target: 0, count: 0, elId: 'L1' },
+                L2: { passed: 0, target: 0, count: 0, elId: 'L2' },
+                L3: { passed: 0, target: 0, count: 0, elId: 'L3' },
+                'อื่นๆ': { passed: 0, target: 0, count: 0, elId: 'other' },
+                unassigned: { passed: 0, target: 0, count: 0, elId: 'unassigned' }
+            };
+
+            data.forEach(item => {
+                if (item.Operation_Status === 'ยกเลิกรายการ') return;
+                const { level } = getEffectiveTrainingLevel(item);
+                const bucket = stats[level] || stats.unassigned;
+                bucket.passed += parseSafeNumber(item.Passed_People);
+                bucket.target += parseSafeNumber(item.Target_People);
+                bucket.count += 1;
+            });
+
+            Object.keys(stats).forEach(key => {
+                const s = stats[key];
+                const elVal = document.getElementById(`card-tier-${s.elId}`);
+                const elCount = document.getElementById(`card-tier-${s.elId}-count`);
+                if (elVal) {
+                    elVal.innerHTML = `${s.passed.toLocaleString()} <span class="text-base text-gray-400 font-medium">/ ${s.target.toLocaleString()} คน</span>`;
+                }
+                if (elCount) {
+                    elCount.innerText = `${s.count.toLocaleString()} โครงการ`;
                 }
             });
         }
@@ -1686,13 +1897,17 @@
             if (clearValue) {
                 document.getElementById('subCategory').value = '';
                 document.getElementById('projectLevel').value = '';
+                const trainSel = document.getElementById('trainingLevel');
+                trainSel.value = '';
+                delete trainSel.dataset.manual;
+                setTrainingLevelHint('trainingLevelHint', '', '');
             }
             document.getElementById('subCategoryOptions').innerHTML = '';
             let currentOp = opStatusSelect.value; let currentPay = payStatusSelect.value;
 
             if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
                 document.getElementById('subCategoryDiv').classList.remove('hidden');
-                document.getElementById('projectLevelDiv').classList.remove('hidden');
+                document.getElementById('projectLevelsWrapper').classList.remove('hidden');
                 document.getElementById('projectActivityDiv').classList.add('hidden'); document.getElementById('projectNameDiv').classList.add('hidden');
                 document.getElementById('specialistDetailDiv').classList.add('hidden');
                 document.getElementById('specialistDetail').required = false;
@@ -1712,7 +1927,7 @@
                 if(currentPay === 'ส่งเงินคืนกองทุนฯ') payStatusSelect.value = 'อยู่ระหว่างการเบิกจ่าย'; else if(currentPay) payStatusSelect.value = currentPay;
             } else if (mainCatVal === 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย') {
                 document.getElementById('subCategoryDiv').classList.remove('hidden');
-                document.getElementById('projectLevelDiv').classList.remove('hidden');
+                document.getElementById('projectLevelsWrapper').classList.remove('hidden');
                 document.getElementById('projectActivityDiv').classList.remove('hidden'); document.getElementById('projectNameDiv').classList.remove('hidden');
                 toggleSpecialistDetail('projectActivity', 'specialistDetailDiv', 'specialistDetail', false);
                 document.getElementById('subCategoryLabel').innerHTML = '2. สมาคมกีฬา <span class="text-red-500">*</span>';
@@ -1732,7 +1947,7 @@
                 if(currentPay) payStatusSelect.value = currentPay;
             } else {
                 document.getElementById('subCategoryDiv').classList.add('hidden');
-                document.getElementById('projectLevelDiv').classList.add('hidden');
+                document.getElementById('projectLevelsWrapper').classList.add('hidden');
                 document.getElementById('projectActivityDiv').classList.add('hidden'); document.getElementById('projectNameDiv').classList.add('hidden');
                 document.getElementById('specialistDetailDiv').classList.add('hidden');
                 document.getElementById('specialistDetail').required = false;
@@ -1742,6 +1957,34 @@
 
         document.getElementById('mainCategory').addEventListener('change', function() {
             populateFormSubCategoryOptions(this.value, true);
+        });
+
+        ['subCategory', 'projectName'].forEach(id => {
+            document.getElementById(id).addEventListener('input', function() {
+                applyTrainingLevelAutoSuggest('subCategory', 'projectName', 'trainingLevel', 'trainingLevelHint');
+            });
+        });
+        document.getElementById('trainingLevel').addEventListener('change', function() {
+            if (this.value) {
+                this.dataset.manual = '1';
+                setTrainingLevelHint('trainingLevelHint', '', '');
+            } else {
+                delete this.dataset.manual;
+            }
+        });
+
+        ['editSubCategory', 'editProjectName'].forEach(id => {
+            document.getElementById(id).addEventListener('input', function() {
+                applyTrainingLevelAutoSuggest('editSubCategory', 'editProjectName', 'editTrainingLevel', 'editTrainingLevelHint');
+            });
+        });
+        document.getElementById('editTrainingLevel').addEventListener('change', function() {
+            if (this.value) {
+                this.dataset.manual = '1';
+                setTrainingLevelHint('editTrainingLevelHint', '', '');
+            } else {
+                delete this.dataset.manual;
+            }
         });
 
         document.getElementById('projectActivity').addEventListener('change', function() {
@@ -1851,6 +2094,23 @@
 
             document.getElementById('editSubCategory').value = item.Sub_Category || '';
             document.getElementById('editProjectLevel').value = normalizeProjectLevel(item.Project_Level);
+            const editTrainSel = document.getElementById('editTrainingLevel');
+            const savedTrain = normalizeTrainingLevel(item.Training_Level);
+            if (savedTrain) {
+                editTrainSel.value = savedTrain;
+                editTrainSel.dataset.manual = '1';
+                setTrainingLevelHint('editTrainingLevelHint', '', '');
+            } else {
+                delete editTrainSel.dataset.manual;
+                const { level: effLevel, source: effSource } = getEffectiveTrainingLevel(item);
+                if (effSource === 'auto') {
+                    editTrainSel.value = effLevel;
+                    setTrainingLevelHint('editTrainingLevelHint', 'auto', `✨ ระบบแนะนำระดับ ${effLevel} อัตโนมัติ (กดบันทึกเพื่อยืนยัน หรือเปลี่ยนเองได้)`);
+                } else {
+                    editTrainSel.value = '';
+                    setTrainingLevelHint('editTrainingLevelHint', 'warn', '⚠️ จัดกลุ่มอัตโนมัติไม่ได้ กรุณาเลือกระดับหลักสูตรเอง');
+                }
+            }
             if (mainCat.includes('สมาคมกีฬา')) {
                 const parsedAct = parseActivityForForm(item.Project_Activity);
                 document.getElementById('editProjectActivity').value = parsedAct.activity;
@@ -1919,6 +2179,7 @@
                 mainCategory: mainCat,
                 subCategory: sanitizeGeneralWord(document.getElementById('editSubCategory').value).trim(),
                 projectLevel: document.getElementById('editProjectLevel').value.trim(),
+                trainingLevel: document.getElementById('editTrainingLevel').value.trim(),
                 projectActivity: isAssociation ? formatActivityForSave(document.getElementById('editProjectActivity').value, document.getElementById('editSpecialistDetail').value) : "-",
                 projectName: isAssociation ? sanitizeGeneralWord(document.getElementById('editProjectName').value || '-').trim() : "-",
                 location: sanitizeGeneralWord(document.getElementById('editLocation').value || '-').trim(),
@@ -1945,6 +2206,7 @@
                     item.Main_Category = payload.mainCategory;
                     item.Sub_Category = payload.subCategory;
                     item.Project_Level = payload.projectLevel;
+                    item.Training_Level = payload.trainingLevel;
                     item.Project_Activity = payload.projectActivity;
                     item.Project_Name = payload.projectName;
                     item.Location = payload.location;
@@ -2020,6 +2282,23 @@
                     setTimeout(() => {
                         document.getElementById('subCategory').value = existingData.Sub_Category || '';
                         document.getElementById('projectLevel').value = normalizeProjectLevel(existingData.Project_Level);
+                        const trainSel = document.getElementById('trainingLevel');
+                        const savedTrain = normalizeTrainingLevel(existingData.Training_Level);
+                        if (savedTrain) {
+                            trainSel.value = savedTrain;
+                            trainSel.dataset.manual = '1';
+                            setTrainingLevelHint('trainingLevelHint', '', '');
+                        } else {
+                            delete trainSel.dataset.manual;
+                            const { level: effLevel, source: effSource } = getEffectiveTrainingLevel(existingData);
+                            if (effSource === 'auto') {
+                                trainSel.value = effLevel;
+                                setTrainingLevelHint('trainingLevelHint', 'auto', `✨ ระบบแนะนำระดับ ${effLevel} อัตโนมัติ (เปลี่ยนเองได้)`);
+                            } else {
+                                trainSel.value = '';
+                                setTrainingLevelHint('trainingLevelHint', 'warn', '⚠️ จัดกลุ่มอัตโนมัติไม่ได้ กรุณาเลือกระดับหลักสูตรเอง');
+                            }
+                        }
                         if((existingData.Main_Category || '').includes('สมาคมกีฬา')) {
                             const parsedAct = parseActivityForForm(existingData.Project_Activity);
                             document.getElementById('projectActivity').value = parsedAct.activity;
@@ -2091,6 +2370,7 @@
                             item.Sub_Category = sanitizeGeneralWord(String(item.Sub_Category || '')).trim(); item.Project_Activity = sanitizeGeneralWord(String(item.Project_Activity || '')).trim();
                             item.Project_Name = sanitizeGeneralWord(String(item.Project_Name || '')).trim(); item.Location = sanitizeGeneralWord(String(item.Location || '')).trim();
                             item.Project_Level = sanitizeGeneralWord(String(item.Project_Level || '')).trim();
+                            item.Training_Level = sanitizeGeneralWord(String(item.Training_Level || '')).trim();
                             return item;
                         });
 
@@ -2159,6 +2439,7 @@
                 mainCategory: item.Main_Category,
                 subCategory: item.Sub_Category, 
                 projectLevel: item.Project_Level || '',
+                trainingLevel: item.Training_Level || '',
                 projectActivity: isAssociation ? item.Project_Activity : "-",
                 projectName: isAssociation ? item.Project_Name : "-",
                 location: item.Location,
@@ -2231,6 +2512,7 @@
                 mainCategory: item.Main_Category,
                 subCategory: item.Sub_Category,
                 projectLevel: item.Project_Level || '',
+                trainingLevel: item.Training_Level || '',
                 projectActivity: isAssociation ? item.Project_Activity : "-",
                 projectName: isAssociation ? item.Project_Name : "-",
                 location: item.Location,
@@ -2260,6 +2542,63 @@
                     updateLastSyncTimestamp();
                     overlay.classList.add('hidden');
                     showToast(`อัปเดตสถานะงาน ${projectId} เป็น "${newStatus}"`);
+                } else {
+                    alert('เกิดข้อผิดพลาดในการบันทึก: ' + result.message);
+                    overlay.classList.add('hidden');
+                    renderPaginatedView();
+                }
+            } catch (error) {
+                alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
+                overlay.classList.add('hidden');
+                renderPaginatedView();
+            }
+        }
+
+        // Auto-Save ระดับหลักสูตรการฝึกอบรมจากตาราง (สำหรับแอดมินคลิกจัดกลุ่มได้ทันที)
+        async function updateTrainingLevel(projectId, newLevel) {
+            if (!newLevel) return;
+            const item = globalData.find(d => d.ID === projectId);
+            if (!item) return;
+
+            const overlay = document.getElementById('loadingOverlay');
+            const loadingText = document.getElementById('loadingText');
+            document.getElementById('btnRetryLoad').classList.add('hidden');
+            loadingText.innerHTML = `<span class="text-blue-600 font-bold">กำลังบันทึกระดับหลักสูตร...<br>${escapeHtml(projectId)}</span>`;
+            overlay.classList.remove('hidden');
+
+            const isAssociation = (item.Main_Category || '').includes('สมาคมกีฬา');
+            const payload = {
+                projectId: item.ID,
+                mainCategory: item.Main_Category,
+                subCategory: item.Sub_Category,
+                projectLevel: item.Project_Level || '',
+                trainingLevel: newLevel,
+                projectActivity: isAssociation ? item.Project_Activity : "-",
+                projectName: isAssociation ? item.Project_Name : "-",
+                location: item.Location,
+                startDate: item.Start_Date, endDate: item.End_Date,
+                targetPeople: parseSafeNumber(item.Target_People),
+                passedPeople: parseSafeNumber(item.Passed_People),
+                approvedBudget: parseSafeNumber(item.Approved_Budget),
+                usedBudget: parseSafeNumber(item.Used_Budget),
+                operationStatus: item.Operation_Status,
+                paymentStatus: item.Payment_Status,
+                pdfBase64: null, pdfFileName: null
+            };
+
+            try {
+                const result = await fetchWithRetry(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                }, 3, 2000, loadingText);
+
+                if (result.status === 'success') {
+                    item.Training_Level = newLevel;
+                    refreshDashboardAfterEdit();
+                    updateLastSyncTimestamp();
+                    overlay.classList.add('hidden');
+                    showToast(`อัปเดตระดับหลักสูตร ${projectId} เป็น "${getTrainingLevelDisplayLabel(newLevel)}"`);
                 } else {
                     alert('เกิดข้อผิดพลาดในการบันทึก: ' + result.message);
                     overlay.classList.add('hidden');
@@ -2305,6 +2644,14 @@
             applyTableSearch(); document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
         }
 
+        function handleTrainingLevelCardClick(levelKey, title) {
+            activeChartFilter = { type: 'trainingLevel', label: levelKey };
+            const btnClear = document.getElementById('btnClearChartFilter');
+            btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(title)})`;
+            btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
+            applyTableSearch(); document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
+        }
+
         function clearChartFilter(applySearch = true) {
             activeChartFilter = { type: null, label: null };
             const btnClear = document.getElementById('btnClearChartFilter');
@@ -2331,17 +2678,21 @@
             }
             updateCardSet('sat', satData); updateCardSet('assoc', assocData);
             updatePersonnelRoleSummary(data);
+            updateTrainingLevelSummary(data);
             renderCharts(data);
         }
 
         function filterTableDataset() {
             const keyword = document.getElementById('searchInput').value.toLowerCase();
             const selectedSub = (document.getElementById('subCategoryFilter') || {}).value || '';
+            const selectedTrainingLevel = (document.getElementById('trainingLevelFilter') || {}).value || '';
             const categoryFilter = document.getElementById('globalFilterCategory').value;
             const isSatMode = (categoryFilter === 'กกท.');
 
             finalDataForTable = currentFilteredData.filter(item => {
-                const matchKeyword = [item.ID, item.Main_Category, item.Sub_Category, item.Project_Level, item.Project_Activity, item.Project_Name, item.Location].some(val => String(val || '').toLowerCase().includes(keyword));
+                const effLevel = getEffectiveTrainingLevel(item).level;
+                const effLabel = getTrainingLevelDisplayLabel(effLevel);
+                const matchKeyword = [item.ID, item.Main_Category, item.Sub_Category, item.Project_Level, item.Training_Level, effLabel, item.Project_Activity, item.Project_Name, item.Location].some(val => String(val || '').toLowerCase().includes(keyword));
                 let matchSubCategory = true;
                 if (selectedSub) {
                     const catMatch = isSatMode
@@ -2349,6 +2700,8 @@
                         : (item.Main_Category || '').includes('สมาคมกีฬา');
                     matchSubCategory = catMatch && (String(item.Sub_Category || '').trim() === selectedSub);
                 }
+
+                const matchTrainingLevel = !selectedTrainingLevel || (effLevel === selectedTrainingLevel);
 
                 let matchChart = true;
                 if (activeChartFilter.type === 'operation') {
@@ -2367,8 +2720,10 @@
                     }
                 } else if (activeChartFilter.type === 'role') {
                     matchChart = (item.Main_Category || '').includes('สมาคมกีฬา') && (item.Operation_Status !== 'ยกเลิกรายการ') && (classifyPersonnelCategory(item) === activeChartFilter.label);
+                } else if (activeChartFilter.type === 'trainingLevel') {
+                    matchChart = (item.Operation_Status !== 'ยกเลิกรายการ') && (effLevel === activeChartFilter.label);
                 }
-                return matchKeyword && matchSubCategory && matchChart;
+                return matchKeyword && matchSubCategory && matchTrainingLevel && matchChart;
             });
         }
 
@@ -2398,6 +2753,7 @@
                 let safeId = escapeJsString(item.ID);
                 let fyBadge = getFiscalYearBadgeHtml(item);
                 let levelBadge = getProjectLevelBadgeHtml(item);
+                let trainingBadge = getTrainingLevelBadgeHtml(item);
                 let adminEditFooter = isAdminActive
                     ? `<button type="button" onclick="openEditModal('${safeId}')" class="mt-1 w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1 no-print">✏️ แก้ไขข้อมูล</button>`
                     : '';
@@ -2406,7 +2762,7 @@
                     <div class="flex justify-between items-start gap-2">
                         <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">${escapeHtml(item.ID || '')}</span>
-                            ${fyBadge}${levelBadge}
+                            ${fyBadge}${levelBadge}${trainingBadge}
                         </div>
                         <span class="text-[10px] text-gray-400 whitespace-nowrap">${escapeHtml(item.Start_Date && item.Start_Date !== '-' ? item.Start_Date : 'ไม่ระบุวัน')}</span>
                     </div>
@@ -2505,6 +2861,24 @@
                 let isAssoc = (item.Main_Category || '').includes('สมาคมกีฬา');
                 let fyBadge = getFiscalYearBadgeHtml(item);
                 let levelBadge = getProjectLevelBadgeHtml(item);
+                let trainingBadge = getTrainingLevelBadgeHtml(item);
+                let trainingControlHtml = trainingBadge;
+
+                if (isAdminActive) {
+                    const effTrain = getEffectiveTrainingLevel(item);
+                    const trainOpts = ['L1', 'L2', 'L3', 'อื่นๆ'].map(lv =>
+                        `<option class="bg-white text-gray-800" value="${lv}" ${effTrain.source === 'manual' && effTrain.level === lv ? 'selected' : ''}>${getTrainingLevelDisplayLabel(lv)}</option>`
+                    ).join('');
+                    const autoOrWarnOpt = effTrain.source === 'auto'
+                        ? `<option class="bg-white text-emerald-700" value="" selected>✨ ${effTrain.level} (อัตโนมัติ)</option>`
+                        : effTrain.source === 'none'
+                            ? `<option class="bg-white text-rose-700 font-bold" value="" selected>⚠️ รอระบุระดับ</option>`
+                            : '';
+                    const trainSelectCls = effTrain.level === 'unassigned'
+                        ? 'bg-rose-50 text-rose-700 border-rose-300'
+                        : 'bg-slate-50 text-slate-700 border-slate-200';
+                    trainingControlHtml = `<select onchange="updateTrainingLevel('${safeId}', this.value)" title="เลือกระดับหลักสูตรเพื่อบันทึกลงระบบ" class="mt-1.5 block text-[11px] font-sans font-semibold rounded border px-1.5 py-0.5 cursor-pointer outline-none focus:ring-1 focus:ring-blue-400 no-print ${trainSelectCls}">${autoOrWarnOpt}${trainOpts}</select>`;
+                }
 
                 let editBtnHtml = isAdminActive
                     ? `<div class="mt-2 no-print"><button type="button" onclick="openEditModal('${safeId}')" class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[11px] font-sans font-semibold transition shadow-sm">✏️ แก้ไข</button></div>`
@@ -2535,7 +2909,8 @@
                 return `<tr class="hover:bg-blue-50/50 border-gray-100 transition">
                     <td class="p-3 border-b font-mono text-xs font-semibold text-blue-700 align-top">
                         <div class="flex items-center gap-1 flex-wrap">${escapeHtml(item.ID || '')} ${item.Evidence_File ? `<a href="${escapeHtml(item.Evidence_File)}" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-700" title="เปิดไฟล์หลักฐาน">📄</a>` : ''}</div>
-                        <div class="mt-1 flex items-center gap-1 flex-wrap">${fyBadge}${levelBadge}</div>
+                        <div class="mt-1 flex items-center gap-1 flex-wrap">${fyBadge}${levelBadge}${isAdminActive ? '' : trainingBadge}</div>
+                        ${isAdminActive ? trainingControlHtml : ''}
                         ${editBtnHtml}
                     </td>
                     <td class="p-3 border-b"><div class="font-medium text-gray-800">${escapeHtml(item.Sub_Category || '')}</div><div class="text-xs text-gray-400">${escapeHtml(item.Main_Category || '')}</div></td>
@@ -2727,6 +3102,30 @@
                     });
                     html += `<div class="bg-indigo-50 p-4 rounded-lg border border-indigo-100 mb-4 text-sm text-gray-800 print:break-inside-avoid"><div class="font-bold text-indigo-900 mb-2">🎯 สัดส่วนโครงการจำแนกตามระดับ</div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-blue-500"><div class="text-lg">🌍 นานาชาติ</div><div class="font-bold text-xl text-blue-700">${interCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${interBudget.toLocaleString()} ฿</div></div><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-red-500"><div class="text-lg">🇹🇭 ระดับชาติ</div><div class="font-bold text-xl text-red-700">${nationalCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${nationalBudget.toLocaleString()} ฿</div></div><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-gray-400"><div class="text-lg">📌 ไม่ระบุ</div><div class="font-bold text-xl text-gray-700">${noneCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${noneBudget.toLocaleString()} ฿</div></div></div></div>`;
                 }
+                const tierStats = {
+                    L1: { count: 0, budget: 0 },
+                    L2: { count: 0, budget: 0 },
+                    L3: { count: 0, budget: 0 },
+                    'อื่นๆ': { count: 0, budget: 0 },
+                    unassigned: { count: 0, budget: 0 }
+                };
+                dataset.forEach(item => {
+                    if (item.Operation_Status === 'ยกเลิกรายการ') return;
+                    const { level } = getEffectiveTrainingLevel(item);
+                    const b = tierStats[level] || tierStats.unassigned;
+                    b.count++;
+                    b.budget += parseSafeNumber(item.Approved_Budget);
+                });
+                html += `<div class="bg-emerald-50/60 p-4 rounded-lg border border-emerald-100 mb-4 text-sm text-gray-800 print:break-inside-avoid">
+                    <div class="font-bold text-emerald-900 mb-2">🎓 สัดส่วนตามระดับหลักสูตร (L1 / L2 / L3 / อื่นๆ — ตัดรายการยกเลิกออก)</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-emerald-500"><div class="text-sm font-medium">🟢 L1 พื้นฐาน</div><div class="font-bold text-xl text-emerald-700">${tierStats.L1.count} <span class="text-xs font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${tierStats.L1.budget.toLocaleString()} ฿</div></div>
+                        <div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-amber-500"><div class="text-sm font-medium">🟡 L2 กลาง</div><div class="font-bold text-xl text-amber-700">${tierStats.L2.count} <span class="text-xs font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${tierStats.L2.budget.toLocaleString()} ฿</div></div>
+                        <div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-purple-500"><div class="text-sm font-medium">🟣 L3 สูง</div><div class="font-bold text-xl text-purple-700">${tierStats.L3.count} <span class="text-xs font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${tierStats.L3.budget.toLocaleString()} ฿</div></div>
+                        <div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-slate-400"><div class="text-sm font-medium">⚪ อื่นๆ / ผู้บริหาร</div><div class="font-bold text-xl text-slate-700">${tierStats['อื่นๆ'].count} <span class="text-xs font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${tierStats['อื่นๆ'].budget.toLocaleString()} ฿</div></div>
+                    </div>
+                    ${tierStats.unassigned.count > 0 ? `<div class="mt-2 text-xs text-rose-700 font-medium">⚠️ ยังมีโครงการที่รอระบุระดับหลักสูตรอีก <b>${tierStats.unassigned.count}</b> รายการ (งบรวม ${tierStats.unassigned.budget.toLocaleString()} ฿)</div>` : ''}
+                </div>`;
                 html += `<ul class="space-y-2 text-sm text-gray-700 bg-white p-4 rounded-lg border border-blue-50 shadow-sm print:break-inside-avoid">`; let hasAdvice = false;
                 if (overB.length > 0) { html += `<li class="flex items-start gap-2"><span class="text-red-500">🚨</span> <span><b>พบการใช้งบเกิน:</b> ${overB.join(', ')} แนะนำให้ตรวจสอบสาเหตุด่วน</span></li>`; hasAdvice = true; }
                 if (highB.length > 0) { html += `<li class="flex items-start gap-2"><span class="text-orange-500">⚠️</span> <span><b>เฝ้าระวังงบใกล้หมด (&gt;90%):</b> ${highB.join(', ')} ควบคุมค่าใช้จ่ายส่วนที่เหลืออย่างรัดกุม</span></li>`; hasAdvice = true; }
@@ -3066,6 +3465,7 @@
                 mainCategory: sanitizeGeneralWord(document.getElementById('mainCategory').value).trim(),
                 subCategory: sanitizeGeneralWord(document.getElementById('subCategory').value).trim(), 
                 projectLevel: document.getElementById('projectLevel').value.trim(),
+                trainingLevel: document.getElementById('trainingLevel').value.trim(),
                 projectActivity: isAssociation ? formatActivityForSave(document.getElementById('projectActivity').value, document.getElementById('specialistDetail').value) : "-",
                 projectName: isAssociation ? sanitizeGeneralWord(document.getElementById('projectName').value || "-").trim() : "-",
                 location: sanitizeGeneralWord(document.getElementById('location').value || "-").trim(),
@@ -3085,11 +3485,13 @@
                     document.getElementById('projectForm').reset();
                     resetFormToNewMode();
                     document.getElementById('subCategoryDiv').classList.add('hidden');
-                    document.getElementById('projectLevelDiv').classList.add('hidden');
+                    document.getElementById('projectLevelsWrapper').classList.add('hidden');
                     document.getElementById('projectActivityDiv').classList.add('hidden');
                     document.getElementById('projectNameDiv').classList.add('hidden');
                     document.getElementById('specialistDetailDiv').classList.add('hidden');
                     document.getElementById('specialistDetail').required = false;
+                    delete document.getElementById('trainingLevel').dataset.manual;
+                    setTrainingLevelHint('trainingLevelHint', '', '');
                     switchTab('dashboard');
                 }
                 else { alert('เกิดข้อผิดพลาด: ' + result.message); btn.innerText = originalText; }
@@ -3098,10 +3500,10 @@
         });
 
         function downloadTemplate() {
-            const headers = ["รหัส ID โครงการ", "หมวดหมู่หลัก", "หลักสูตร/สมาคม", "ระดับโครงการ", "กิจกรรม", "ชื่อรายการย่อย", "สถานที่", "วันที่เริ่มต้น (YYYY-MM-DD)", "วันที่สิ้นสุด (YYYY-MM-DD)", "เป้าหมาย(คน)", "ผ่านการอบรม(คน)", "งบอนุมัติ(บาท)", "งบใช้จริง(บาท)", "สถานะการดำเนินงาน", "สถานะการเบิกจ่าย"];
-            const exampleData2569 = ["NSDF-69-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "ระดับชาติ", "อบรมผู้ฝึกสอน", "อบรมโค้ชระดับ 1", "กรุงเทพมหานคร", "2026-05-01", "2026-05-05", 50, 45, 150000, 145000, "ดำเนินการเสร็จสิ้นแล้ว", "เบิกจ่ายเรียบร้อย"];
-            const exampleData2570 = ["NSDF-70-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "ระดับชาติ", "อบรมผู้ตัดสิน", "อบรมผู้ตัดสินระดับชาติ", "เชียงใหม่", "2026-11-10", "2026-11-15", 40, 0, 200000, 0, "อยู่ระหว่างการตรวจคำขอ (โดยกองทุนฯ)", "อยู่ระหว่างการเบิกจ่าย"];
-            const exampleData2571 = ["NSDF-71-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาทางน้ำแห่งประเทศไทย", "ระดับนานาชาติ", "อบรมผู้ฝึกสอน", "อบรมผู้ฝึกสอนระดับนานาชาติ", "ภูเก็ต", "2027-11-10", "2027-11-15", 30, 0, 250000, 0, "อยู่ระหว่างการดำเนินงาน (โดยสมาคมฯ)", "อยู่ระหว่างการเบิกจ่าย"];
+            const headers = ["รหัส ID โครงการ", "หมวดหมู่หลัก", "หลักสูตร/สมาคม", "ระดับโครงการ", "ระดับหลักสูตร (L1/L2/L3/อื่นๆ)", "กิจกรรม", "ชื่อรายการย่อย", "สถานที่", "วันที่เริ่มต้น (YYYY-MM-DD)", "วันที่สิ้นสุด (YYYY-MM-DD)", "เป้าหมาย(คน)", "ผ่านการอบรม(คน)", "งบอนุมัติ(บาท)", "งบใช้จริง(บาท)", "สถานะการดำเนินงาน", "สถานะการเบิกจ่าย"];
+            const exampleData2569 = ["NSDF-69-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "ระดับชาติ", "L1", "อบรมผู้ฝึกสอน", "อบรมโค้ชระดับ 1", "กรุงเทพมหานคร", "2026-05-01", "2026-05-05", 50, 45, 150000, 145000, "ดำเนินการเสร็จสิ้นแล้ว", "เบิกจ่ายเรียบร้อย"];
+            const exampleData2570 = ["NSDF-70-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "ระดับชาติ", "L2", "อบรมผู้ตัดสิน", "อบรมผู้ตัดสินระดับ 2", "เชียงใหม่", "2026-11-10", "2026-11-15", 40, 0, 200000, 0, "อยู่ระหว่างการตรวจคำขอ (โดยกองทุนฯ)", "อยู่ระหว่างการเบิกจ่าย"];
+            const exampleData2571 = ["NSDF-71-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาทางน้ำแห่งประเทศไทย", "ระดับนานาชาติ", "L3", "อบรมผู้ฝึกสอน", "อบรมผู้ฝึกสอนระดับ 3", "ภูเก็ต", "2027-11-10", "2027-11-15", 30, 0, 250000, 0, "อยู่ระหว่างการดำเนินงาน (โดยสมาคมฯ)", "อยู่ระหว่างการเบิกจ่าย"];
             const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet([headers, exampleData2569, exampleData2570, exampleData2571]); ws['!cols'] = headers.map(h => ({wch: Math.max(h.length, 18)}));
             XLSX.utils.book_append_sheet(wb, ws, "Template"); XLSX.writeFile(wb, "Template_บันทึกข้อมูลโครงการ_SRTD.xlsx");
         }
@@ -3120,6 +3522,7 @@
                     return {
                         projectId: String(row["รหัส ID โครงการ"] || "").trim(), mainCategory: sanitizeGeneralWord(String(row["หมวดหมู่หลัก"] || "")).trim(), subCategory: sanitizeGeneralWord(String(row["หลักสูตร/สมาคม"] || "")).trim(),
                         projectLevel: normalizeProjectLevel(row["ระดับโครงการ"] || ""),
+                        trainingLevel: normalizeTrainingLevel(row["ระดับหลักสูตร (L1/L2/L3/อื่นๆ)"] || row["ระดับหลักสูตร"] || ""),
                         projectActivity: sanitizeGeneralWord(String(row["กิจกรรม"] || "-")).trim(), projectName: sanitizeGeneralWord(String(row["ชื่อรายการย่อย"] || "-")).trim(), location: sanitizeGeneralWord(String(row["สถานที่"] || "-")).trim(),
                         startDate: row["วันที่เริ่มต้น (YYYY-MM-DD)"] || "-", endDate: row["วันที่สิ้นสุด (YYYY-MM-DD)"] || "-", targetPeople: parseSafeNumber(row["เป้าหมาย(คน)"]), passedPeople: parseSafeNumber(row["ผ่านการอบรม(คน)"]),
                         approvedBudget: parseSafeNumber(row["งบอนุมัติ(บาท)"]), usedBudget: parseSafeNumber(row["งบใช้จริง(บาท)"]), operationStatus: row["สถานะการดำเนินงาน"] || DEFAULT_OP_STATUS, paymentStatus: row["สถานะการเบิกจ่าย"] || "อยู่ระหว่างการเบิกจ่าย"
