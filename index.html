@@ -45,7 +45,7 @@
             .print\:grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)) !important; gap: 1rem !important; }
             .print\:break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
             .print\:break-before-page { break-before: page; page-break-before: always; display: block; }
-            #dashboard-cards-container .grid, #personnel-role-summary .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
+            #dashboard-cards-container .grid, #personnel-role-summary .grid, #subCategorySummaryBar .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
             #dashboard-cards-container .p-5, #personnel-role-summary .p-5 { padding: 12px !important; }
             canvas { max-width: 100% !important; height: auto !important; max-height: 250px !important; }
             .gantt-cell { min-width: 25px !important; }
@@ -427,24 +427,37 @@
                 </div>
             </div>
 
-            <!-- โซนตาราง / Kanban Board -->
+            <!-- 🌟 โซนตาราง / Kanban Board พร้อมตัวกรองสมาคมกีฬา/หลักสูตร กกท., แถบสรุปเฉพาะสมาคม และปุ่ม Export Excel 🌟 -->
             <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col print:break-inside-avoid relative">
-                <div class="p-4 border-b border-gray-100 flex flex-col md:flex-row justify-between items-center gap-4 bg-gray-50">
+                <div class="p-4 border-b border-gray-100 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 bg-gray-50">
                     <div class="flex items-center gap-3 flex-wrap">
-                        <h3 class="font-bold text-blue-900 text-lg">รายการโครงการ</h3>
+                        <h3 class="font-bold text-blue-900 text-lg whitespace-nowrap">รายการโครงการ</h3>
                         <button id="btnClearChartFilter" onclick="clearChartFilter()" class="hidden px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-full transition no-print items-center gap-1 shadow-sm border border-red-200">
                             ❌ ยกเลิกตัวกรอง
                         </button>
                     </div>
 
-                    <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto no-print">
+                    <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto no-print">
+                        <!-- ตัวกรองอัจฉริยะ สมาคมกีฬา / หลักสูตร กกท. -->
+                        <select id="subCategoryFilter" onchange="applyTableSearch()" class="border-2 border-blue-200 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-blue-900 shadow-sm cursor-pointer w-full sm:w-64 max-w-full truncate">
+                            <option value="">🏅 สมาคมกีฬาทั้งหมด</option>
+                        </select>
+
                         <div class="flex bg-gray-200 p-1 rounded-lg border border-gray-300 w-full sm:w-auto justify-center">
-                            <button id="btn-view-table" onclick="switchDataView('table')" class="px-4 py-1.5 bg-white shadow-sm rounded-md text-sm font-bold text-blue-800 w-1/2 sm:w-auto transition">📋 ตาราง</button>
-                            <button id="btn-view-kanban" onclick="switchDataView('kanban')" class="px-4 py-1.5 text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md w-1/2 sm:w-auto transition">🗂️ บอร์ด</button>
+                            <button id="btn-view-table" onclick="switchDataView('table')" class="px-3.5 py-1 bg-white shadow-sm rounded-md text-sm font-bold text-blue-800 w-1/2 sm:w-auto transition whitespace-nowrap">📋 ตาราง</button>
+                            <button id="btn-view-kanban" onclick="switchDataView('kanban')" class="px-3.5 py-1 text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md w-1/2 sm:w-auto transition whitespace-nowrap">🗂️ บอร์ด</button>
                         </div>
-                        <input type="text" id="searchInput" oninput="applyTableSearch()" placeholder="🔍 ค้นหา ID, หลักสูตร, สถานที่..." class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 w-full sm:w-64">
+
+                        <input type="text" id="searchInput" oninput="applyTableSearch()" placeholder="🔍 ค้นหา ID, หลักสูตร, สถานที่..." class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 w-full sm:w-56">
+
+                        <button type="button" id="btnExportFiltered" onclick="exportFilteredProjects()" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-500 text-emerald-700 px-3.5 py-1.5 rounded-lg text-sm font-bold shadow-sm transition whitespace-nowrap flex items-center justify-center gap-1.5 w-full sm:w-auto">
+                            <span>📥</span> Export Excel
+                        </button>
                     </div>
                 </div>
+
+                <!-- 🌟 แถบสรุปเฉพาะสมาคมกีฬา / หลักสูตร (แสดงอัตโนมัติเมื่อเลือกตัวกรอง) 🌟 -->
+                <div id="subCategorySummaryBar" class="hidden border-b border-blue-200 bg-gradient-to-r from-blue-50 via-indigo-50/60 to-white p-4 print:break-inside-avoid"></div>
 
                 <div id="view-section-table" class="w-full">
                     <div class="overflow-x-auto">
@@ -801,7 +814,7 @@
         const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwSRqOD8z-ulipSSZUJb6DDl01W8lduHA0ugvhr3yiE8_lVQEFylIzaR8uHl6r7-VkzUA/exec';
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
 
-        // 🌟 ตั้งค่าปีงบประมาณที่ระบบรองรับไว้จุดเดียว (เพิ่มปีใหม่ได้ง่ายในอนาคต) 🌟
+        // ตั้งค่าปีงบประมาณที่ระบบรองรับไว้จุดเดียว (เพิ่มปีใหม่ได้ง่ายในอนาคต)
         const SUPPORTED_FISCAL_YEARS = ['2569', '2570', '2571'];
         const DEFAULT_FORM_PREFIX = 'NSDF-70-01/';
 
@@ -849,6 +862,23 @@
 
         function escapeJsString(str) {
             return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function sanitizeFileName(str) {
+            return String(str || '')
+                .replace(/[\\/:*?"<>|]/g, '')
+                .replace(/\s+/g, '_')
+                .trim()
+                .slice(0, 60);
         }
 
         function formatDateForInput(val) {
@@ -966,6 +996,280 @@
             if (status === 'ดำเนินการเสร็จสิ้นแล้ว') return 'bg-green-100 text-green-700';
             if (status === 'ยกเลิกรายการ') return 'bg-red-100 text-red-700 font-bold';
             return 'bg-yellow-100 text-yellow-700';
+        }
+
+        // 🌟 สร้างตัวเลือก Dropdown สมาคมกีฬา / หลักสูตร กกท. เฉพาะที่มีโครงการจริง 🌟
+        function populateSubCategoryFilter(preserveSelection = true) {
+            const selectEl = document.getElementById('subCategoryFilter');
+            if (!selectEl) return;
+
+            const prevVal = preserveSelection ? selectEl.value : '';
+            const categoryFilter = document.getElementById('globalFilterCategory').value;
+            const isSatMode = (categoryFilter === 'กกท.');
+
+            // ดึงเฉพาะชุดที่ตรงกับโหมด: กกท. -> หลักสูตร กกท., ภาพรวม/สมาคมกีฬาฯ -> สมาคมกีฬาฯ
+            const sourceItems = isSatMode
+                ? currentFilteredData.filter(i => (i.Main_Category || '').includes('การกีฬา'))
+                : currentFilteredData.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
+
+            const countMap = {};
+            sourceItems.forEach(item => {
+                const name = String(item.Sub_Category || '').trim();
+                if (!name || name === '-') return;
+                countMap[name] = (countMap[name] || 0) + 1;
+            });
+
+            const sortedNames = Object.keys(countMap).sort((a, b) => a.localeCompare(b, 'th'));
+
+            selectEl.innerHTML = '';
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = isSatMode
+                ? `📚 หลักสูตร กกท. ทั้งหมด (${sortedNames.length})`
+                : `🏅 สมาคมกีฬาทั้งหมด (${sortedNames.length})`;
+            selectEl.appendChild(defaultOpt);
+
+            sortedNames.forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = `${name} (${countMap[name]})`;
+                selectEl.appendChild(opt);
+            });
+
+            if (prevVal && Object.prototype.hasOwnProperty.call(countMap, prevVal)) {
+                selectEl.value = prevVal;
+            } else {
+                selectEl.value = '';
+            }
+        }
+
+        function clearSubCategoryFilter() {
+            const selectEl = document.getElementById('subCategoryFilter');
+            if (selectEl) {
+                selectEl.value = '';
+                applyTableSearch();
+            }
+        }
+
+        // 🌟 แถบสรุปเฉพาะสมาคมกีฬา / หลักสูตร (แยกปีงบประมาณ + สถานะงาน + งบ + บุคลากร) 🌟
+        function updateSubCategorySummaryBar() {
+            const barEl = document.getElementById('subCategorySummaryBar');
+            const selectEl = document.getElementById('subCategoryFilter');
+            if (!barEl || !selectEl) return;
+
+            const selectedSub = selectEl.value;
+            if (!selectedSub) {
+                barEl.classList.add('hidden');
+                barEl.innerHTML = '';
+                return;
+            }
+
+            const categoryFilter = document.getElementById('globalFilterCategory').value;
+            const isSatMode = (categoryFilter === 'กกท.');
+            const yearFilter = document.getElementById('globalFilterYear').value;
+
+            const matchedItems = currentFilteredData.filter(item => {
+                const subMatch = String(item.Sub_Category || '').trim() === selectedSub;
+                const catMatch = isSatMode
+                    ? (item.Main_Category || '').includes('การกีฬา')
+                    : (item.Main_Category || '').includes('สมาคมกีฬา');
+                return subMatch && catMatch;
+            });
+
+            if (matchedItems.length === 0) {
+                barEl.classList.add('hidden');
+                barEl.innerHTML = '';
+                return;
+            }
+
+            // 1. สรุปแยกตามปีงบประมาณ
+            const yearCounts = {};
+            SUPPORTED_FISCAL_YEARS.forEach(yr => { yearCounts[yr] = 0; });
+            let otherYearCount = 0;
+
+            let doneCount = 0;
+            let progCount = 0;
+            let cancelCount = 0;
+            let totalApp = 0;
+            let totalUsed = 0;
+            let totalTarget = 0;
+            let totalPassed = 0;
+
+            matchedItems.forEach(item => {
+                const fy = getFiscalYear(item);
+                if (Object.prototype.hasOwnProperty.call(yearCounts, fy)) {
+                    yearCounts[fy]++;
+                } else {
+                    otherYearCount++;
+                }
+
+                if (item.Operation_Status === 'ดำเนินการเสร็จสิ้นแล้ว') doneCount++;
+                else if (item.Operation_Status === 'ยกเลิกรายการ') cancelCount++;
+                else progCount++;
+
+                totalApp += parseSafeNumber(item.Approved_Budget);
+                totalUsed += parseSafeNumber(item.Used_Budget);
+                totalTarget += parseSafeNumber(item.Target_People);
+                totalPassed += parseSafeNumber(item.Passed_People);
+            });
+
+            const totalRemaining = totalApp - totalUsed;
+            const yearBadgesHtml = SUPPORTED_FISCAL_YEARS.map(yr => {
+                const cnt = yearCounts[yr];
+                const badgeTone = yr === '2571'
+                    ? 'bg-teal-100 text-teal-800 border-teal-200'
+                    : yr === '2570'
+                        ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+                        : 'bg-slate-100 text-slate-700 border-slate-200';
+                return `<span class="px-2 py-0.5 rounded-md border text-xs font-semibold ${badgeTone}">ปี ${yr.slice(-2)}: <b>${cnt}</b></span>`;
+            }).join('') + (otherYearCount > 0 ? `<span class="px-2 py-0.5 rounded-md border text-xs font-semibold bg-gray-100 text-gray-700 border-gray-200">อื่นๆ: <b>${otherYearCount}</b></span>` : '');
+
+            const headerIcon = isSatMode ? '📚' : '🏅';
+            const scopeLabel = yearFilter ? `ปีงบประมาณ พ.ศ. ${yearFilter}` : 'รวมทุกปีงบประมาณ';
+
+            barEl.innerHTML = `
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 mb-3">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-lg">${headerIcon}</span>
+                        <h4 class="font-bold text-blue-900 text-sm sm:text-base">${escapeHtml(selectedSub)}</h4>
+                        <span class="px-2.5 py-0.5 rounded-full bg-blue-900 text-white text-xs font-bold">รวม ${matchedItems.length.toLocaleString()} โครงการ</span>
+                        <span class="text-xs text-gray-500">(${scopeLabel})</span>
+                    </div>
+                    <button type="button" onclick="clearSubCategoryFilter()" class="no-print px-3 py-1 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1 whitespace-nowrap">
+                        <span>❌</span> ล้างตัวกรอง${isSatMode ? 'หลักสูตร' : 'สมาคม'}
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="bg-white/90 p-3 rounded-lg border border-blue-100 shadow-sm">
+                        <p class="text-xs text-gray-500 font-medium mb-1.5">📅 จำนวนโครงการแยกตามปี</p>
+                        <div class="flex flex-wrap gap-1.5">${yearBadgesHtml}</div>
+                    </div>
+                    <div class="bg-white/90 p-3 rounded-lg border border-blue-100 shadow-sm">
+                        <p class="text-xs text-gray-500 font-medium mb-1.5">📊 สถานะการจัดอบรม</p>
+                        <div class="flex flex-wrap gap-1.5 text-xs font-semibold">
+                            <span class="px-2 py-0.5 rounded-md bg-green-100 text-green-700">✅ เสร็จสิ้น: ${doneCount}</span>
+                            <span class="px-2 py-0.5 rounded-md bg-yellow-100 text-yellow-700">⏳ กำลังดำเนินงาน: ${progCount}</span>
+                            ${(!isSatMode || cancelCount > 0) ? `<span class="px-2 py-0.5 rounded-md bg-red-100 text-red-700">❌ ยกเลิก: ${cancelCount}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="bg-white/90 p-3 rounded-lg border border-blue-100 shadow-sm">
+                        <p class="text-xs text-gray-500 font-medium mb-1">💰 งบประมาณ (บาท)</p>
+                        <div class="text-xs space-y-0.5">
+                            <div class="flex justify-between"><span class="text-gray-500">อนุมัติ:</span> <span class="font-bold text-gray-800">${totalApp.toLocaleString()}</span></div>
+                            <div class="flex justify-between"><span class="text-gray-500">ใช้ไป:</span> <span class="font-bold text-orange-600">${totalUsed.toLocaleString()}</span></div>
+                            <div class="flex justify-between"><span class="text-gray-500">คงเหลือ:</span> <span class="font-bold ${totalRemaining < 0 ? 'text-red-600' : 'text-blue-600'}">${totalRemaining.toLocaleString()}</span></div>
+                        </div>
+                    </div>
+                    <div class="bg-white/90 p-3 rounded-lg border border-blue-100 shadow-sm flex flex-col justify-between">
+                        <p class="text-xs text-gray-500 font-medium mb-1">👥 ผู้ผ่านการอบรม / เป้าหมาย</p>
+                        <div class="text-lg font-bold text-emerald-700">${totalPassed.toLocaleString()} <span class="text-sm font-medium text-gray-400">/ ${totalTarget.toLocaleString()} คน</span></div>
+                        <div class="text-[11px] text-gray-500 mt-0.5">คิดเป็น ${totalTarget > 0 ? ((totalPassed / totalTarget) * 100).toFixed(1) : '0.0'}% ของเป้าหมาย</div>
+                    </div>
+                </div>
+            `;
+            barEl.classList.remove('hidden');
+        }
+
+        // 🌟 Export Excel เฉพาะรายการโครงการที่กรองอยู่ในตารางปัจจุบัน 🌟
+        function exportFilteredProjects() {
+            if (!finalDataForTable || finalDataForTable.length === 0) {
+                showToast('ไม่มีรายการโครงการที่ตรงกับเงื่อนไขสำหรับ Export', true);
+                return;
+            }
+
+            const headers = [
+                "รหัส ID",
+                "ปีงบประมาณ",
+                "หน่วยงานที่ดำเนินการ",
+                "สมาคมกีฬา / หลักสูตร",
+                "กิจกรรม",
+                "ชื่อรายการย่อย",
+                "สถานที่",
+                "วันที่เริ่มต้น",
+                "วันที่สิ้นสุด",
+                "เป้าหมาย (คน)",
+                "ผ่านการอบรม (คน)",
+                "งบอนุมัติ (บาท)",
+                "งบใช้จริง (บาท)",
+                "งบคงเหลือ (บาท)",
+                "สถานะการดำเนินงาน",
+                "สถานะการเบิกจ่าย"
+            ];
+
+            let totalTarget = 0, totalPassed = 0, totalApp = 0, totalUsed = 0, totalRem = 0;
+
+            const rows = finalDataForTable.map(item => {
+                const target = parseSafeNumber(item.Target_People);
+                const passed = parseSafeNumber(item.Passed_People);
+                const app = parseSafeNumber(item.Approved_Budget);
+                const used = parseSafeNumber(item.Used_Budget);
+                const rem = app - used;
+
+                totalTarget += target;
+                totalPassed += passed;
+                totalApp += app;
+                totalUsed += used;
+                totalRem += rem;
+
+                return [
+                    item.ID || '-',
+                    getFiscalYear(item) || '-',
+                    item.Main_Category || '-',
+                    item.Sub_Category || '-',
+                    item.Project_Activity || '-',
+                    item.Project_Name || '-',
+                    item.Location || '-',
+                    item.Start_Date || '-',
+                    item.End_Date || '-',
+                    target,
+                    passed,
+                    app,
+                    used,
+                    rem,
+                    item.Operation_Status || '-',
+                    item.Payment_Status || '-'
+                ];
+            });
+
+            const summaryRow = [
+                "รวมทั้งหมด",
+                `${finalDataForTable.length} โครงการ`,
+                "", "", "", "", "", "", "",
+                totalTarget,
+                totalPassed,
+                totalApp,
+                totalUsed,
+                totalRem,
+                "", ""
+            ];
+
+            const exportMatrix = [headers, ...rows, [], summaryRow];
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(exportMatrix);
+            ws['!cols'] = [
+                { wch: 18 }, { wch: 12 }, { wch: 36 }, { wch: 38 },
+                { wch: 18 }, { wch: 34 }, { wch: 22 }, { wch: 13 },
+                { wch: 13 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
+                { wch: 16 }, { wch: 16 }, { wch: 22 }, { wch: 22 }
+            ];
+
+            const yearFilter = document.getElementById('globalFilterYear').value;
+            const categoryFilter = document.getElementById('globalFilterCategory').value;
+            const subFilter = document.getElementById('subCategoryFilter').value;
+
+            const nameParts = ['SRTD'];
+            if (subFilter) {
+                nameParts.push(sanitizeFileName(subFilter));
+            } else if (categoryFilter) {
+                nameParts.push(sanitizeFileName(categoryFilter));
+            } else {
+                nameParts.push('รายการโครงการ');
+            }
+            nameParts.push(yearFilter ? `ปี${yearFilter}` : 'รวมทุกปี');
+
+            XLSX.utils.book_append_sheet(wb, ws, "รายการโครงการ");
+            XLSX.writeFile(wb, `${nameParts.join('_')}.xlsx`);
+            showToast(`Export ไฟล์ Excel (${finalDataForTable.length.toLocaleString()} รายการ) สำเร็จ`);
         }
 
         // จำแนกประเภทบุคลากรด้วย Keyword (แบบ A: จัดลำดับความสำคัญ ไม่นับซ้ำ)
@@ -1132,7 +1436,6 @@
             }
 
             if (tabName === 'form') {
-                // หากดูแบบ "รวมทุกปี" ให้ตั้งต้นคำนำหน้ารหัสที่ NSDF-70-01/ แต่ถ้ากรองปีเฉพาะให้ซิงก์ตามปีนั้น
                 const yearFilter = document.getElementById('globalFilterYear').value;
                 const prefixEl = document.getElementById('projectIdPrefix');
                 if (prefixEl && !document.getElementById('projectIdInput').value) {
@@ -1162,12 +1465,12 @@
             const secKanban = document.getElementById('view-section-kanban');
 
             if(viewMode === 'table') {
-                btnTable.className = "px-4 py-1.5 bg-white shadow-sm rounded-md text-sm font-bold text-blue-800 w-1/2 sm:w-auto transition";
-                btnKanban.className = "px-4 py-1.5 text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md w-1/2 sm:w-auto transition";
+                btnTable.className = "px-3.5 py-1 bg-white shadow-sm rounded-md text-sm font-bold text-blue-800 w-1/2 sm:w-auto transition whitespace-nowrap";
+                btnKanban.className = "px-3.5 py-1 text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md w-1/2 sm:w-auto transition whitespace-nowrap";
                 secTable.classList.remove('hidden'); secKanban.classList.add('hidden');
             } else {
-                btnKanban.className = "px-4 py-1.5 bg-white shadow-sm rounded-md text-sm font-bold text-blue-800 w-1/2 sm:w-auto transition";
-                btnTable.className = "px-4 py-1.5 text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md w-1/2 sm:w-auto transition";
+                btnKanban.className = "px-3.5 py-1 bg-white shadow-sm rounded-md text-sm font-bold text-blue-800 w-1/2 sm:w-auto transition whitespace-nowrap";
+                btnTable.className = "px-3.5 py-1 text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md w-1/2 sm:w-auto transition whitespace-nowrap";
                 secTable.classList.add('hidden'); secKanban.classList.remove('hidden');
             }
             renderPaginatedView();
@@ -1189,7 +1492,7 @@
             }
         }
 
-        // 🌟 ชุดหลักสูตร กกท. แยกตามปีงบประมาณ (สามารถเพิ่มชื่อหลักสูตรใหม่ของแต่ละปีในภายหลังได้ตรงนี้) 🌟
+        // ชุดหลักสูตร กกท. แยกตามปีงบประมาณ (สามารถเพิ่มชื่อหลักสูตรใหม่ของแต่ละปีในภายหลังได้ตรงนี้)
         const satCoursesDefault = [
             "การเพิ่มศักยภาพในการบริหารจัดการกีฬาไปสู่ความเป็นเลิศฯ (ธรรมาภิบาล)",
             "การจัดการกีฬาขั้นสูงตามแนวทาง International Olympic Academy",
@@ -1232,7 +1535,11 @@
                 document.getElementById('projectActivityDiv').classList.add('hidden'); document.getElementById('projectNameDiv').classList.add('hidden');
                 document.getElementById('subCategoryLabel').innerHTML = '2. หลักสูตร <span class="text-red-500">*</span>';
                 const coursesList = getSatCoursesForId(document.getElementById('projectIdPrefix').value);
-                coursesList.forEach(c => document.getElementById('subCategoryOptions').innerHTML += `<option value="${c}">`);
+                coursesList.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c;
+                    document.getElementById('subCategoryOptions').appendChild(opt);
+                });
                 opStatusSelect.innerHTML = defaultOpOptions; payStatusSelect.innerHTML = defaultPayOptions;
                 if(currentOp === 'ยกเลิกรายการ') opStatusSelect.value = 'อยู่ระหว่างการดำเนินงาน'; else if(currentOp) opStatusSelect.value = currentOp;
                 if(currentPay === 'ส่งเงินคืนกองทุนฯ') payStatusSelect.value = 'อยู่ระหว่างการเบิกจ่าย'; else if(currentPay) payStatusSelect.value = currentPay;
@@ -1240,8 +1547,15 @@
                 document.getElementById('subCategoryDiv').classList.remove('hidden');
                 document.getElementById('projectActivityDiv').classList.remove('hidden'); document.getElementById('projectNameDiv').classList.remove('hidden');
                 document.getElementById('subCategoryLabel').innerHTML = '2. สมาคมกีฬา <span class="text-red-500">*</span>';
-                associations.forEach(a => document.getElementById('subCategoryOptions').innerHTML += `<option value="${a}">`);
-                document.getElementById('subCategoryOptions').innerHTML += `<option value="อื่นๆ (โปรดพิมพ์ระบุเอง)">`;
+                const dl = document.getElementById('subCategoryOptions');
+                associations.forEach(a => {
+                    const opt = document.createElement('option');
+                    opt.value = a;
+                    dl.appendChild(opt);
+                });
+                const otherOpt = document.createElement('option');
+                otherOpt.value = 'อื่นๆ (โปรดพิมพ์ระบุเอง)';
+                dl.appendChild(otherOpt);
                 opStatusSelect.innerHTML = assocOpOptions; payStatusSelect.innerHTML = assocPayOptions;
                 if(currentOp) opStatusSelect.value = currentOp; if(currentPay) payStatusSelect.value = currentPay;
             } else {
@@ -1284,7 +1598,11 @@
                 actDiv.classList.add('hidden');
                 subLabel.innerHTML = '2. หลักสูตร <span class="text-red-500">*</span>';
                 const idForCourse = projectIdRef || document.getElementById('editProjectIdHidden').value;
-                getSatCoursesForId(idForCourse).forEach(c => subOptions.innerHTML += `<option value="${c}">`);
+                getSatCoursesForId(idForCourse).forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c;
+                    subOptions.appendChild(opt);
+                });
                 editOpSelect.innerHTML = defaultOpOptions;
                 editPaySelect.innerHTML = defaultPayOptions;
                 editOpSelect.value = (curOp && curOp !== 'ยกเลิกรายการ') ? curOp : 'อยู่ระหว่างการดำเนินงาน';
@@ -1292,8 +1610,14 @@
             } else if (mainCatVal === 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย') {
                 actDiv.classList.remove('hidden');
                 subLabel.innerHTML = '2. สมาคมกีฬา <span class="text-red-500">*</span>';
-                associations.forEach(a => subOptions.innerHTML += `<option value="${a}">`);
-                subOptions.innerHTML += `<option value="อื่นๆ (โปรดพิมพ์ระบุเอง)">`;
+                associations.forEach(a => {
+                    const opt = document.createElement('option');
+                    opt.value = a;
+                    subOptions.appendChild(opt);
+                });
+                const otherOpt = document.createElement('option');
+                otherOpt.value = 'อื่นๆ (โปรดพิมพ์ระบุเอง)';
+                subOptions.appendChild(otherOpt);
                 editOpSelect.innerHTML = assocOpOptions;
                 editPaySelect.innerHTML = assocPayOptions;
                 if (curOp) editOpSelect.value = curOp;
@@ -1594,10 +1918,10 @@
                 if (data.approved !== null) { const appInput = document.getElementById('approvedBudget'); appInput.value = formatNumberInput(String(data.approved)); highlightAutoFill(appInput); successCount++; }
                 if (data.used !== null) { const usedInput = document.getElementById('usedBudget'); usedInput.value = formatNumberInput(String(data.used)); highlightAutoFill(usedInput); successCount++; }
                 if (data.approved !== null && data.used !== null && data.remaining !== null) {
-                    if (Math.abs((data.approved - data.used) - data.remaining) < 0.01) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลจากไฟล์ <i>${fileName}</i> เรียบร้อย และตัวเลขบัญชีสมดุลกัน`);
+                    if (Math.abs((data.approved - data.used) - data.remaining) < 0.01) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลจากไฟล์ <i>${escapeHtml(fileName)}</i> เรียบร้อย และตัวเลขบัญชีสมดุลกัน`);
                     else showPdfStatus("warning", `<b>ตรวจสอบข้อมูล:</b> ดึงข้อมูลสำเร็จ แต่พบตัวเลขบัญชีไม่สมดุล (อนุมัติ ${data.approved.toLocaleString()} - ใช้จริง ${data.used.toLocaleString()} = ควรจะเหลือ ${(data.approved - data.used).toLocaleString()} แต่เอกสารระบุ ${data.remaining.toLocaleString()})`);
-                } else if (successCount > 0) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลบางส่วนจากไฟล์ <i>${fileName}</i> เรียบร้อย`);
-                else showPdfStatus("error", `<b>ไม่พบข้อมูลที่ต้องการ:</b> ระบบไม่พบรหัสโครงการ (NSDF-69-01/, NSDF-70-01/ หรือ NSDF-71-01/) หรืองบประมาณตามรูปแบบ กกท. ในไฟล์ <i>${fileName}</i>`);
+                } else if (successCount > 0) showPdfStatus("success", `<b>อ่านข้อมูลสำเร็จ:</b> ดึงข้อมูลบางส่วนจากไฟล์ <i>${escapeHtml(fileName)}</i> เรียบร้อย`);
+                else showPdfStatus("error", `<b>ไม่พบข้อมูลที่ต้องการ:</b> ระบบไม่พบรหัสโครงการ (NSDF-69-01/, NSDF-70-01/ หรือ NSDF-71-01/) หรืองบประมาณตามรูปแบบ กกท. ในไฟล์ <i>${escapeHtml(fileName)}</i>`);
             }, 300);
         }
 
@@ -1655,7 +1979,7 @@
             if (btnRefresh) btnRefresh.disabled = false;
         }
 
-        // รีเฟรช UI ทั้งระบบหลังแก้ไขหรือกดรีเฟรช โดยรักษาหน้าปัจจุบัน คำค้นหา และตัวกรองกราฟ/บุคลากรไว้
+        // รีเฟรช UI ทั้งระบบหลังแก้ไขหรือกดรีเฟรช โดยรักษาหน้าปัจจุบัน คำค้นหา ตัวกรองสมาคม/หลักสูตร และตัวกรองกราฟ/บุคลากรไว้
         function refreshDashboardAfterEdit() {
             const yearData = getYearFilteredData(globalData);
             const categoryFilter = document.getElementById('globalFilterCategory').value;
@@ -1670,7 +1994,9 @@
 
             updateDashboardHeaderTitle();
             updateDashboardCardsAndCharts(currentFilteredData);
+            populateSubCategoryFilter(true);
             filterTableDataset();
+            updateSubCategorySummaryBar();
             renderPaginatedView();
             renderAnalytics(yearData);
             if (!thailandGeoJson) initMap(); else processMapData();
@@ -1684,7 +2010,7 @@
             const overlay = document.getElementById('loadingOverlay');
             const loadingText = document.getElementById('loadingText');
             document.getElementById('btnRetryLoad').classList.add('hidden');
-            loadingText.innerHTML = `<span class="text-blue-600 font-bold">กำลังบันทึกสถานะเบิกจ่าย...<br>${projectId}</span>`;
+            loadingText.innerHTML = `<span class="text-blue-600 font-bold">กำลังบันทึกสถานะเบิกจ่าย...<br>${escapeHtml(projectId)}</span>`;
             overlay.classList.remove('hidden');
 
             const isAssociation = (item.Main_Category || '').includes('สมาคมกีฬา');
@@ -1756,7 +2082,7 @@
             const overlay = document.getElementById('loadingOverlay');
             const loadingText = document.getElementById('loadingText');
             document.getElementById('btnRetryLoad').classList.add('hidden');
-            loadingText.innerHTML = `<span class="text-blue-600 font-bold">กำลังบันทึกสถานะงาน...<br>${projectId}</span>`;
+            loadingText.innerHTML = `<span class="text-blue-600 font-bold">กำลังบันทึกสถานะงาน...<br>${escapeHtml(projectId)}</span>`;
             overlay.classList.remove('hidden');
 
             const isAssociation = (item.Main_Category || '').includes('สมาคมกีฬา');
@@ -1816,6 +2142,7 @@
 
             updateDashboardHeaderTitle();
             updateDashboardCardsAndCharts(currentFilteredData);
+            populateSubCategoryFilter(true);
             applyTableSearch();
             renderAnalytics(yearData);
             processMapData();
@@ -1824,7 +2151,7 @@
         function handleChartClick(chartType, label) {
             activeChartFilter = { type: chartType, label: label };
             const btnClear = document.getElementById('btnClearChartFilter');
-            btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${label})`;
+            btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(label)})`;
             btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
             applyTableSearch(); document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
         }
@@ -1832,7 +2159,7 @@
         function handleRoleCardClick(roleKey, roleTitle) {
             activeChartFilter = { type: 'role', label: roleKey };
             const btnClear = document.getElementById('btnClearChartFilter');
-            btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${roleTitle})`;
+            btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(roleTitle)})`;
             btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
             applyTableSearch(); document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
         }
@@ -1868,8 +2195,20 @@
 
         function filterTableDataset() {
             const keyword = document.getElementById('searchInput').value.toLowerCase();
+            const selectedSub = (document.getElementById('subCategoryFilter') || {}).value || '';
+            const categoryFilter = document.getElementById('globalFilterCategory').value;
+            const isSatMode = (categoryFilter === 'กกท.');
+
             finalDataForTable = currentFilteredData.filter(item => {
                 const matchKeyword = [item.ID, item.Main_Category, item.Sub_Category, item.Project_Activity, item.Project_Name, item.Location].some(val => String(val || '').toLowerCase().includes(keyword));
+                let matchSubCategory = true;
+                if (selectedSub) {
+                    const catMatch = isSatMode
+                        ? (item.Main_Category || '').includes('การกีฬา')
+                        : (item.Main_Category || '').includes('สมาคมกีฬา');
+                    matchSubCategory = catMatch && (String(item.Sub_Category || '').trim() === selectedSub);
+                }
+
                 let matchChart = true;
                 if (activeChartFilter.type === 'operation') {
                     if (activeChartFilter.label === 'เสร็จสิ้นแล้ว') {
@@ -1888,12 +2227,13 @@
                 } else if (activeChartFilter.type === 'role') {
                     matchChart = (item.Operation_Status !== 'ยกเลิกรายการ') && (classifyPersonnelCategory(item) === activeChartFilter.label);
                 }
-                return matchKeyword && matchChart;
+                return matchKeyword && matchSubCategory && matchChart;
             });
         }
 
         function applyTableSearch() {
             filterTableDataset();
+            updateSubCategorySummaryBar();
             currentPage = 1; renderPaginatedView();
         }
 
@@ -1922,17 +2262,17 @@
                 let cardHtml = `<div class="kanban-card bg-white p-3 rounded-lg shadow-sm border border-gray-100 flex flex-col gap-2">
                     <div class="flex justify-between items-start gap-2">
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">${item.ID || ''}</span>
+                            <span class="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">${escapeHtml(item.ID || '')}</span>
                             ${fyBadge}
                         </div>
-                        <span class="text-[10px] text-gray-400 whitespace-nowrap">${item.Start_Date && item.Start_Date !== '-' ? item.Start_Date : 'ไม่ระบุวัน'}</span>
+                        <span class="text-[10px] text-gray-400 whitespace-nowrap">${escapeHtml(item.Start_Date && item.Start_Date !== '-' ? item.Start_Date : 'ไม่ระบุวัน')}</span>
                     </div>
                     <div>
-                        <div class="font-bold text-sm text-gray-800 line-clamp-2" title="${title}">${title}</div>
-                        <div class="text-xs text-gray-500 line-clamp-1" title="${activityName}">${activityName}</div>
+                        <div class="font-bold text-sm text-gray-800 line-clamp-2" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+                        <div class="text-xs text-gray-500 line-clamp-1" title="${escapeHtml(activityName)}">${escapeHtml(activityName)}</div>
                     </div>
                     <div class="mt-1 flex justify-between items-center border-t border-gray-50 pt-2 gap-2">
-                        <span class="px-2 py-0.5 text-[10px] rounded-full ${payClass}">${item.Payment_Status || '-'}</span>
+                        <span class="px-2 py-0.5 text-[10px] rounded-full ${payClass}">${escapeHtml(item.Payment_Status || '-')}</span>
                         <div class="font-bold text-sm text-gray-800 whitespace-nowrap">${amt.toLocaleString()} ฿</div>
                     </div>
                     ${adminEditFooter}
@@ -1979,7 +2319,7 @@
                 let barClass = 'gantt-bar' + (item.Operation_Status === 'ดำเนินการเสร็จสิ้นแล้ว' ? ' done' : item.Operation_Status === 'ยกเลิกรายการ' ? ' cancel' : '');
                 let fyBadge = getFiscalYearBadgeHtml(item);
 
-                html += `<tr><td class="p-2 border-r border-b text-gray-700 truncate max-w-[250px]" title="${name}"><div class="font-medium truncate">${name}</div><div class="flex items-center gap-1.5 mt-0.5"><span class="text-[10px] text-gray-400 font-mono">${item.ID || ''}</span>${fyBadge}</div></td>`;
+                html += `<tr><td class="p-2 border-r border-b text-gray-700 truncate max-w-[250px]" title="${escapeHtml(name)}"><div class="font-medium truncate">${escapeHtml(name)}</div><div class="flex items-center gap-1.5 mt-0.5"><span class="text-[10px] text-gray-400 font-mono">${escapeHtml(item.ID || '')}</span>${fyBadge}</div></td>`;
                 if (hasValidDate) {
                     let isFullYear = spanMonths >= 11;
                     let isCrossFiscal = startFiscal > endFiscal;
@@ -2046,20 +2386,20 @@
                     }
                     paymentCellHtml = `<select onchange="updatePaymentStatus('${safeId}', this.value)" class="admin-inline-select text-xs font-medium rounded-full cursor-pointer border-0 outline-none shadow-sm hover:shadow transition-all focus:ring-2 focus:ring-blue-400 ${payClass}" style="min-width: 150px; padding-top: 4px; padding-bottom: 4px;">${payOpts}</select>`;
                 } else {
-                    operationCellHtml = `<span class="px-2 py-1 text-xs rounded-full ${opClass}">${item.Operation_Status || '-'}</span>`;
-                    paymentCellHtml = `<span class="px-2 py-1 text-xs rounded-full ${payClass}">${item.Payment_Status || '-'}</span>`;
+                    operationCellHtml = `<span class="px-2 py-1 text-xs rounded-full ${opClass}">${escapeHtml(item.Operation_Status || '-')}</span>`;
+                    paymentCellHtml = `<span class="px-2 py-1 text-xs rounded-full ${payClass}">${escapeHtml(item.Payment_Status || '-')}</span>`;
                 }
 
                 return `<tr class="hover:bg-blue-50/50 border-gray-100 transition">
                     <td class="p-3 border-b font-mono text-xs font-semibold text-blue-700 align-top">
-                        <div class="flex items-center gap-1 flex-wrap">${item.ID || ''} ${item.Evidence_File ? `<a href="${item.Evidence_File}" target="_blank" class="text-blue-500 hover:text-blue-700" title="เปิดไฟล์หลักฐาน">📄</a>` : ''}</div>
+                        <div class="flex items-center gap-1 flex-wrap">${escapeHtml(item.ID || '')} ${item.Evidence_File ? `<a href="${escapeHtml(item.Evidence_File)}" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-700" title="เปิดไฟล์หลักฐาน">📄</a>` : ''}</div>
                         <div class="mt-1">${fyBadge}</div>
                         ${editBtnHtml}
                     </td>
-                    <td class="p-3 border-b"><div class="font-medium text-gray-800">${item.Sub_Category || ''}</div><div class="text-xs text-gray-400">${item.Main_Category || ''}</div></td>
-                    ${showAct ? `<td class="p-3 border-b"><div class="text-gray-700">${item.Project_Activity || '-'}</div><div class="text-xs text-blue-600 font-medium">${item.Project_Name && item.Project_Name !== '-' ? '(' + item.Project_Name + ')' : ''}</div></td>` : ''}
-                    <td class="p-3 border-b text-gray-600">${item.Location || '-'}</td>
-                    <td class="p-3 border-b text-gray-600 text-xs text-center"><div>${item.Start_Date || '-'}</div><div class="text-gray-400">ถึง</div><div>${item.End_Date || '-'}</div></td>
+                    <td class="p-3 border-b"><div class="font-medium text-gray-800">${escapeHtml(item.Sub_Category || '')}</div><div class="text-xs text-gray-400">${escapeHtml(item.Main_Category || '')}</div></td>
+                    ${showAct ? `<td class="p-3 border-b"><div class="text-gray-700">${escapeHtml(item.Project_Activity || '-')}</div><div class="text-xs text-blue-600 font-medium">${item.Project_Name && item.Project_Name !== '-' ? '(' + escapeHtml(item.Project_Name) + ')' : ''}</div></td>` : ''}
+                    <td class="p-3 border-b text-gray-600">${escapeHtml(item.Location || '-')}</td>
+                    <td class="p-3 border-b text-gray-600 text-xs text-center"><div>${escapeHtml(item.Start_Date || '-')}</div><div class="text-gray-400">ถึง</div><div>${escapeHtml(item.End_Date || '-')}</div></td>
                     <td class="p-3 border-b text-center"><div class="text-gray-500 text-xs">เป้าหมาย: ${targetP.toLocaleString()}</div><div class="text-green-600 font-bold text-sm mt-0.5">ผ่าน: ${passedP.toLocaleString()}</div></td>
                     <td class="p-3 border-b text-right"><div class="text-green-600 font-bold text-sm mb-1">อนุมัติ: ${app.toLocaleString()}</div><div class="text-orange-500 font-semibold text-sm border-t border-gray-200 pt-1">ใช้ไป: ${used.toLocaleString()}</div><div class="${remaining < 0 ? 'text-red-600' : 'text-blue-600'} font-bold text-sm border-t border-gray-200 pt-1 mt-1">คงเหลือ: ${remaining.toLocaleString()}</div></td>
                     <td class="p-3 border-b text-center align-middle">${operationCellHtml}</td>
@@ -2113,7 +2453,7 @@
             filteredList.forEach(item => {
                 let amt = parseSafeNumber(item.Approved_Budget); totalBudget += amt; uniqueAssoc.add(item.Sub_Category || '-');
                 let act = item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : ''; let subAct = item.Project_Name && item.Project_Name !== '-' ? item.Project_Name : ''; let activityName = (act + (subAct ? (act ? ` (${subAct})` : subAct) : '')) || '-';
-                listHtml += `<tr class="hover:bg-blue-50/50 transition"><td class="p-3 font-mono text-xs text-gray-600">${item.ID}</td><td class="p-3 font-medium">${item.Sub_Category || '-'}</td><td class="p-3 text-gray-600">${activityName}</td><td class="p-3 text-right font-bold ${amountColor}">${amt.toLocaleString()}</td></tr>`;
+                listHtml += `<tr class="hover:bg-blue-50/50 transition"><td class="p-3 font-mono text-xs text-gray-600">${escapeHtml(item.ID)}</td><td class="p-3 font-medium">${escapeHtml(item.Sub_Category || '-')}</td><td class="p-3 text-gray-600">${escapeHtml(activityName)}</td><td class="p-3 text-right font-bold ${amountColor}">${amt.toLocaleString()}</td></tr>`;
             });
             listHtml += `</tbody><tfoot class="bg-gray-50 border-t-2 border-gray-200 sticky bottom-0"><tr><td colspan="3" class="p-4 text-right font-medium text-gray-700">สรุป: <span class="font-bold text-blue-700">${uniqueAssoc.size}</span> สมาคม | <span class="font-bold text-blue-700">${filteredList.length}</span> โครงการ | ยอดเงินรวม:</td><td class="p-4 text-right font-bold ${amountColor} text-lg">${totalBudget.toLocaleString()} บาท</td></tr></tfoot></table></div>`;
             container.innerHTML = listHtml;
@@ -2136,7 +2476,7 @@
             filteredList.forEach(item => { let amt = parseSafeNumber(item.Approved_Budget); totalBudget += amt; uniqueAssoc.add(item.Sub_Category || '-'); let act = item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : ''; let subAct = item.Project_Name && item.Project_Name !== '-' ? item.Project_Name : ''; let activityName = (act + (subAct ? (act ? ` (${subAct})` : subAct) : '')) || '-'; exportData.push([item.ID || '-', item.Sub_Category || '-', activityName, amt]); });
             exportData.push([]); exportData.push(["สรุป", `รวม ${uniqueAssoc.size} สมาคม`, `รวม ${filteredList.length} โครงการ`, totalBudget]);
             const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(exportData); ws['!cols'] = [{wch: 20}, {wch: 40}, {wch: 30}, {wch: 25}];
-            XLSX.utils.book_append_sheet(wb, ws, "รายงานเจาะลึกสมาคม"); XLSX.writeFile(wb, `${filterText}_${yearSuffix}.xlsx`);
+            XLSX.utils.book_append_sheet(wb, ws, "รายงานเจาะลึกสมาคม"); XLSX.writeFile(wb, `${sanitizeFileName(filterText)}_${yearSuffix}.xlsx`);
         }
 
         // วาดกราฟเปรียบเทียบงบประมาณ พ.ศ. 2569 – 2571 จากข้อมูลรวมทั้งระบบ
@@ -2214,7 +2554,7 @@
                 
                 let overB = []; let highB = []; let lowB = []; let surpTotal = 0; let retTotal = 0;
                 dataset.forEach(item => {
-                    let approved = parseSafeNumber(item.Approved_Budget); let used = parseSafeNumber(item.Used_Budget); let remaining = approved - used; let percentUsed = approved > 0 ? (used / approved) * 100 : 0; let status = item.Operation_Status; let idName = `<b>${item.ID}</b>`;
+                    let approved = parseSafeNumber(item.Approved_Budget); let used = parseSafeNumber(item.Used_Budget); let remaining = approved - used; let percentUsed = approved > 0 ? (used / approved) * 100 : 0; let status = item.Operation_Status; let idName = `<b>${escapeHtml(item.ID)}</b>`;
                     if (status === 'ยกเลิกรายการ') retTotal += approved;
                     else { if (used > approved) overB.push(`${idName} (เกิน ${Math.abs(remaining).toLocaleString()} ฿)`); else if (percentUsed >= 90 && status === 'อยู่ระหว่างการดำเนินงาน') highB.push(`${idName} (${percentUsed.toFixed(1)}%)`); else if (percentUsed > 0 && percentUsed < 30 && status === 'อยู่ระหว่างการดำเนินงาน') lowB.push(idName); if (status === 'ดำเนินการเสร็จสิ้นแล้ว' && remaining > 0) surpTotal += remaining; }
                 });
@@ -2404,7 +2744,7 @@
                     if (stat) {
                         let tooltipContent = `
                             <div class="p-1">
-                                <div class="font-bold text-blue-900 border-b pb-1 mb-1">📍 จ.${stat.thName || geoName}</div>
+                                <div class="font-bold text-blue-900 border-b pb-1 mb-1">📍 จ.${escapeHtml(stat.thName || geoName)}</div>
                                 <div class="text-gray-700">จัดโครงการ: <span class="font-bold text-orange-600">${stat.count.toLocaleString()}</span> รายการ</div>
                                 <div class="text-gray-700">งบประมาณ: <span class="font-bold text-green-600">${stat.budget.toLocaleString()}</span> บาท</div>
                             </div>
@@ -2481,11 +2821,11 @@
                 let textColor = mapDisplayMode === 'count' ? 'text-orange-700' : 'text-blue-700';
 
                 html += `
-                <div class="group cursor-pointer hover:bg-blue-50 p-2.5 rounded-lg transition-all border border-transparent hover:border-blue-200" onclick="zoomToProvince('${item.id}')">
+                <div class="group cursor-pointer hover:bg-blue-50 p-2.5 rounded-lg transition-all border border-transparent hover:border-blue-200" onclick="zoomToProvince('${escapeJsString(item.id)}')">
                     <div class="flex justify-between items-center mb-1.5">
                         <div class="flex items-center gap-2">
                             <span class="w-6 text-center font-bold ${index < 3 ? 'text-xl' : 'text-sm text-gray-400'}">${medals[index]}</span>
-                            <span class="font-medium text-gray-800 text-sm group-hover:text-blue-700 transition-colors">จ.${item.thName}</span>
+                            <span class="font-medium text-gray-800 text-sm group-hover:text-blue-700 transition-colors">จ.${escapeHtml(item.thName)}</span>
                         </div>
                         <span class="font-bold text-sm ${textColor}">${valStr}</span>
                     </div>
@@ -2619,7 +2959,7 @@
                 }).filter(item => item.projectId);
                 if (parsedBatchPayloads.length === 0) { alert("รูปแบบไฟล์ไม่ถูกต้อง หรือไม่พบข้อมูลในคอลัมน์ 'รหัส ID โครงการ'"); return; }
                 document.getElementById('batch-drop-area').classList.add('hidden'); document.getElementById('preview-area').classList.remove('hidden'); document.getElementById('preview-count').innerText = parsedBatchPayloads.length;
-                document.getElementById('preview-tbody').innerHTML = parsedBatchPayloads.map(item => `<tr><td class="p-2 border-b font-mono text-blue-700">${item.projectId}</td><td class="p-2 border-b truncate max-w-[150px]" title="${item.mainCategory}">${item.mainCategory}</td><td class="p-2 border-b truncate max-w-[150px]">${item.subCategory}</td><td class="p-2 border-b text-green-600">${item.approvedBudget.toLocaleString()}</td><td class="p-2 border-b text-orange-600">${item.operationStatus}</td></tr>`).join('');
+                document.getElementById('preview-tbody').innerHTML = parsedBatchPayloads.map(item => `<tr><td class="p-2 border-b font-mono text-blue-700">${escapeHtml(item.projectId)}</td><td class="p-2 border-b truncate max-w-[150px]" title="${escapeHtml(item.mainCategory)}">${escapeHtml(item.mainCategory)}</td><td class="p-2 border-b truncate max-w-[150px]">${escapeHtml(item.subCategory)}</td><td class="p-2 border-b text-green-600">${item.approvedBudget.toLocaleString()}</td><td class="p-2 border-b text-orange-600">${escapeHtml(item.operationStatus)}</td></tr>`).join('');
             }; reader.readAsArrayBuffer(file);
         }
 
