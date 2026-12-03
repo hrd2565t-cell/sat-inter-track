@@ -208,22 +208,17 @@ function pruneAndReadSessions(sheet) {
   const values = sheet.getDataRange().getValues();
   if (values.length <= 1) return values;
   const nowMs = Date.now();
-  const keptRows = [values[0]];
-  let removedAny = false;
-  for (let r = 1; r < values.length; r++) {
+  let deleted = 0;
+  for (let r = values.length - 1; r >= 1; r--) {
     const expStr = String(values[r][2] || "").trim();
     const expMs = Date.parse(expStr);
     if (!expStr || isNaN(expMs) || expMs <= nowMs) {
-      removedAny = true;
-    } else {
-      keptRows.push(values[r]);
+      sheet.deleteRow(r + 1);
+      deleted++;
+      if (deleted >= 20) break;
     }
   }
-  if (removedAny) {
-    sheet.clearContents();
-    sheet.getRange(1, 1, keptRows.length, SESSIONS_HEADERS.length).setValues(keptRows);
-  }
-  return keptRows;
+  return values;
 }
 
 function createSessionToken(ss, username) {
@@ -375,15 +370,22 @@ function doGet(e) {
   }
 }
 
-function doPost(e) {
+function withWriteLock(fn) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) {
+  if (!lock.tryLock(28000)) {
     return createJsonResponse({
       status: 'locked',
       message: 'ระบบกำลังประมวลผลข้อมูลของเจ้าหน้าที่ท่านอื่นอยู่ กรุณารอสักครู่แล้วลองใหม่'
     });
   }
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
 
+function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) {
       return createJsonResponse({ status: 'error', message: 'ไม่พบข้อมูลที่ส่งมา (Empty Payload)' });
@@ -393,45 +395,47 @@ function doPost(e) {
     const payload = JSON.parse(e.postData.contents);
     const action = (!Array.isArray(payload) && payload && payload.action) ? String(payload.action).trim() : "saveProjects";
 
-    // 1. เข้าสู่ระบบ
+    // 1. เข้าสู่ระบบ (ล็อกเฉพาะช่วงอัปเดต Last_Login + สร้าง Session + Audit Log)
     if (action === "login") {
       const username = String(payload.username || "").trim().toLowerCase();
       const password = String(payload.password || "");
       if (!username || !password) {
         return createJsonResponse({ status: 'error', message: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' });
       }
-      const user = findUserByUsername(ss, username);
-      if (!user || hashPassword(password, user.salt) !== user.passwordHash) {
-        return createJsonResponse({ status: 'unauthorized', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
-      }
-      if (!user.active) {
-        return createJsonResponse({ status: 'forbidden', message: 'บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' });
-      }
-      const tz = Session.getScriptTimeZone();
-      const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
-      const usersSheet = ensureUsersSheet(ss);
-      const userHeaders = usersSheet.getRange(1, 1, 1, usersSheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
-      const lastLoginCol = userHeaders.indexOf("Last_Login") + 1;
-      if (lastLoginCol > 0) {
-        usersSheet.getRange(user.rowIndex, lastLoginCol).setValue(nowStr);
-      }
-      user.lastLogin = nowStr;
-      const token = createSessionToken(ss, user.username);
-      appendAuditLogs(ss, [{
-        username: user.username,
-        displayName: user.displayName,
-        role: user.role,
-        action: "LOGIN",
-        projectId: "-",
-        mainCategory: "-",
-        subCategory: "-",
-        changedFields: "เข้าสู่ระบบสำเร็จ"
-      }]);
-      SpreadsheetApp.flush();
-      return createJsonResponse({ status: 'success', token: token, user: sanitizeUserForClient(user) });
+      return withWriteLock(() => {
+        const user = findUserByUsername(ss, username);
+        if (!user || hashPassword(password, user.salt) !== user.passwordHash) {
+          return createJsonResponse({ status: 'unauthorized', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
+        }
+        if (!user.active) {
+          return createJsonResponse({ status: 'forbidden', message: 'บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' });
+        }
+        const tz = Session.getScriptTimeZone();
+        const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+        const usersSheet = ensureUsersSheet(ss);
+        const userHeaders = usersSheet.getRange(1, 1, 1, usersSheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
+        const lastLoginCol = userHeaders.indexOf("Last_Login") + 1;
+        if (lastLoginCol > 0) {
+          usersSheet.getRange(user.rowIndex, lastLoginCol).setValue(nowStr);
+        }
+        user.lastLogin = nowStr;
+        const token = createSessionToken(ss, user.username);
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "LOGIN",
+          projectId: "-",
+          mainCategory: "-",
+          subCategory: "-",
+          changedFields: "เข้าสู่ระบบสำเร็จ"
+        }]);
+        SpreadsheetApp.flush();
+        return createJsonResponse({ status: 'success', token: token, user: sanitizeUserForClient(user) });
+      });
     }
 
-    // 2. ตรวจสอบ Session ปัจจุบัน
+    // 2. ตรวจสอบ Session ปัจจุบัน (Read-Only — ไม่ต้องรอคิว Lock)
     if (action === "verifySession") {
       const user = verifyToken(ss, payload.token);
       if (!user) {
@@ -442,62 +446,66 @@ function doPost(e) {
 
     // 3. ออกจากระบบ
     if (action === "logout") {
-      const user = verifyToken(ss, payload.token);
-      deleteSessionToken(ss, payload.token);
-      if (user) {
-        appendAuditLogs(ss, [{
-          username: user.username,
-          displayName: user.displayName,
-          role: user.role,
-          action: "LOGOUT",
-          projectId: "-",
-          mainCategory: "-",
-          subCategory: "-",
-          changedFields: "ออกจากระบบ"
-        }]);
-      }
-      SpreadsheetApp.flush();
-      return createJsonResponse({ status: 'success', message: 'ออกจากระบบเรียบร้อยแล้ว' });
+      return withWriteLock(() => {
+        const user = verifyToken(ss, payload.token);
+        deleteSessionToken(ss, payload.token);
+        if (user) {
+          appendAuditLogs(ss, [{
+            username: user.username,
+            displayName: user.displayName,
+            role: user.role,
+            action: "LOGOUT",
+            projectId: "-",
+            mainCategory: "-",
+            subCategory: "-",
+            changedFields: "ออกจากระบบ"
+          }]);
+        }
+        SpreadsheetApp.flush();
+        return createJsonResponse({ status: 'success', message: 'ออกจากระบบเรียบร้อยแล้ว' });
+      });
     }
 
     // 4. เปลี่ยนรหัสผ่านตัวเอง
     if (action === "changePassword") {
-      const user = verifyToken(ss, payload.token);
-      if (!user) {
-        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
-      }
       const oldPassword = String(payload.oldPassword || "");
       const newPassword = String(payload.newPassword || "");
-      if (hashPassword(oldPassword, user.salt) !== user.passwordHash) {
-        return createJsonResponse({ status: 'error', message: 'รหัสผ่านเดิมไม่ถูกต้อง' });
-      }
       if (newPassword.length < 6) {
         return createJsonResponse({ status: 'error', message: 'รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
       }
-      const newSalt = Utilities.getUuid();
-      const newHash = hashPassword(newPassword, newSalt);
-      const usersSheet = ensureUsersSheet(ss);
-      const userHeaders = usersSheet.getRange(1, 1, 1, usersSheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
-      const hashCol = userHeaders.indexOf("Password_Hash") + 1;
-      const saltCol = userHeaders.indexOf("Salt") + 1;
-      if (hashCol > 0) usersSheet.getRange(user.rowIndex, hashCol).setValue(newHash);
-      if (saltCol > 0) usersSheet.getRange(user.rowIndex, saltCol).setValue(newSalt);
-      revokeUserSessions(ss, user.username, payload.token);
-      appendAuditLogs(ss, [{
-        username: user.username,
-        displayName: user.displayName,
-        role: user.role,
-        action: "PASSWORD_CHANGE",
-        projectId: "-",
-        mainCategory: "-",
-        subCategory: "-",
-        changedFields: "ผู้ใช้เปลี่ยนรหัสผ่านด้วยตนเอง"
-      }]);
-      SpreadsheetApp.flush();
-      return createJsonResponse({ status: 'success', message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว' });
+      return withWriteLock(() => {
+        const user = verifyToken(ss, payload.token);
+        if (!user) {
+          return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
+        }
+        if (hashPassword(oldPassword, user.salt) !== user.passwordHash) {
+          return createJsonResponse({ status: 'error', message: 'รหัสผ่านเดิมไม่ถูกต้อง' });
+        }
+        const newSalt = Utilities.getUuid();
+        const newHash = hashPassword(newPassword, newSalt);
+        const usersSheet = ensureUsersSheet(ss);
+        const userHeaders = usersSheet.getRange(1, 1, 1, usersSheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
+        const hashCol = userHeaders.indexOf("Password_Hash") + 1;
+        const saltCol = userHeaders.indexOf("Salt") + 1;
+        if (hashCol > 0) usersSheet.getRange(user.rowIndex, hashCol).setValue(newHash);
+        if (saltCol > 0) usersSheet.getRange(user.rowIndex, saltCol).setValue(newSalt);
+        revokeUserSessions(ss, user.username, payload.token);
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "PASSWORD_CHANGE",
+          projectId: "-",
+          mainCategory: "-",
+          subCategory: "-",
+          changedFields: "ผู้ใช้เปลี่ยนรหัสผ่านด้วยตนเอง"
+        }]);
+        SpreadsheetApp.flush();
+        return createJsonResponse({ status: 'success', message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว' });
+      });
     }
 
-    // 5. ดึงรายชื่อผู้ใช้ทั้งหมด (เฉพาะ ADMIN)
+    // 5. ดึงรายชื่อผู้ใช้ทั้งหมด (เฉพาะ ADMIN — Read-Only ไม่ต้องรอคิว Lock)
     if (action === "listUsers") {
       const user = verifyToken(ss, payload.token);
       if (!user) {
@@ -512,14 +520,6 @@ function doPost(e) {
 
     // 6. สร้างหรือแก้ไขผู้ใช้ (เฉพาะ ADMIN)
     if (action === "saveUser") {
-      const actor = verifyToken(ss, payload.token);
-      if (!actor) {
-        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
-      }
-      if (actor.role !== "ADMIN") {
-        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่จัดการผู้ใช้ได้' });
-      }
-
       const uData = payload.userData || {};
       const isNew = Boolean(payload.isNew);
       const username = String(uData.username || "").trim().toLowerCase();
@@ -538,85 +538,95 @@ function doPost(e) {
         return createJsonResponse({ status: 'error', message: 'กรุณาระบุชื่อ-สกุลที่แสดงในระบบ' });
       }
 
-      const usersSheet = ensureUsersSheet(ss);
-      const existing = findUserByUsername(ss, username);
-      const tz = Session.getScriptTimeZone();
-      const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+      return withWriteLock(() => {
+        const actor = verifyToken(ss, payload.token);
+        if (!actor) {
+          return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
+        }
+        if (actor.role !== "ADMIN") {
+          return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่จัดการผู้ใช้ได้' });
+        }
 
-      if (isNew) {
-        if (existing) {
-          return createJsonResponse({ status: 'error', message: `มีชื่อผู้ใช้ "${username}" อยู่ในระบบแล้ว` });
-        }
-        if (rawPassword.length < 6) {
-          return createJsonResponse({ status: 'error', message: 'รหัสผ่านเริ่มต้นต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
-        }
-        const salt = Utilities.getUuid();
-        const hash = hashPassword(rawPassword, salt);
-        usersSheet.appendRow([
-          username, hash, salt, displayName, role,
-          allowSat, allowedAssocs, active, nowStr, ""
-        ]);
-        appendAuditLogs(ss, [{
-          username: actor.username,
-          displayName: actor.displayName,
-          role: actor.role,
-          action: "USER_CREATE",
-          projectId: username,
-          mainCategory: "-",
-          subCategory: "-",
-          changedFields: `สร้างผู้ใช้ ${displayName} (${username}) บทบาท ${role}`
-        }]);
-        SpreadsheetApp.flush();
-        return createJsonResponse({ status: 'success', message: `สร้างผู้ใช้ "${username}" เรียบร้อยแล้ว` });
-      } else {
-        if (!existing) {
-          return createJsonResponse({ status: 'error', message: `ไม่พบบัญชี "${username}" ในระบบ` });
-        }
-        // ป้องกันการปิดสิทธิ์ Admin คนสุดท้าย
-        if (existing.role === "ADMIN" && existing.active && (!active || role !== "ADMIN")) {
-          const activeAdmins = getAllUsersRaw(ss).filter(u => u.role === "ADMIN" && u.active);
-          if (activeAdmins.length <= 1) {
-            return createJsonResponse({ status: 'error', message: 'ไม่สามารถปิดใช้งานหรือลดสิทธิ์ ADMIN ที่ใช้งานอยู่คนสุดท้ายได้' });
+        const usersSheet = ensureUsersSheet(ss);
+        const existing = findUserByUsername(ss, username);
+        const tz = Session.getScriptTimeZone();
+        const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+
+        if (isNew) {
+          if (existing) {
+            return createJsonResponse({ status: 'error', message: `มีชื่อผู้ใช้ "${username}" อยู่ในระบบแล้ว` });
           }
-        }
-        let nextHash = existing.passwordHash;
-        let nextSalt = existing.salt;
-        let pwdResetNote = "";
-        if (rawPassword !== "") {
           if (rawPassword.length < 6) {
-            return createJsonResponse({ status: 'error', message: 'รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
+            return createJsonResponse({ status: 'error', message: 'รหัสผ่านเริ่มต้นต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
           }
-          nextSalt = Utilities.getUuid();
-          nextHash = hashPassword(rawPassword, nextSalt);
-          pwdResetNote = " (รีเซ็ตรหัสผ่านใหม่)";
+          const salt = Utilities.getUuid();
+          const hash = hashPassword(rawPassword, salt);
+          usersSheet.appendRow([
+            username, hash, salt, displayName, role,
+            allowSat, allowedAssocs, active, nowStr, ""
+          ]);
+          appendAuditLogs(ss, [{
+            username: actor.username,
+            displayName: actor.displayName,
+            role: actor.role,
+            action: "USER_CREATE",
+            projectId: username,
+            mainCategory: "-",
+            subCategory: "-",
+            changedFields: `สร้างผู้ใช้ ${displayName} (${username}) บทบาท ${role}`
+          }]);
+          SpreadsheetApp.flush();
+          return createJsonResponse({ status: 'success', message: `สร้างผู้ใช้ "${username}" เรียบร้อยแล้ว` });
+        } else {
+          if (!existing) {
+            return createJsonResponse({ status: 'error', message: `ไม่พบบัญชี "${username}" ในระบบ` });
+          }
+          // ป้องกันการปิดสิทธิ์ Admin คนสุดท้าย
+          if (existing.role === "ADMIN" && existing.active && (!active || role !== "ADMIN")) {
+            const activeAdmins = getAllUsersRaw(ss).filter(u => u.role === "ADMIN" && u.active);
+            if (activeAdmins.length <= 1) {
+              return createJsonResponse({ status: 'error', message: 'ไม่สามารถปิดใช้งานหรือลดสิทธิ์ ADMIN ที่ใช้งานอยู่คนสุดท้ายได้' });
+            }
+          }
+          let nextHash = existing.passwordHash;
+          let nextSalt = existing.salt;
+          let pwdResetNote = "";
+          if (rawPassword !== "") {
+            if (rawPassword.length < 6) {
+              return createJsonResponse({ status: 'error', message: 'รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
+            }
+            nextSalt = Utilities.getUuid();
+            nextHash = hashPassword(rawPassword, nextSalt);
+            pwdResetNote = " (รีเซ็ตรหัสผ่านใหม่)";
+          }
+
+          const updatedRow = [
+            username, nextHash, nextSalt, displayName, role,
+            allowSat, allowedAssocs, active, existing.createdAt || nowStr, existing.lastLogin || ""
+          ];
+          usersSheet.getRange(existing.rowIndex, 1, 1, USERS_HEADERS.length).setValues([updatedRow]);
+
+          if (!active || rawPassword !== "" || role !== existing.role) {
+            revokeUserSessions(ss, username, username === actor.username ? payload.token : "");
+          }
+
+          appendAuditLogs(ss, [{
+            username: actor.username,
+            displayName: actor.displayName,
+            role: actor.role,
+            action: "USER_UPDATE",
+            projectId: username,
+            mainCategory: "-",
+            subCategory: "-",
+            changedFields: `อัปเดตผู้ใช้ ${displayName} (${username}) บทบาท ${role} สถานะ ${active ? 'เปิดใช้งาน' : 'ระงับ'}${pwdResetNote}`
+          }]);
+          SpreadsheetApp.flush();
+          return createJsonResponse({ status: 'success', message: `อัปเดตข้อมูลผู้ใช้ "${username}" เรียบร้อยแล้ว` });
         }
-
-        const updatedRow = [
-          username, nextHash, nextSalt, displayName, role,
-          allowSat, allowedAssocs, active, existing.createdAt || nowStr, existing.lastLogin || ""
-        ];
-        usersSheet.getRange(existing.rowIndex, 1, 1, USERS_HEADERS.length).setValues([updatedRow]);
-
-        if (!active || rawPassword !== "" || role !== existing.role) {
-          revokeUserSessions(ss, username, username === actor.username ? payload.token : "");
-        }
-
-        appendAuditLogs(ss, [{
-          username: actor.username,
-          displayName: actor.displayName,
-          role: actor.role,
-          action: "USER_UPDATE",
-          projectId: username,
-          mainCategory: "-",
-          subCategory: "-",
-          changedFields: `อัปเดตผู้ใช้ ${displayName} (${username}) บทบาท ${role} สถานะ ${active ? 'เปิดใช้งาน' : 'ระงับ'}${pwdResetNote}`
-        }]);
-        SpreadsheetApp.flush();
-        return createJsonResponse({ status: 'success', message: `อัปเดตข้อมูลผู้ใช้ "${username}" เรียบร้อยแล้ว` });
-      }
+      });
     }
 
-    // 7. ดึงประวัติการแก้ไข (ADMIN ดูทั้งหมด / STAFF ดูเฉพาะสมาคมที่รับผิดชอบและประวัติ Login ของตนเอง)
+    // 7. ดึงประวัติการแก้ไข (Read-Only — ไม่ต้องรอคิว Lock)
     if (action === "getAuditLogs") {
       const user = verifyToken(ss, payload.token);
       if (!user) {
@@ -662,7 +672,7 @@ function doPost(e) {
       return createJsonResponse({ status: 'success', logs: logs });
     }
 
-    // 8. บันทึก / แก้ไขข้อมูลโครงการ (saveProjects — บังคับตรวจ Token + สิทธิ์สมาคมทุกแถว)
+    // 8. บันทึก / แก้ไขข้อมูลโครงการ (saveProjects — ตรวจ Token & สิทธิ์ก่อน แล้วค่อยเข้าคิว Write Lock)
     const user = verifyToken(ss, payload && payload.token);
     if (!user) {
       return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกหรือแก้ไขข้อมูล' });
@@ -690,6 +700,8 @@ function doPost(e) {
     if (items.length === 0) {
       return createJsonResponse({ status: 'error', message: 'ไม่พบรายการข้อมูลโครงการที่จะบันทึก' });
     }
+
+    return withWriteLock(() => {
 
     const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
     let values = sheet.getDataRange().getValues();
@@ -910,17 +922,16 @@ function doPost(e) {
         message: `นำเข้าข้อมูล ${processedCount} รายการสำเร็จ`,
         updatedBy: actorLabel
       });
-    } else {
-      return createJsonResponse({
-        status: 'success',
-        message: 'บันทึกข้อมูลเรียบร้อยแล้ว',
-        updatedBy: actorLabel
-      });
-    }
+      } else {
+        return createJsonResponse({
+          status: 'success',
+          message: 'บันทึกข้อมูลเรียบร้อยแล้ว',
+          updatedBy: actorLabel
+        });
+      }
+    });
 
   } catch (error) {
     return createJsonResponse({ status: 'error', message: error.toString() });
-  } finally {
-    lock.releaseLock();
   }
 }
