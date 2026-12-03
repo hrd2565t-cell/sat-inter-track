@@ -118,6 +118,7 @@
                     <button onclick="switchTab('dashboard')" id="btn-dashboard" class="px-3 sm:px-4 py-2 rounded-md font-bold text-xs sm:text-sm bg-yellow-500 text-blue-900 shadow transition">Dashboard ภาพรวม</button>
                     <button onclick="switchTab('analytics')" id="btn-analytics" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">วิเคราะห์โครงการ</button>
                     <button onclick="switchTab('map')" id="btn-map" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">🗺️ แผนที่งบประมาณ</button>
+                    <button onclick="switchTab('tracker')" id="btn-tracker" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">👥 ติดตามงาน 9 ท่าน</button>
                     <button onclick="switchTab('form')" id="btn-form" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">+ บันทึกข้อมูล</button>
                     <button onclick="switchTab('audit')" id="btn-audit" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">📜 ประวัติการแก้ไข</button>
                     <button onclick="switchTab('users')" id="btn-users" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">👥 จัดการผู้ใช้</button>
@@ -228,6 +229,7 @@
                         <label class="block text-xs font-medium text-gray-700 mb-1">บทบาท (Role) <span class="text-red-500">*</span></label>
                         <select id="umRole" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm bg-white focus:ring-blue-500 focus:border-blue-500">
                             <option value="STAFF">STAFF (เจ้าหน้าที่ดูแลสมาคม)</option>
+                            <option value="EXECUTIVE">EXECUTIVE (ผู้บริหาร — ดูภาพรวม &amp; ติดตามงาน 9 ท่าน อ่านอย่างเดียว)</option>
                             <option value="ADMIN">ADMIN (ผู้ดูแลระบบทั้งหมด)</option>
                         </select>
                     </div>
@@ -1009,6 +1011,80 @@
             </div>
         </section>
 
+        <!-- TAB: EXECUTIVE TRACKER (ติดตามความคืบหน้าผู้ประสานงาน 9 ท่าน — ADMIN / EXECUTIVE) -->
+        <section id="tab-tracker" class="hidden space-y-6">
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-4">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-bold text-blue-900 flex items-center gap-2">
+                            👥 ติดตามความคืบหน้าผู้ประสานงาน 9 ท่าน (<span id="trackerYearLabel">ทุกปีงบประมาณ</span>)
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-0.5">ตรวจสอบรายบุคคลเทียบกับ 87 สมาคมกีฬาฯ ว่าใครกรอกแล้วหรือยังค้างสมาคมใด เพื่อใช้อ้างอิงเทียบกับเอกสารกำกับงานของผู้บริหาร</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 no-print">
+                        <button type="button" onclick="copyTrackerLineSummary()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5 whitespace-nowrap">
+                            <span>📋</span> คัดลอกสรุปส่ง LINE
+                        </button>
+                        <button type="button" onclick="exportTrackerPdf()" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5 whitespace-nowrap">
+                            <span>📄</span> PDF ติดตามงาน
+                        </button>
+                        <button type="button" onclick="exportTrackerExcel()" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-500 rounded-lg text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5 whitespace-nowrap">
+                            <span>📥</span> Excel ติดตามงาน
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4 KPI Cards ของหน้าติดตามงาน -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="bg-gradient-to-br from-blue-900 to-blue-800 text-white p-4 rounded-xl shadow-sm">
+                        <div class="text-xs text-blue-200 font-medium">🏅 กรอกข้อมูลแล้วทั้งหมด</div>
+                        <div id="tracker-kpi-coverage" class="text-2xl font-bold mt-1">0 / 87 สมาคม</div>
+                        <div id="tracker-kpi-coverage-sub" class="text-xs text-yellow-300 font-semibold mt-0.5">คิดเป็น 0%</div>
+                    </div>
+                    <div class="bg-rose-50 border border-rose-200 p-4 rounded-xl shadow-sm">
+                        <div class="text-xs text-rose-700 font-semibold">🔴 สมาคมที่ยังไม่กรอก (0 โครงการ)</div>
+                        <div id="tracker-kpi-missing" class="text-2xl font-bold text-rose-700 mt-1">87 สมาคม</div>
+                        <div id="tracker-kpi-missing-sub" class="text-xs text-rose-600 mt-0.5">ผู้ประสานงานค้าง 9 ท่าน</div>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl shadow-sm">
+                        <div class="text-xs text-emerald-800 font-semibold">📁 โครงการสมาคมกีฬาฯ ทั้งหมด</div>
+                        <div id="tracker-kpi-projects" class="text-2xl font-bold text-emerald-700 mt-1">0 โครงการ</div>
+                        <div id="tracker-kpi-budget-sub" class="text-xs text-emerald-700 mt-0.5">งบอนุมัติรวม: 0 ฿</div>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-200 p-4 rounded-xl shadow-sm">
+                        <div class="text-xs text-amber-800 font-semibold">⚠️ ข้อมูลที่ต้องแก้ไข / ระบุเพิ่ม</div>
+                        <div id="tracker-kpi-alerts" class="text-2xl font-bold text-amber-800 mt-1">0 รายการ</div>
+                        <div id="tracker-kpi-alerts-sub" class="text-xs text-amber-700 mt-0.5">รอระบุ L1–L3: 0 | ส่งกลับ: 0</div>
+                    </div>
+                </div>
+
+                <!-- แถบค้นหาและตัวกรองของหน้าติดตามงาน -->
+                <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pt-2 border-t border-gray-100 no-print">
+                    <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 flex-1">
+                        <input type="text" id="trackerSearchInput" oninput="renderCoordinatorTracker()" placeholder="🔍 ค้นหาชื่อผู้ประสานงาน หรือชื่อสมาคมกีฬา..." class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-full sm:w-72 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        <select id="trackerAssocMode" onchange="renderCoordinatorTracker()" class="border border-blue-200 bg-blue-50/70 text-blue-900 font-semibold rounded-lg px-3 py-2 text-sm cursor-pointer">
+                            <option value="all">📋 แสดงสมาคมทั้งหมด (87 สมาคม)</option>
+                            <option value="missing">🔴 เฉพาะที่ยังไม่กรอก (0 โครงการ)</option>
+                            <option value="filled">✅ เฉพาะที่กรอกข้อมูลแล้ว</option>
+                        </select>
+                        <select id="trackerSortMode" onchange="renderCoordinatorTracker()" class="border border-indigo-200 bg-indigo-50/70 text-indigo-900 font-semibold rounded-lg px-3 py-2 text-sm cursor-pointer">
+                            <option value="default">เรียงตามลำดับ 1–9</option>
+                            <option value="missing_desc">เรียงตามค้างกรอกมากสุดก่อน</option>
+                            <option value="pct_desc">เรียงตาม % ความคืบหน้าสูงสุดก่อน</option>
+                            <option value="projects_desc">เรียงตามจำนวนโครงการมากสุดก่อน</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="toggleAllTrackerCards(true)" class="px-3 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg text-xs font-bold transition">▼ กางทั้งหมด</button>
+                        <button type="button" onclick="toggleAllTrackerCards(false)" class="px-3 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-lg text-xs font-bold transition">▲ พับทั้งหมด</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- รายการ Scorecard ของผู้ประสานงานทั้ง 9 ท่าน -->
+            <div id="trackerCoordinatorList" class="space-y-4"></div>
+        </section>
+
         <!-- TAB 3: FORM ENTRY -->
         <section id="tab-form" class="hidden">
             <div class="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-sm border border-gray-100 relative">
@@ -1301,9 +1377,27 @@
             return Boolean(currentUser && currentUser.role === 'ADMIN');
         }
 
+        function isExecutive() {
+            return Boolean(currentUser && currentUser.role === 'EXECUTIVE');
+        }
+
+        function isStaff() {
+            return Boolean(currentUser && currentUser.role === 'STAFF');
+        }
+
+        function canViewTracker() {
+            return isAdmin() || isExecutive();
+        }
+
+        function canWriteAnyProject() {
+            if (!isLoggedIn()) return false;
+            return isAdmin() || isStaff();
+        }
+
         function canUserEditItem(item) {
             if (!isLoggedIn() || !item) return false;
             if (isAdmin()) return true;
+            if (isExecutive()) return false;
             const mainCat = String(item.Main_Category || '').trim();
             const subCat = String(item.Sub_Category || '').trim();
             if (mainCat.includes('การกีฬา')) return Boolean(currentUser.allowSat);
@@ -1315,7 +1409,7 @@
 
         function getAccessibleData(dataset) {
             const list = Array.isArray(dataset) ? dataset : [];
-            if (!currentUser || currentUser.role === 'ADMIN') return [...list];
+            if (!currentUser || isAdmin() || isExecutive()) return [...list];
             return list.filter(item => canUserEditItem(item));
         }
 
@@ -2293,7 +2387,7 @@
             else if (categoryFilter === 'สมาคมกีฬา') scopeParts.push('สมาคมกีฬาฯ เท่านั้น');
             else scopeParts.push('กกท. และ สมาคมกีฬาฯ');
             if (coordFilter) scopeParts.push(`ผู้ประสานงาน: ${coordFilter}`);
-            else if (currentUser && !isAdmin()) scopeParts.push(`ขอบเขตสิทธิ์: ${currentUser.displayName}`);
+            else if (isStaff()) scopeParts.push(`ขอบเขตสิทธิ์: ${currentUser.displayName}`);
             const scopeLabel = scopeParts.join(' • ');
             const printedAt = new Date().toLocaleString('th-TH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.';
 
@@ -2796,7 +2890,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (!catEl) return;
             const satOpt = catEl.querySelector('option[value="กกท."]');
             const assocOpt = catEl.querySelector('option[value="สมาคมกีฬา"]');
-            if (!currentUser || isAdmin()) {
+            if (!currentUser || isAdmin() || isExecutive()) {
                 if (satOpt) satOpt.disabled = false;
                 if (assocOpt) assocOpt.disabled = false;
                 return;
@@ -2815,7 +2909,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (!sel) return;
                 const satOpt = sel.querySelector('option[value="การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย"]');
                 const assocOpt = sel.querySelector('option[value="การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย"]');
-                if (!currentUser || isAdmin()) {
+                if (!currentUser || isAdmin() || isExecutive()) {
                     if (satOpt) satOpt.classList.remove('hidden');
                     if (assocOpt) assocOpt.classList.remove('hidden');
                     return;
@@ -2831,6 +2925,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const loginBtn = document.getElementById('btn-user-login');
             const authControls = document.getElementById('user-auth-controls');
             const navBadge = document.getElementById('nav-user-badge');
+            const btnTracker = document.getElementById('btn-tracker');
             const btnForm = document.getElementById('btn-form');
             const btnAudit = document.getElementById('btn-audit');
             const btnUsers = document.getElementById('btn-users');
@@ -2841,15 +2936,17 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (loginBtn) loginBtn.classList.add('hidden');
                 if (authControls) authControls.classList.remove('hidden');
                 if (navBadge) {
-                    const roleTag = isAdmin() ? 'ADMIN' : 'STAFF';
-                    navBadge.innerText = `👤 ${currentUser.displayName} (${roleTag})`;
+                    const roleIcon = isExecutive() ? '🏛️' : '👤';
+                    const roleTag = isAdmin() ? 'ADMIN' : isExecutive() ? 'ผู้บริหาร' : 'STAFF';
+                    navBadge.innerText = `${roleIcon} ${currentUser.displayName} (${roleTag})`;
                 }
-                if (btnForm) btnForm.classList.remove('hidden');
+                if (btnTracker) btnTracker.classList.toggle('hidden', !canViewTracker());
+                if (btnForm) btnForm.classList.toggle('hidden', !canWriteAnyProject());
                 if (btnAudit) btnAudit.classList.remove('hidden');
                 if (btnUsers) btnUsers.classList.toggle('hidden', !isAdmin());
 
                 if (scopeBanner && scopeText) {
-                    if (!isAdmin()) {
+                    if (isStaff()) {
                         const assocCount = Array.isArray(currentUser.allowedAssociations) ? currentUser.allowedAssociations.length : 0;
                         const satLabel = currentUser.allowSat ? ' + กกท.' : '';
                         scopeText.innerHTML = `<b>สิทธิ์ของคุณ (${escapeHtml(currentUser.displayName)}):</b> รับผิดชอบ <b>${assocCount} สมาคม</b>${satLabel} <span class="text-xs text-indigo-700 font-normal">(คลิกชื่อสมาคมเพื่อกรอง หรือกด + เพื่อบันทึกโครงการ)</span>`;
@@ -2859,9 +2956,16 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         scopeBanner.classList.add('hidden');
                     }
                 }
+
+                if ((!canWriteAnyProject() && !document.getElementById('tab-form').classList.contains('hidden')) ||
+                    (!canViewTracker() && !document.getElementById('tab-tracker').classList.contains('hidden')) ||
+                    (!isAdmin() && !document.getElementById('tab-users').classList.contains('hidden'))) {
+                    switchTab('dashboard');
+                }
             } else {
                 if (loginBtn) loginBtn.classList.remove('hidden');
                 if (authControls) authControls.classList.add('hidden');
+                if (btnTracker) btnTracker.classList.add('hidden');
                 if (btnForm) btnForm.classList.add('hidden');
                 if (btnAudit) btnAudit.classList.add('hidden');
                 if (btnUsers) btnUsers.classList.add('hidden');
@@ -2871,7 +2975,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 closeChangePasswordModal();
                 closeProjectDetailModal();
                 closeInactiveAssocsModal();
-                if (!document.getElementById('tab-form').classList.contains('hidden') ||
+                if (!document.getElementById('tab-tracker').classList.contains('hidden') ||
+                    !document.getElementById('tab-form').classList.contains('hidden') ||
                     !document.getElementById('tab-audit').classList.contains('hidden') ||
                     !document.getElementById('tab-users').classList.contains('hidden')) {
                     switchTab('dashboard');
@@ -2880,9 +2985,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             const coordFilterEl = document.getElementById('globalFilterCoordinator');
             if (coordFilterEl) {
-                const isStaff = Boolean(currentUser && currentUser.role !== 'ADMIN');
-                coordFilterEl.classList.toggle('hidden', isStaff);
-                if (isStaff) coordFilterEl.value = '';
+                const hideCoord = isStaff();
+                coordFilterEl.classList.toggle('hidden', hideCoord);
+                if (hideCoord) coordFilterEl.value = '';
             }
 
             applyCategoryFilterConstraintsForUser();
@@ -3011,7 +3116,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const tbody = document.getElementById('auditTableBody');
             const hintEl = document.getElementById('auditScopeHint');
             if (hintEl) {
-                hintEl.innerText = isAdmin()
+                hintEl.innerText = (isAdmin() || isExecutive())
                     ? 'แสดงประวัติการสร้าง แก้ไข นำเข้าข้อมูล และการเข้าใช้งานระบบทั้งหมด'
                     : 'แสดงประวัติการแก้ไขเฉพาะสมาคมกีฬาที่คุณรับผิดชอบ และประวัติการเข้าใช้งานของคุณ';
             }
@@ -3225,12 +3330,16 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             tbody.innerHTML = usersCache.map(u => {
                 const roleBadge = u.role === 'ADMIN'
                     ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-700">👑 ADMIN</span>`
-                    : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">👤 STAFF</span>`;
+                    : u.role === 'EXECUTIVE'
+                        ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">🏛️ EXECUTIVE</span>`
+                        : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">👤 STAFF</span>`;
                 const statusBadge = u.active
                     ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">เปิดใช้งาน</span>`
                     : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">ระงับ</span>`;
                 let scopeText = 'ทุกสมาคม + กกท.';
-                if (u.role !== 'ADMIN') {
+                if (u.role === 'EXECUTIVE') {
+                    scopeText = '<span class="text-amber-800 font-medium">ดูข้อมูลทั้งหมด + ติดตามงาน 9 ท่าน (อ่านอย่างเดียว)</span>';
+                } else if (u.role !== 'ADMIN') {
                     const cnt = Array.isArray(u.allowedAssociations) ? u.allowedAssociations.length : 0;
                     const satTag = u.allowSat ? '<span class="inline-block px-1.5 py-0.5 mr-1 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">กกท.</span>' : '';
                     const preview = cnt > 0 ? escapeHtml(u.allowedAssociations.slice(0, 2).join(', ')) + (cnt > 2 ? ` (+${cnt - 2})` : '') : (u.allowSat ? '' : '<span class="text-rose-600">ยังไม่กำหนดสมาคม</span>');
@@ -3301,17 +3410,26 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         });
 
         function switchTab(tabName) {
-            if (tabName === 'form' && !isLoggedIn()) { openLoginModal(); return; }
+            if (tabName === 'tracker') {
+                if (!isLoggedIn()) { openLoginModal(); return; }
+                if (!canViewTracker()) { showToast('เฉพาะผู้บริหาร (EXECUTIVE) หรือผู้ดูแลระบบ (ADMIN) เท่านั้น', true); return; }
+            }
+            if (tabName === 'form') {
+                if (!isLoggedIn()) { openLoginModal(); return; }
+                if (!canWriteAnyProject()) { showToast('บัญชีผู้บริหาร (EXECUTIVE) ดูรายงานอย่างเดียว ไม่สามารถบันทึกข้อมูลได้', true); return; }
+            }
             if (tabName === 'audit' && !isLoggedIn()) { openLoginModal(); return; }
             if (tabName === 'users' && !isAdmin()) { showToast('เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น', true); return; }
 
-            ['dashboard', 'analytics', 'map', 'form', 'audit', 'users'].forEach(t => {
+            ['dashboard', 'analytics', 'map', 'tracker', 'form', 'audit', 'users'].forEach(t => {
                 const sec = document.getElementById(`tab-${t}`);
                 if (sec) sec.classList.add('hidden');
                 const btn = document.getElementById(`btn-${t}`);
                 if (btn) {
                     btn.className = "px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition";
-                    if ((t === 'form' || t === 'audit') && !isLoggedIn()) btn.classList.add('hidden');
+                    if (t === 'tracker' && !canViewTracker()) btn.classList.add('hidden');
+                    if (t === 'form' && !canWriteAnyProject()) btn.classList.add('hidden');
+                    if (t === 'audit' && !isLoggedIn()) btn.classList.add('hidden');
                     if (t === 'users' && !isAdmin()) btn.classList.add('hidden');
                 }
             });
@@ -3337,6 +3455,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 }
             }
 
+            if (tabName === 'tracker') renderCoordinatorTracker();
             if(tabName === 'dashboard' || tabName === 'analytics') loadData(3, true, false);
             if(tabName === 'audit') loadAuditLogs();
             if(tabName === 'users') loadUsersList();
@@ -3566,7 +3685,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function renderStaffAssocListPanel() {
             const panel = document.getElementById('staffAssocListPanel');
             const btn = document.getElementById('btnToggleStaffAssocs');
-            if (!panel || !currentUser || isAdmin()) return;
+            if (!panel || !isStaff()) return;
 
             const assocs = Array.isArray(currentUser.allowedAssociations) ? currentUser.allowedAssociations : [];
             if (btn) btn.innerText = `📋 ดูรายชื่อสมาคมที่ฉันรับผิดชอบ (${assocs.length}) ${staffAssocListExpanded ? '▲' : '▼'}`;
@@ -4025,7 +4144,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }
             body.innerHTML = filtered.map((name, idx) => {
                 const coord = getCoordinatorForAssociation(name);
-                const canAdd = isLoggedIn() && (isAdmin() || (Array.isArray(currentUser.allowedAssociations) && currentUser.allowedAssociations.includes(name)));
+                const canAdd = canWriteAnyProject() && (isAdmin() || (Array.isArray(currentUser.allowedAssociations) && currentUser.allowedAssociations.includes(name)));
                 const safeName = escapeJsString(name);
                 return `<div class="p-3 rounded-xl border border-gray-200 hover:border-indigo-300 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
@@ -4045,6 +4164,448 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }
             const lines = ctx.inactiveAssociations.map((name, idx) => `${idx + 1}. ${name} (${getCoordinatorForAssociation(name)})`);
             copyTextToClipboard(lines.join('\n'), `คัดลอกรายชื่อ ${ctx.inactiveAssociations.length} สมาคมแล้ว`);
+        }
+
+        // ======================== Executive 9-Coordinator Tracker Tab ========================
+        const trackerExpandedSet = new Set();
+
+        function computeCoordinatorTrackerStats() {
+            const yearData = getYearFilteredData(globalData).filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
+            const byAssoc = {};
+            yearData.forEach(item => {
+                const sub = String(item.Sub_Category || '').trim();
+                if (!sub || sub === '-') return;
+                if (!byAssoc[sub]) {
+                    byAssoc[sub] = {
+                        items: [],
+                        budget: 0,
+                        usedBudget: 0,
+                        target: 0,
+                        passed: 0,
+                        unassignedCount: 0,
+                        returnedCount: 0,
+                        latestUpdated: ''
+                    };
+                }
+                const bucket = byAssoc[sub];
+                bucket.items.push(item);
+                const isCancel = item.Operation_Status === 'ยกเลิกรายการ';
+                bucket.budget += parseSafeNumber(item.Approved_Budget);
+                bucket.usedBudget += parseSafeNumber(item.Used_Budget);
+                if (!isCancel) {
+                    bucket.target += parseSafeNumber(item.Target_People);
+                    bucket.passed += parseSafeNumber(item.Passed_People);
+                    if (getEffectiveTrainingLevel(item).level === 'unassigned') bucket.unassignedCount++;
+                }
+                if (item.Operation_Status === 'ส่งกลับเพื่อปรับปรุง (โดย ผจก.)') bucket.returnedCount++;
+                const upd = String(item.Last_Updated || '').trim();
+                if (upd && upd > bucket.latestUpdated) bucket.latestUpdated = upd;
+            });
+
+            const coords = Object.keys(COORDINATORS_MAP).map((coordName, idx) => {
+                const assocs = COORDINATORS_MAP[coordName] || [];
+                let filledCount = 0;
+                let missingCount = 0;
+                let totalProjects = 0;
+                let totalBudget = 0;
+                let unassignedCount = 0;
+                let returnedCount = 0;
+                let latestUpdated = '';
+
+                const assocDetails = assocs.map(assocName => {
+                    const b = byAssoc[assocName];
+                    const count = b ? b.items.length : 0;
+                    if (count > 0) {
+                        filledCount++;
+                        totalProjects += count;
+                        totalBudget += b.budget;
+                        unassignedCount += b.unassignedCount;
+                        returnedCount += b.returnedCount;
+                        if (b.latestUpdated && b.latestUpdated > latestUpdated) latestUpdated = b.latestUpdated;
+                    } else {
+                        missingCount++;
+                    }
+                    return {
+                        name: assocName,
+                        count: count,
+                        budget: b ? b.budget : 0,
+                        usedBudget: b ? b.usedBudget : 0,
+                        target: b ? b.target : 0,
+                        passed: b ? b.passed : 0,
+                        unassignedCount: b ? b.unassignedCount : 0,
+                        returnedCount: b ? b.returnedCount : 0,
+                        latestUpdated: b ? b.latestUpdated : ''
+                    };
+                });
+
+                const totalAssocs = assocs.length;
+                const pct = totalAssocs > 0 ? Math.round((filledCount / totalAssocs) * 100) : 0;
+                return {
+                    idx,
+                    name: coordName,
+                    totalAssocs,
+                    filledCount,
+                    missingCount,
+                    pct,
+                    totalProjects,
+                    totalBudget,
+                    unassignedCount,
+                    returnedCount,
+                    latestUpdated,
+                    assocDetails
+                };
+            });
+
+            const totals = {
+                totalAssocs: coords.reduce((s, c) => s + c.totalAssocs, 0),
+                filledAssocs: coords.reduce((s, c) => s + c.filledCount, 0),
+                missingAssocs: coords.reduce((s, c) => s + c.missingCount, 0),
+                coordsWithMissing: coords.filter(c => c.missingCount > 0).length,
+                totalProjects: coords.reduce((s, c) => s + c.totalProjects, 0),
+                totalBudget: coords.reduce((s, c) => s + c.totalBudget, 0),
+                unassignedCount: coords.reduce((s, c) => s + c.unassignedCount, 0),
+                returnedCount: coords.reduce((s, c) => s + c.returnedCount, 0)
+            };
+
+            return { coords, totals };
+        }
+
+        function renderCoordinatorTracker() {
+            const listEl = document.getElementById('trackerCoordinatorList');
+            if (!listEl || !canViewTracker()) return;
+
+            const yr = document.getElementById('globalFilterYear').value;
+            const yrLabel = yr ? `ปีงบประมาณ พ.ศ. ${yr}` : 'ทุกปีงบประมาณ';
+            const yrEl = document.getElementById('trackerYearLabel');
+            if (yrEl) yrEl.innerText = yrLabel;
+
+            const { coords, totals } = computeCoordinatorTrackerStats();
+            const covPct = totals.totalAssocs > 0 ? ((totals.filledAssocs / totals.totalAssocs) * 100).toFixed(1) : '0.0';
+
+            const kpiCov = document.getElementById('tracker-kpi-coverage');
+            const kpiCovSub = document.getElementById('tracker-kpi-coverage-sub');
+            const kpiMiss = document.getElementById('tracker-kpi-missing');
+            const kpiMissSub = document.getElementById('tracker-kpi-missing-sub');
+            const kpiProj = document.getElementById('tracker-kpi-projects');
+            const kpiBudSub = document.getElementById('tracker-kpi-budget-sub');
+            const kpiAlert = document.getElementById('tracker-kpi-alerts');
+            const kpiAlertSub = document.getElementById('tracker-kpi-alerts-sub');
+
+            if (kpiCov) kpiCov.innerText = `${totals.filledAssocs} / ${totals.totalAssocs} สมาคม`;
+            if (kpiCovSub) kpiCovSub.innerText = `คิดเป็น ${covPct}%`;
+            if (kpiMiss) kpiMiss.innerText = `${totals.missingAssocs} สมาคม`;
+            if (kpiMissSub) kpiMissSub.innerText = totals.coordsWithMissing > 0 ? `ผู้ประสานงานที่ยังค้าง ${totals.coordsWithMissing} ท่าน` : '✅ ครบทุกท่านแล้ว';
+            if (kpiProj) kpiProj.innerText = `${totals.totalProjects.toLocaleString()} โครงการ`;
+            if (kpiBudSub) kpiBudSub.innerText = `งบอนุมัติรวม: ${totals.totalBudget.toLocaleString()} ฿`;
+            if (kpiAlert) kpiAlert.innerText = `${(totals.unassignedCount + totals.returnedCount).toLocaleString()} รายการ`;
+            if (kpiAlertSub) kpiAlertSub.innerText = `รอระบุ L1–L3: ${totals.unassignedCount} | ส่งกลับ: ${totals.returnedCount}`;
+
+            const query = String((document.getElementById('trackerSearchInput') || {}).value || '').trim().toLowerCase();
+            const mode = (document.getElementById('trackerAssocMode') || {}).value || 'all';
+            const sortMode = (document.getElementById('trackerSortMode') || {}).value || 'default';
+
+            let sorted = [...coords];
+            if (sortMode === 'missing_desc') {
+                sorted.sort((a, b) => (b.missingCount - a.missingCount) || (a.pct - b.pct) || (a.idx - b.idx));
+            } else if (sortMode === 'pct_desc') {
+                sorted.sort((a, b) => (b.pct - a.pct) || (b.totalProjects - a.totalProjects) || (a.idx - b.idx));
+            } else if (sortMode === 'projects_desc') {
+                sorted.sort((a, b) => (b.totalProjects - a.totalProjects) || (b.filledCount - a.filledCount) || (a.idx - b.idx));
+            }
+
+            const rendered = sorted.map(coord => {
+                const coordNameMatches = query && coord.name.toLowerCase().includes(query);
+                const visibleAssocs = coord.assocDetails.filter(a => {
+                    if (mode === 'missing' && a.count > 0) return false;
+                    if (mode === 'filled' && a.count === 0) return false;
+                    if (query && !coordNameMatches && !a.name.toLowerCase().includes(query)) return false;
+                    return true;
+                });
+
+                if (query && !coordNameMatches && visibleAssocs.length === 0) return '';
+                if (mode !== 'all' && visibleAssocs.length === 0 && !query) return '';
+
+                const isExpanded = Boolean(query) || trackerExpandedSet.has(coord.idx);
+                const barColor = coord.pct === 100 ? 'bg-emerald-500' : coord.pct >= 50 ? 'bg-blue-600' : 'bg-amber-500';
+                const statusBadge = coord.missingCount === 0
+                    ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✅ ครบทุกสมาคม</span>`
+                    : `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">🔴 ยังไม่กรอก ${coord.missingCount} สมาคม</span>`;
+
+                const rowsHtml = visibleAssocs.length === 0
+                    ? `<tr><td colspan="6" class="p-4 text-center text-xs text-gray-400">ไม่มีสมาคมที่ตรงกับตัวกรองในขณะนี้</td></tr>`
+                    : visibleAssocs.map((a, rIdx) => {
+                        const safeAssoc = escapeJsString(a.name);
+                        const stCell = a.count === 0
+                            ? `<span class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">🔴 ยังไม่กรอก</span>`
+                            : `<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">✅ กรอกแล้ว (${a.count} โครงการ)</span>`;
+                        const qualityTag = [
+                            a.returnedCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">ส่งกลับ ${a.returnedCount}</span>` : '',
+                            a.unassignedCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">รอ L1-L3: ${a.unassignedCount}</span>` : ''
+                        ].join('');
+                        const actionBtn = a.count > 0
+                            ? `<button type="button" onclick="jumpToAssociationFromTracker('${safeAssoc}')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 rounded-lg text-xs font-bold transition whitespace-nowrap">ดูรายการ →</button>`
+                            : `<span class="text-xs text-gray-400">-</span>`;
+                        return `<tr class="${a.count === 0 ? 'bg-rose-50/40' : 'hover:bg-blue-50/30'} border-b border-gray-100">
+                            <td class="p-2.5 text-center text-xs text-gray-500">${rIdx + 1}</td>
+                            <td class="p-2.5 text-xs sm:text-sm font-medium text-gray-800">${escapeHtml(a.name)}${qualityTag}</td>
+                            <td class="p-2.5 text-center">${stCell}</td>
+                            <td class="p-2.5 text-right text-xs sm:text-sm font-semibold ${a.budget > 0 ? 'text-blue-700' : 'text-gray-400'}">${a.budget > 0 ? a.budget.toLocaleString() + ' ฿' : '-'}</td>
+                            <td class="p-2.5 text-center font-mono text-xs text-gray-500">${escapeHtml(a.latestUpdated || '-')}</td>
+                            <td class="p-2.5 text-center">${actionBtn}</td>
+                        </tr>`;
+                    }).join('');
+
+                return `<div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div onclick="toggleTrackerCard(${coord.idx})" class="p-4 hover:bg-gray-50/80 cursor-pointer transition flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                        <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                            <span class="w-8 h-8 rounded-full bg-blue-900 text-white text-sm font-bold flex items-center justify-center shrink-0">${coord.idx + 1}</span>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="font-bold text-gray-900 text-sm sm:text-base">${escapeHtml(coord.name)}</h3>
+                                    ${statusBadge}
+                                    ${coord.returnedCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">ส่งกลับ ${coord.returnedCount}</span>` : ''}
+                                    ${coord.unassignedCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">⚠️ รอ L1–L3: ${coord.unassignedCount}</span>` : ''}
+                                </div>
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mt-1">
+                                    <span>กรอกแล้ว: <b class="text-blue-800">${coord.filledCount}/${coord.totalAssocs} สมาคม</b></span>
+                                    <span>โครงการรวม: <b class="text-gray-800">${coord.totalProjects.toLocaleString()}</b></span>
+                                    <span>งบอนุมัติรวม: <b class="text-emerald-700">${coord.totalBudget.toLocaleString()} ฿</b></span>
+                                    <span>อัปเดตล่าสุด: <b class="font-mono text-gray-700">${escapeHtml(coord.latestUpdated || 'ยังไม่มีข้อมูล')}</b></span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <div class="w-36 sm:w-44">
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span class="text-gray-600">ความคืบหน้า</span>
+                                    <span class="${coord.pct === 100 ? 'text-emerald-700' : 'text-blue-800'}">${coord.pct}%</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+                                    <div class="${barColor} h-2 rounded-full transition-all duration-300" style="width:${coord.pct}%"></div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-gray-50 text-xs font-bold text-blue-900 whitespace-nowrap">${isExpanded ? '▲ ซ่อน' : `▼ ดู (${visibleAssocs.length})`}</span>
+                        </div>
+                    </div>
+                    <div class="${isExpanded ? '' : 'hidden'} border-t border-gray-200 overflow-x-auto bg-gray-50/40">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-gray-100/80 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                    <th class="p-2.5 text-center w-12">#</th>
+                                    <th class="p-2.5">สมาคมกีฬา</th>
+                                    <th class="p-2.5 text-center w-44">สถานะการกรอก</th>
+                                    <th class="p-2.5 text-right w-36">งบอนุมัติรวม</th>
+                                    <th class="p-2.5 text-center w-40">อัปเดตล่าสุด</th>
+                                    <th class="p-2.5 text-center w-28">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-100">${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                </div>`;
+            }).filter(Boolean);
+
+            listEl.innerHTML = rendered.length > 0
+                ? rendered.join('')
+                : `<div class="bg-white p-8 rounded-xl border border-gray-200 text-center text-gray-500 text-sm">ไม่พบผู้ประสานงานหรือสมาคมกีฬาที่ตรงกับตัวกรอง</div>`;
+        }
+
+        function toggleTrackerCard(coordIdx) {
+            if (trackerExpandedSet.has(coordIdx)) trackerExpandedSet.delete(coordIdx);
+            else trackerExpandedSet.add(coordIdx);
+            renderCoordinatorTracker();
+        }
+
+        function toggleAllTrackerCards(expandAll) {
+            trackerExpandedSet.clear();
+            if (expandAll) {
+                Object.keys(COORDINATORS_MAP).forEach((_, idx) => trackerExpandedSet.add(idx));
+            }
+            renderCoordinatorTracker();
+        }
+
+        function jumpToAssociationFromTracker(assocName) {
+            const catEl = document.getElementById('globalFilterCategory');
+            if (catEl && catEl.value === 'กกท.') catEl.value = '';
+            const coordEl = document.getElementById('globalFilterCoordinator');
+            if (coordEl) coordEl.value = '';
+            switchTab('dashboard');
+            applyGlobalFilter();
+            setTimeout(() => {
+                selectSubCategoryOption(assocName);
+                const tblWrap = document.getElementById('view-section-table');
+                if (tblWrap && tblWrap.parentElement) {
+                    tblWrap.parentElement.scrollIntoView({ behavior: 'smooth' });
+                }
+            }, 50);
+        }
+
+        function copyTrackerLineSummary() {
+            const yr = document.getElementById('globalFilterYear').value;
+            const yrLabel = yr ? `ปีงบประมาณ พ.ศ. ${yr}` : 'ทุกปีงบประมาณ';
+            const { coords, totals } = computeCoordinatorTrackerStats();
+            const covPct = totals.totalAssocs > 0 ? Math.round((totals.filledAssocs / totals.totalAssocs) * 100) : 0;
+
+            const lines = [
+                `📊 สรุปความคืบหน้าการกรอกข้อมูล 9 ผู้ประสานงาน (${yrLabel})`,
+                `• ภาพรวม: กรอกแล้ว ${totals.filledAssocs}/${totals.totalAssocs} สมาคม (${covPct}%) | ยังไม่กรอก ${totals.missingAssocs} สมาคม`,
+                ``
+            ];
+
+            coords.forEach((c, i) => {
+                const missingNames = c.assocDetails.filter(a => a.count === 0).map(a => a.name);
+                if (missingNames.length === 0) {
+                    lines.push(`${i + 1}. ${c.name}: ✅ ครบ ${c.filledCount}/${c.totalAssocs} สมาคม (${c.totalProjects} โครงการ)`);
+                } else {
+                    lines.push(`${i + 1}. ${c.name}: ${c.filledCount}/${c.totalAssocs} สมาคม (ค้าง ${missingNames.length}): ${missingNames.join(', ')}`);
+                }
+            });
+
+            copyTextToClipboard(lines.join('\n'), 'คัดลอกสรุปส่ง LINE แล้ว');
+        }
+
+        function exportTrackerPdf() {
+            const yr = document.getElementById('globalFilterYear').value;
+            const yrLabel = yr ? `ปีงบประมาณ พ.ศ. ${yr}` : 'ทุกปีงบประมาณ';
+            const printedAt = new Date().toLocaleString('th-TH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.';
+            const { coords, totals } = computeCoordinatorTrackerStats();
+            const covPct = totals.totalAssocs > 0 ? ((totals.filledAssocs / totals.totalAssocs) * 100).toFixed(1) : '0.0';
+
+            const summaryRows = coords.map((c, i) => {
+                const missingNames = c.assocDetails.filter(a => a.count === 0).map(a => a.name);
+                return `<tr>
+                    <td class="text-center">${i + 1}</td>
+                    <td><b>${escapeHtml(c.name)}</b></td>
+                    <td class="text-center">${c.filledCount} / ${c.totalAssocs} (${c.pct}%)</td>
+                    <td class="text-center" style="color:${c.missingCount > 0 ? '#dc2626' : '#059669'};font-weight:700">${c.missingCount}</td>
+                    <td class="text-center">${c.totalProjects}</td>
+                    <td class="text-right">${c.totalBudget.toLocaleString()}</td>
+                    <td class="text-center">${escapeHtml(c.latestUpdated || '-')}</td>
+                    <td style="font-size:9.5px">${missingNames.length > 0 ? escapeHtml(missingNames.join(', ')) : '<span style="color:#059669;font-weight:700">✅ ครบทุกสมาคม</span>'}</td>
+                </tr>`;
+            }).join('');
+
+            const html = `<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>รายงานติดตามงาน 9 ผู้ประสานงาน SRTD</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4 landscape; margin: 10mm; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+body { font-family: 'Prompt', sans-serif; margin: 0; padding: 14px; background: #eef2f7; color: #1f2937; font-size: 10.5px; }
+.bar { max-width: 1120px; margin: 0 auto 10px; background: #1e293b; color: #fff; padding: 9px 14px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
+.bar button { border: none; padding: 6px 12px; border-radius: 7px; font-family: 'Prompt', sans-serif; font-weight: 600; cursor: pointer; font-size: 11.5px; margin-left: 6px; }
+.btn-p { background: #eab308; color: #1e3a8a; }
+.btn-c { background: #475569; color: #fff; }
+.wrap { max-width: 1120px; margin: 0 auto; background: #fff; padding: 16px 20px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+.hdr { background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%); color: #fff; padding: 12px 16px; border-radius: 8px; border-bottom: 4px solid #eab308; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.hdr h1 { margin: 0 0 3px; font-size: 16px; }
+.kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; background: #f8fafc; }
+.lbl { font-size: 9.5px; color: #64748b; font-weight: 600; }
+.val { font-size: 15px; font-weight: 700; color: #1e3a8a; margin-top: 2px; }
+table { width: 100%; border-collapse: collapse; font-size: 10px; }
+th { background: #1e3a8a; color: #fff; padding: 6px; border: 1px solid #1e40af; text-align: left; }
+td { padding: 6px; border: 1px solid #e5e7eb; vertical-align: top; }
+tr { break-inside: avoid; }
+tbody tr:nth-child(even) { background: #f8fafc; }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+@media print { body { background: #fff; padding: 0; } .wrap { box-shadow: none; padding: 0; max-width: 100%; } .no-print { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar no-print">
+    <div>📄 ตัวอย่างรายงานติดตามงาน 9 ผู้ประสานงาน (A4 แนวนอน)</div>
+    <div><button class="btn-p" onclick="window.print()">🖨️ บันทึกเป็น PDF / พิมพ์</button><button class="btn-c" onclick="window.close()">✖ ปิด</button></div>
+</div>
+<div class="wrap">
+    <div class="hdr">
+        <div>
+            <h1>👥 รายงานติดตามความคืบหน้าผู้ประสานงาน 9 ท่าน (87 สมาคมกีฬาฯ)</h1>
+            <div style="font-size:11px;opacity:.92">ขอบเขต: ${escapeHtml(yrLabel)}</div>
+        </div>
+        <div style="text-align:right;font-size:10.5px"><div><b>พิมพ์เมื่อ:</b> ${escapeHtml(printedAt)}</div></div>
+    </div>
+    <div class="kpi">
+        <div class="card"><div class="lbl">กรอกแล้วทั้งหมด</div><div class="val">${totals.filledAssocs} / ${totals.totalAssocs} สมาคม (${covPct}%)</div></div>
+        <div class="card"><div class="lbl">ยังไม่กรอกข้อมูล</div><div class="val" style="color:#dc2626">${totals.missingAssocs} สมาคม</div></div>
+        <div class="card"><div class="lbl">โครงการรวม (สมาคมฯ)</div><div class="val">${totals.totalProjects.toLocaleString()} โครงการ</div></div>
+        <div class="card"><div class="lbl">งบอนุมัติรวม (สมาคมฯ)</div><div class="val" style="color:#047857">${totals.totalBudget.toLocaleString()} ฿</div></div>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th class="text-center" style="width:28px">#</th>
+                <th style="width:175px">ผู้ประสานงาน</th>
+                <th class="text-center" style="width:85px">กรอกแล้ว (%)</th>
+                <th class="text-center" style="width:60px">ยังไม่กรอก</th>
+                <th class="text-center" style="width:60px">โครงการ</th>
+                <th class="text-right" style="width:85px">งบอนุมัติ (฿)</th>
+                <th class="text-center" style="width:105px">อัปเดตล่าสุด</th>
+                <th>รายชื่อสมาคมที่ยังไม่กรอก (0 โครงการ)</th>
+            </tr>
+        </thead>
+        <tbody>${summaryRows}</tbody>
+    </table>
+</div>
+<script>(function(){const t=()=>setTimeout(()=>window.print(),350);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(t).catch(t);else window.addEventListener('load',t);})();<\/script>
+</body>
+</html>`;
+
+            const win = window.open('', '_blank', 'width=1200,height=850');
+            if (!win) {
+                showToast('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up แล้วลองใหม่อีกครั้ง', true);
+                return;
+            }
+            win.document.open();
+            win.document.write(html);
+            win.document.close();
+        }
+
+        function exportTrackerExcel() {
+            const yr = document.getElementById('globalFilterYear').value;
+            const yrTag = yr ? `ปี${yr}` : 'ทุกปีงบประมาณ';
+            const { coords } = computeCoordinatorTrackerStats();
+
+            const summaryHeaders = [
+                'ลำดับ', 'ผู้ประสานงาน', 'สมาคมที่รับผิดชอบ', 'กรอกแล้ว (สมาคม)', 'ยังไม่กรอก (สมาคม)',
+                '% ความคืบหน้า', 'จำนวนโครงการ', 'งบอนุมัติรวม (บาท)', 'รอระบุระดับ (L1-L3)', 'ส่งกลับปรับปรุง',
+                'อัปเดตล่าสุด', 'รายชื่อสมาคมที่ยังไม่กรอก'
+            ];
+            const summaryRows = coords.map((c, i) => [
+                i + 1, c.name, c.totalAssocs, c.filledCount, c.missingCount,
+                c.pct + '%', c.totalProjects, c.totalBudget, c.unassignedCount, c.returnedCount,
+                c.latestUpdated || '-', c.assocDetails.filter(a => a.count === 0).map(a => a.name).join(', ') || 'ครบทุกสมาคม'
+            ]);
+
+            const detailHeaders = [
+                'ลำดับผู้ประสานงาน', 'ผู้ประสานงาน', 'สมาคมกีฬา', 'สถานะ', 'จำนวนโครงการ',
+                'งบอนุมัติรวม (บาท)', 'งบใช้จริงรวม (บาท)', 'ผ่านอบรม (คน)', 'เป้าหมาย (คน)', 'อัปเดตล่าสุด'
+            ];
+            const detailRows = [];
+            coords.forEach((c, i) => {
+                c.assocDetails.forEach(a => {
+                    detailRows.push([
+                        i + 1, c.name, a.name, a.count > 0 ? 'กรอกแล้ว' : 'ยังไม่กรอก', a.count,
+                        a.budget, a.usedBudget, a.passed, a.target, a.latestUpdated || '-'
+                    ]);
+                });
+            });
+
+            const wb = XLSX.utils.book_new();
+            const ws1 = XLSX.utils.aoa_to_sheet([summaryHeaders, ...summaryRows]);
+            ws1['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 20 }, { wch: 55 }];
+            XLSX.utils.book_append_sheet(wb, ws1, 'สรุปผู้ประสานงาน_9_ท่าน');
+
+            const ws2 = XLSX.utils.aoa_to_sheet([detailHeaders, ...detailRows]);
+            ws2['!cols'] = [{ wch: 16 }, { wch: 30 }, { wch: 48 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 20 }];
+            XLSX.utils.book_append_sheet(wb, ws2, 'รายละเอียด_87_สมาคม');
+
+            XLSX.writeFile(wb, `SRTD_ติดตามงาน9ผู้ประสานงาน_${yrTag}.xlsx`);
+            showToast('Export ไฟล์ Excel ติดตามงาน 9 ท่านสำเร็จ');
         }
 
         const opStatusSelect = document.getElementById('operationStatus');
@@ -4707,6 +5268,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             updateSubCategorySummaryBar();
             renderPaginatedView();
             renderAnalytics(yearData);
+            if (canViewTracker()) renderCoordinatorTracker();
             if (!thailandGeoJson) initMap(); else processMapData();
         }
 
@@ -4917,6 +5479,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             populateSubCategoryFilter(true);
             applyTableSearch();
             renderAnalytics(yearData);
+            if (canViewTracker()) renderCoordinatorTracker();
             processMapData();
         }
 

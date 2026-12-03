@@ -170,7 +170,7 @@ function getAllUsersRaw(ss) {
       passwordHash: String(row[idxMap["Password_Hash"]] || "").trim(),
       salt: String(row[idxMap["Salt"]] || "").trim(),
       displayName: String(row[idxMap["Display_Name"]] || uname).trim(),
-      role: roleRaw === "ADMIN" ? "ADMIN" : "STAFF",
+      role: roleRaw === "ADMIN" ? "ADMIN" : (roleRaw === "EXECUTIVE" ? "EXECUTIVE" : "STAFF"),
       allowSat: parseBool(row[idxMap["Allow_SAT"]]),
       allowedAssociations: parseAllowedAssociations(row[idxMap["Allowed_Associations"]]),
       active: parseBool(row[idxMap["Active"]]),
@@ -286,6 +286,7 @@ function revokeUserSessions(ss, username, exceptToken) {
 function canUserAccessScope(user, mainCategory, subCategory) {
   if (!user || !user.active) return false;
   if (user.role === "ADMIN") return true;
+  if (user.role === "EXECUTIVE") return false;
   const mainCat = String(mainCategory || "").trim();
   const subCat = String(subCategory || "").trim();
   if (mainCat.includes("การกีฬา")) {
@@ -523,9 +524,10 @@ function doPost(e) {
       const isNew = Boolean(payload.isNew);
       const username = String(uData.username || "").trim().toLowerCase();
       const displayName = String(uData.displayName || "").trim();
-      const role = String(uData.role || "STAFF").trim().toUpperCase() === "ADMIN" ? "ADMIN" : "STAFF";
-      const allowSat = role === "ADMIN" ? true : Boolean(uData.allowSat);
-      const allowedAssocs = role === "ADMIN" ? "ALL" : JSON.stringify(parseAllowedAssociations(uData.allowedAssociations));
+      const roleUpper = String(uData.role || "STAFF").trim().toUpperCase();
+      const role = roleUpper === "ADMIN" ? "ADMIN" : (roleUpper === "EXECUTIVE" ? "EXECUTIVE" : "STAFF");
+      const allowSat = (role === "ADMIN" || role === "EXECUTIVE") ? true : Boolean(uData.allowSat);
+      const allowedAssocs = (role === "ADMIN" || role === "EXECUTIVE") ? "ALL" : JSON.stringify(parseAllowedAssociations(uData.allowedAssociations));
       const active = uData.active !== undefined ? Boolean(uData.active) : true;
       const rawPassword = String(uData.password || "");
 
@@ -646,7 +648,7 @@ function doPost(e) {
           changedFields: String(row[8] || "")
         };
 
-        if (user.role === "ADMIN") {
+        if (user.role === "ADMIN" || user.role === "EXECUTIVE") {
           logs.push(entry);
         } else {
           const isProjectScope = canUserAccessScope(user, entry.mainCategory, entry.subCategory);
@@ -664,6 +666,9 @@ function doPost(e) {
     const user = verifyToken(ss, payload && payload.token);
     if (!user) {
       return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกหรือแก้ไขข้อมูล' });
+    }
+    if (user.role === "EXECUTIVE") {
+      return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) มีสิทธิ์ดูรายงานและติดตามงานอย่างเดียว ไม่สามารถบันทึกหรือแก้ไขข้อมูลได้' });
     }
 
     let items = [];

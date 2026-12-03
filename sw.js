@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sat-tracking-v11';
+const CACHE_NAME = 'sat-tracking-v12';
 
 self.addEventListener('install', (e) => {
     self.skipWaiting(); // บังคับให้ Service Worker ตัวใหม่ทำงานทันทีไม่ต้องรอ
