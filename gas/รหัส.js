@@ -5,6 +5,7 @@ const SHEET_NAME = "Data";
 const USERS_SHEET_NAME = "Users";
 const SESSIONS_SHEET_NAME = "Sessions";
 const AUDIT_SHEET_NAME = "Audit_Log";
+const DELETED_SHEET_NAME = "Deleted_Projects";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ชั่วโมง
 
 // โครงสร้างคอลัมน์มาตรฐาน (Smart Headers)
@@ -28,6 +29,7 @@ const AUDIT_HEADERS = [
 ];
 
 const TRACKED_AUDIT_FIELDS = [
+  { key: "ID", label: "รหัสโครงการ" },
   { key: "Main_Category", label: "หน่วยงาน" },
   { key: "Sub_Category", label: "สมาคม/หลักสูตร" },
   { key: "Project_Level", label: "ระดับโครงการ" },
@@ -139,6 +141,20 @@ function ensureSessionsSheet(ss) {
 
 function ensureAuditSheet(ss) {
   return getOrCreateSheet(ss, AUDIT_SHEET_NAME, AUDIT_HEADERS);
+}
+
+function ensureDeletedSheet(ss, dataHeaders) {
+  const expectedHeaders = ["Deleted_At", "Deleted_By", "Delete_Reason"].concat(
+    Array.isArray(dataHeaders) && dataHeaders.length > 0 ? dataHeaders : REQUIRED_HEADERS
+  );
+  const sheet = getOrCreateSheet(ss, DELETED_SHEET_NAME, expectedHeaders);
+  let headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
+  const missing = expectedHeaders.filter(h => headers.indexOf(h) === -1);
+  if (missing.length > 0) {
+    sheet.getRange(1, headers.length + 1, 1, missing.length).setValues([missing]);
+    headers = headers.concat(missing);
+  }
+  return { sheet: sheet, headers: headers };
 }
 
 function getAllUsersRaw(ss) {
@@ -672,6 +688,87 @@ function doPost(e) {
       return createJsonResponse({ status: 'success', logs: logs });
     }
 
+    // 7.5 ลบรายการโครงการ (deleteProject — สำรองทั้งแถวไว้ใน Deleted_Projects ก่อนลบจริง)
+    if (action === "deleteProject") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนลบข้อมูล' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ดูรายงานอย่างเดียว ไม่สามารถลบข้อมูลได้' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      if (!projectId) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการที่ต้องการลบ' });
+      }
+      const reason = sanitizeText((payload && payload.reason) || "").trim() || "ไม่ระบุเหตุผล";
+
+      return withWriteLock(() => {
+        const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+        const values = sheet.getDataRange().getValues();
+        if (values.length <= 1) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+        }
+        const headers = values[0].map(h => String(h || "").trim());
+        let matchIdx = -1;
+        for (let i = 1; i < values.length; i++) {
+          if (String(values[i][0] || "").trim() === projectId) {
+            matchIdx = i;
+            break;
+          }
+        }
+        if (matchIdx === -1) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ (อาจถูกลบหรือเปลี่ยนรหัสไปแล้ว)` });
+        }
+
+        const rowObj = {};
+        headers.forEach((h, idx) => {
+          rowObj[h] = values[matchIdx][idx];
+        });
+        const oldMain = String(rowObj["Main_Category"] || "").trim();
+        const oldSub = String(rowObj["Sub_Category"] || "").trim();
+
+        if (!canUserAccessScope(user, oldMain, oldSub)) {
+          return createJsonResponse({
+            status: 'forbidden',
+            message: `คุณไม่มีสิทธิ์ลบข้อมูลของ ${oldSub || oldMain || 'หน่วยงานนี้'}`
+          });
+        }
+
+        const tz = Session.getScriptTimeZone();
+        const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+        const actorLabel = `${user.displayName} (${user.username})`;
+        const deletedInfo = ensureDeletedSheet(ss, headers);
+        const backupRow = deletedInfo.headers.map(h => {
+          if (h === "Deleted_At") return nowStr;
+          if (h === "Deleted_By") return actorLabel;
+          if (h === "Delete_Reason") return reason;
+          return Object.prototype.hasOwnProperty.call(rowObj, h) ? rowObj[h] : "";
+        });
+        deletedInfo.sheet.appendRow(backupRow);
+        sheet.deleteRow(matchIdx + 1);
+
+        appendAuditLogs(ss, [{
+          timestamp: nowStr,
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "DELETE",
+          projectId: projectId,
+          mainCategory: oldMain,
+          subCategory: oldSub,
+          changedFields: `ลบรายการโครงการ (${oldSub || oldMain || '-'}, งบอนุมัติ ${toSafeNumber(rowObj["Approved_Budget"]).toLocaleString()} บาท) | เหตุผล: ${reason} [สำรองไว้ในชีต ${DELETED_SHEET_NAME}]`
+        }]);
+        SpreadsheetApp.flush();
+
+        return createJsonResponse({
+          status: 'success',
+          message: `ลบรายการ "${projectId}" เรียบร้อยแล้ว (สำรองข้อมูลไว้ในชีต ${DELETED_SHEET_NAME})`,
+          deletedId: projectId
+        });
+      });
+    }
+
     // 8. บันทึก / แก้ไขข้อมูลโครงการ (saveProjects — ตรวจ Token & สิทธิ์ก่อน แล้วค่อยเข้าคิว Write Lock)
     const user = verifyToken(ss, payload && payload.token);
     if (!user) {
@@ -735,10 +832,13 @@ function doPost(e) {
     const trainingLevelColIdx = headers.indexOf("Training_Level");
     const tz = Session.getScriptTimeZone();
 
-    // ตรวจสิทธิ์ทุกแถวแบบ Atomic ก่อนเขียนลงชีตแม้แต่แถวเดียว
+    // ตรวจสิทธิ์และรหัสซ้ำทุกแถวแบบ Atomic ก่อนเขียนลงชีตแม้แต่แถวเดียว
     const forbiddenList = [];
+    const renameErrors = [];
     items.forEach(item => {
       const cleanId = String(item.projectId || "").trim();
+      const origId = String(item.originalProjectId || "").trim();
+      const isRename = Boolean(origId && origId !== cleanId);
       if (!cleanId) return;
       const targetMain = sanitizeText(item.mainCategory) || "";
       const targetSub = sanitizeText(item.subCategory) || "";
@@ -746,14 +846,36 @@ function doPost(e) {
         forbiddenList.push(`${cleanId} (${targetSub || targetMain || 'ไม่ระบุสมาคม'})`);
         return;
       }
-      for (let i = 1; i < values.length; i++) {
-        if (String(values[i][0] || "").trim() === cleanId) {
-          const oldMain = mainCatColIdx !== -1 ? String(values[i][mainCatColIdx] || "").trim() : "";
-          const oldSub = subCatColIdx !== -1 ? String(values[i][subCatColIdx] || "").trim() : "";
-          if (!canUserAccessScope(user, oldMain, oldSub)) {
-            forbiddenList.push(`${cleanId} (ข้อมูลเดิมเป็นของ ${oldSub || oldMain})`);
+      if (isRename) {
+        let origIdx = -1;
+        let dupIdx = -1;
+        for (let i = 1; i < values.length; i++) {
+          const rowId = String(values[i][0] || "").trim();
+          if (rowId === origId && origIdx === -1) origIdx = i;
+          if (rowId === cleanId && dupIdx === -1) dupIdx = i;
+        }
+        if (origIdx === -1) {
+          renameErrors.push(`ไม่พบโครงการเดิม "${origId}" ที่ต้องการเปลี่ยนรหัส`);
+          return;
+        }
+        const oldMain = mainCatColIdx !== -1 ? String(values[origIdx][mainCatColIdx] || "").trim() : "";
+        const oldSub = subCatColIdx !== -1 ? String(values[origIdx][subCatColIdx] || "").trim() : "";
+        if (!canUserAccessScope(user, oldMain, oldSub)) {
+          forbiddenList.push(`${origId} (ข้อมูลเดิมเป็นของ ${oldSub || oldMain})`);
+        }
+        if (dupIdx !== -1) {
+          renameErrors.push(`รหัสโครงการใหม่ "${cleanId}" มีอยู่ในระบบแล้ว ไม่สามารถบันทึกทับได้`);
+        }
+      } else {
+        for (let i = 1; i < values.length; i++) {
+          if (String(values[i][0] || "").trim() === cleanId) {
+            const oldMain = mainCatColIdx !== -1 ? String(values[i][mainCatColIdx] || "").trim() : "";
+            const oldSub = subCatColIdx !== -1 ? String(values[i][subCatColIdx] || "").trim() : "";
+            if (!canUserAccessScope(user, oldMain, oldSub)) {
+              forbiddenList.push(`${cleanId} (ข้อมูลเดิมเป็นของ ${oldSub || oldMain})`);
+            }
+            break;
           }
-          break;
         }
       }
     });
@@ -762,6 +884,12 @@ function doPost(e) {
       return createJsonResponse({
         status: 'forbidden',
         message: `คุณไม่มีสิทธิ์บันทึกหรือแก้ไขข้อมูลรายการ: ${forbiddenList.slice(0, 3).join(', ')}${forbiddenList.length > 3 ? ` และอีก ${forbiddenList.length - 3} รายการ` : ''}`
+      });
+    }
+    if (renameErrors.length > 0) {
+      return createJsonResponse({
+        status: 'error',
+        message: renameErrors[0]
       });
     }
 
@@ -793,9 +921,11 @@ function doPost(e) {
         }
       }
 
+      const origId = String(item.originalProjectId || "").trim();
+      const lookupId = (origId && origId !== cleanId) ? origId : cleanId;
       let matchIdx = -1;
       for (let i = 1; i < values.length; i++) {
-        if (String(values[i][0] || "").trim() === cleanId) {
+        if (String(values[i][0] || "").trim() === lookupId) {
           matchIdx = i;
           break;
         }

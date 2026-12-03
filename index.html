@@ -324,6 +324,20 @@
             <form id="editProjectForm" class="p-6 space-y-5 overflow-y-auto flex-1">
                 <input type="hidden" id="editProjectIdHidden">
 
+                <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5">
+                    <label class="block text-sm font-bold text-blue-900 mb-1">รหัส ID โครงการ / ปีงบประมาณ <span class="text-red-500">*</span> <span class="text-xs text-blue-700 font-normal">(เปลี่ยนปีงบประมาณหรือแก้เลขรหัสได้ทันที)</span></label>
+                    <div class="flex shadow-sm rounded-lg">
+                        <select id="editProjectIdPrefix" class="inline-flex items-center px-2.5 sm:px-3 rounded-l-lg border border-r-0 border-gray-300 bg-white text-blue-900 font-mono text-xs sm:text-sm font-bold focus:ring-blue-500 focus:border-blue-500 cursor-pointer">
+                            <option value="NSDF-71-01/">NSDF-71-01/ (ปี 71)</option>
+                            <option value="NSDF-70-01/">NSDF-70-01/ (ปี 70)</option>
+                            <option value="NSDF-69-01/">NSDF-69-01/ (ปี 69)</option>
+                            <option value="__CUSTOM__">รหัสอื่น (ระบุเอง)</option>
+                        </select>
+                        <input type="text" id="editProjectIdSuffix" required autocomplete="off" placeholder="02142" class="flex-1 min-w-0 border border-gray-300 rounded-none rounded-r-lg p-2.5 text-sm sm:text-base font-mono font-bold tracking-wider bg-white focus:ring-blue-500 focus:border-blue-500 transition-all">
+                    </div>
+                    <p id="editIdHint" class="text-xs mt-1.5 hidden"></p>
+                </div>
+
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">1. หน่วยงานที่ดำเนินการ (หมวดหมู่หลัก) <span class="text-red-500">*</span></label>
                     <select id="editMainCategory" required class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 transition-all">
@@ -428,9 +442,44 @@
                     </div>
                 </div>
 
-                <div class="flex gap-3 pt-2 border-t border-gray-100">
-                    <button type="button" onclick="closeEditModal()" class="w-1/3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-xl transition">ยกเลิก</button>
-                    <button type="submit" id="editSubmitBtn" class="w-2/3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition shadow-md">💾 บันทึกการแก้ไข</button>
+                <div class="flex flex-wrap gap-2.5 pt-2 border-t border-gray-100">
+                    <button type="button" onclick="openDeleteProjectModal(document.getElementById('editProjectIdHidden').value)" class="px-4 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold py-3 rounded-xl transition text-sm flex items-center justify-center gap-1">🗑️ ลบรายการ</button>
+                    <button type="button" onclick="closeEditModal()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-xl transition text-sm">ยกเลิก</button>
+                    <button type="submit" id="editSubmitBtn" class="flex-[2] bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition shadow-md text-sm">💾 บันทึกการแก้ไข</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 🌟 Delete Project Confirmation Modal (ยืนยันการลบพร้อมสำรองลง Deleted_Projects) 🌟 -->
+    <div id="deleteProjectModal" onclick="if(event.target.id === 'deleteProjectModal') closeDeleteProjectModal()" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-[1010] flex items-center justify-center hidden print:hidden p-3 sm:p-4">
+        <div id="deleteProjectModalContent" class="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col transform transition-all scale-95 opacity-0 duration-200 overflow-hidden">
+            <div class="bg-red-700 text-white px-5 py-4 flex justify-between items-center border-b-4 border-yellow-400">
+                <div>
+                    <h3 class="text-base sm:text-lg font-bold flex items-center gap-2">🗑️ ยืนยันการลบรายการโครงการ</h3>
+                    <p class="text-xs text-red-100 mt-0.5">ตรวจสอบรายการให้ถูกต้องก่อนลบ</p>
+                </div>
+                <button type="button" onclick="closeDeleteProjectModal()" class="text-white/80 hover:text-white text-2xl font-bold leading-none px-2 py-1 rounded-lg hover:bg-red-800 transition">&times;</button>
+            </div>
+            <form id="deleteProjectForm" class="p-5 space-y-4">
+                <input type="hidden" id="deleteProjectIdHidden">
+                <div id="deleteProjectSummary" class="bg-red-50/70 border border-red-200 rounded-xl p-3.5 text-xs sm:text-sm space-y-1 text-gray-700"></div>
+                <div>
+                    <label class="block text-xs sm:text-sm font-bold text-gray-700 mb-1.5">เหตุผลการลบรายการ <span class="text-red-500">*</span></label>
+                    <div class="flex flex-wrap gap-1.5 mb-2">
+                        <button type="button" onclick="setDeleteReason('คีย์ปีงบประมาณผิด')" class="px-2.5 py-1 bg-gray-100 hover:bg-red-100 text-gray-700 hover:text-red-800 rounded-full text-xs font-medium transition">คีย์ปีงบประมาณผิด</button>
+                        <button type="button" onclick="setDeleteReason('คีย์รายการซ้ำ')" class="px-2.5 py-1 bg-gray-100 hover:bg-red-100 text-gray-700 hover:text-red-800 rounded-full text-xs font-medium transition">คีย์รายการซ้ำ</button>
+                        <button type="button" onclick="setDeleteReason('คีย์ผิดสมาคม')" class="px-2.5 py-1 bg-gray-100 hover:bg-red-100 text-gray-700 hover:text-red-800 rounded-full text-xs font-medium transition">คีย์ผิดสมาคม</button>
+                        <button type="button" onclick="setDeleteReason('ข้อมูลทดสอบ')" class="px-2.5 py-1 bg-gray-100 hover:bg-red-100 text-gray-700 hover:text-red-800 rounded-full text-xs font-medium transition">ข้อมูลทดสอบ</button>
+                    </div>
+                    <input type="text" id="deleteReasonInput" required placeholder="ระบุเหตุผลการลบสั้นๆ..." class="w-full border border-gray-300 rounded-xl p-2.5 text-sm focus:ring-red-500 focus:border-red-500 outline-none">
+                </div>
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 leading-relaxed">
+                    💾 <b>ปลอดภัยข้อมูลไม่สูญหาย:</b> ระบบจะคัดลอกข้อมูลทั้งแถวไปสำรองไว้ในชีต <b>Deleted_Projects</b> และบันทึกชื่อผู้ลบในประวัติ <b>Audit Log</b> ก่อนลบออกจากตารางหลักทุกครั้ง
+                </div>
+                <div class="flex gap-2.5 pt-2 border-t border-gray-100">
+                    <button type="button" onclick="closeDeleteProjectModal()" class="w-1/3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl transition text-sm">ยกเลิก</button>
+                    <button type="submit" id="deleteConfirmBtn" class="w-2/3 bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl transition shadow-md text-sm">🗑️ ยืนยันลบรายการ</button>
                 </div>
             </form>
         </div>
@@ -1340,6 +1389,7 @@
                             <option value="">ทุกกิจกรรม</option>
                             <option value="CREATE">➕ สร้างโครงการใหม่</option>
                             <option value="UPDATE">✏️ แก้ไขโครงการ</option>
+                            <option value="DELETE">🗑️ ลบรายการโครงการ</option>
                             <option value="BATCH_IMPORT">📥 นำเข้า Excel</option>
                             <option value="USER">👥 จัดการผู้ใช้งาน</option>
                             <option value="AUTH">🔐 เข้า/ออก/เปลี่ยนรหัสผ่าน</option>
@@ -3064,6 +3114,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (btnUsers) btnUsers.classList.add('hidden');
                 if (scopeBanner) scopeBanner.classList.add('hidden');
                 closeEditModal();
+                closeDeleteProjectModal();
                 closeUserManageModal();
                 closeChangePasswordModal();
                 closeProjectDetailModal();
@@ -3234,6 +3285,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function getAuditActionBadge(action) {
             if (action === 'CREATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">➕ สร้างใหม่</span>`;
             if (action === 'UPDATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">✏️ แก้ไข</span>`;
+            if (action === 'DELETE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">🗑️ ลบรายการ</span>`;
             if (action === 'BATCH_IMPORT') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">📥 นำเข้า Excel</span>`;
             if (action === 'USER_CREATE' || action === 'USER_UPDATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-700">👥 จัดการผู้ใช้</span>`;
             return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">🔐 ${escapeHtml(action)}</span>`;
@@ -3494,6 +3546,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                if (!document.getElementById('deleteProjectModal').classList.contains('hidden')) closeDeleteProjectModal();
                 if (!document.getElementById('editProjectModal').classList.contains('hidden')) closeEditModal();
                 if (!document.getElementById('loginModal').classList.contains('hidden')) closeLoginModal();
                 if (!document.getElementById('changePasswordModal').classList.contains('hidden')) closeChangePasswordModal();
@@ -5042,6 +5095,19 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             document.getElementById('editProjectIdDisplay').innerText = item.ID;
             document.getElementById('editProjectIdHidden').value = item.ID;
+            const idPrefixEl = document.getElementById('editProjectIdPrefix');
+            const idSuffixEl = document.getElementById('editProjectIdSuffix');
+            const idMatch = String(item.ID || '').trim().match(/^(NSDF-(?:69|70|71)-01\/)(.+)$/i);
+            if (idMatch) {
+                idPrefixEl.value = idMatch[1].toUpperCase();
+                idSuffixEl.value = idMatch[2];
+                idSuffixEl.placeholder = '02142';
+            } else {
+                idPrefixEl.value = '__CUSTOM__';
+                idSuffixEl.value = String(item.ID || '').trim();
+                idSuffixEl.placeholder = 'ระบุรหัส ID โครงการ...';
+            }
+            updateEditProjectIdPreview();
             const updEl = document.getElementById('editUpdatedByDisplay');
             if (updEl) updEl.innerText = item.Updated_By ? `• แก้ไขล่าสุดโดย: ${item.Updated_By}` : '';
 
@@ -5105,6 +5171,58 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }, 10);
         }
 
+        function computeEditedProjectId() {
+            const prefix = (document.getElementById('editProjectIdPrefix') || {}).value || '';
+            const suffix = String((document.getElementById('editProjectIdSuffix') || {}).value || '').trim();
+            if (prefix === '__CUSTOM__') return suffix;
+            return suffix ? (prefix + suffix) : '';
+        }
+
+        function updateEditProjectIdPreview() {
+            const hintEl = document.getElementById('editIdHint');
+            if (!hintEl) return;
+            const origId = String((document.getElementById('editProjectIdHidden') || {}).value || '').trim();
+            const prefix = (document.getElementById('editProjectIdPrefix') || {}).value || '';
+            const suffix = String((document.getElementById('editProjectIdSuffix') || {}).value || '').trim();
+            const nextId = computeEditedProjectId();
+            const displayEl = document.getElementById('editProjectIdDisplay');
+
+            if (!nextId) {
+                hintEl.className = 'text-xs mt-1.5 text-amber-700 font-medium';
+                hintEl.innerText = '⚠️ กรุณากรอกเลขรหัส ID โครงการให้ครบถ้วน';
+                hintEl.classList.remove('hidden');
+                return;
+            }
+            if (displayEl) displayEl.innerText = nextId;
+            if (nextId !== origId) {
+                const isDup = globalData.some(d => String(d.ID || '').trim() === nextId);
+                if (isDup) {
+                    hintEl.className = 'text-xs mt-1.5 text-red-600 font-bold';
+                    hintEl.innerText = `⚠️ รหัส "${nextId}" มีอยู่ในระบบแล้ว ไม่สามารถเปลี่ยนเป็นรหัสซ้ำได้`;
+                } else {
+                    const fyText = getFiscalYear({ ID: nextId });
+                    hintEl.className = 'text-xs mt-1.5 text-indigo-700 font-semibold';
+                    hintEl.innerText = `🔄 จะเปลี่ยนรหัสจาก ${origId} → ${nextId}${fyText ? ` (ปีงบประมาณ ${fyText})` : ''}`;
+                }
+                hintEl.classList.remove('hidden');
+            } else {
+                hintEl.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('editProjectIdPrefix').addEventListener('change', function() {
+            const suffixEl = document.getElementById('editProjectIdSuffix');
+            if (suffixEl) {
+                suffixEl.placeholder = this.value === '__CUSTOM__' ? 'ระบุรหัส ID โครงการ...' : '02142';
+            }
+            updateEditProjectIdPreview();
+            const mainCatVal = document.getElementById('editMainCategory').value;
+            if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
+                updateEditCategoryUI(mainCatVal, false, computeEditedProjectId() || this.value);
+            }
+        });
+        document.getElementById('editProjectIdSuffix').addEventListener('input', updateEditProjectIdPreview);
+
         function closeEditModal() {
             const modal = document.getElementById('editProjectModal');
             const content = document.getElementById('editProjectModalContent');
@@ -5115,11 +5233,127 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }, 200);
         }
 
+        function setDeleteReason(text) {
+            const inp = document.getElementById('deleteReasonInput');
+            if (inp) {
+                inp.value = text;
+                inp.focus();
+            }
+        }
+
+        function openDeleteProjectModal(projectId) {
+            if (!isLoggedIn()) { openLoginModal(); return; }
+            const cleanId = String(projectId || '').trim();
+            const item = globalData.find(d => String(d.ID || '').trim() === cleanId);
+            if (!item) { showToast('ไม่พบข้อมูลโครงการที่ต้องการลบ', true); return; }
+            if (!canUserEditItem(item)) {
+                showToast('คุณไม่มีสิทธิ์ลบข้อมูลของสมาคมหรือหน่วยงานนี้', true);
+                return;
+            }
+
+            document.getElementById('deleteProjectIdHidden').value = item.ID;
+            document.getElementById('deleteReasonInput').value = '';
+            const appAmt = parseSafeNumber(item.Approved_Budget).toLocaleString();
+            const actDesc = (item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : '')
+                + (item.Project_Name && item.Project_Name !== '-' ? ` (${item.Project_Name})` : '');
+            document.getElementById('deleteProjectSummary').innerHTML = `
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-mono font-bold text-red-800 bg-white px-2 py-0.5 rounded border border-red-200">${escapeHtml(item.ID || '')}</span>
+                    ${getFiscalYearBadgeHtml(item)}
+                </div>
+                <div class="font-bold text-gray-900 pt-1">${escapeHtml(item.Sub_Category || item.Main_Category || '-')}</div>
+                ${actDesc ? `<div class="text-xs text-gray-600">${escapeHtml(actDesc)}</div>` : ''}
+                <div class="text-xs text-gray-600">💰 งบประมาณอนุมัติ: <b class="text-red-700">${appAmt} บาท</b></div>
+            `;
+
+            const modal = document.getElementById('deleteProjectModal');
+            const content = document.getElementById('deleteProjectModalContent');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+            }, 10);
+        }
+
+        function closeDeleteProjectModal() {
+            const modal = document.getElementById('deleteProjectModal');
+            const content = document.getElementById('deleteProjectModalContent');
+            if (!modal || modal.classList.contains('hidden')) return;
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
+        document.getElementById('deleteProjectForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const projectId = String(document.getElementById('deleteProjectIdHidden').value || '').trim();
+            const reason = String(document.getElementById('deleteReasonInput').value || '').trim();
+            const idx = globalData.findIndex(d => String(d.ID || '').trim() === projectId);
+            if (idx === -1) { closeDeleteProjectModal(); return; }
+            if (!canUserEditItem(globalData[idx])) {
+                showToast('คุณไม่มีสิทธิ์ลบรายการนี้', true);
+                return;
+            }
+            if (!reason) {
+                alert('กรุณาระบุเหตุผลการลบรายการ');
+                return;
+            }
+
+            const btn = document.getElementById('deleteConfirmBtn');
+            if (btn.disabled) return;
+            const origText = btn.innerText;
+            btn.innerText = 'กำลังสำรองและลบข้อมูล...';
+            btn.disabled = true;
+
+            try {
+                const result = await fetchWithRetry(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'deleteProject',
+                        token: authToken,
+                        projectId: projectId,
+                        reason: reason
+                    }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                }, 6, 1800, btn);
+
+                if (handleUnauthorizedResponse(result)) return;
+                if (result.status === 'success') {
+                    const rmIdx = globalData.findIndex(d => String(d.ID || '').trim() === projectId);
+                    if (rmIdx !== -1) globalData.splice(rmIdx, 1);
+                    closeDeleteProjectModal();
+                    closeEditModal();
+                    closeProjectDetailModal();
+                    refreshDashboardAfterEdit();
+                    updateLastSyncTimestamp();
+                    showToast(result.message || `ลบรายการ ${projectId} เรียบร้อยแล้ว`);
+                } else {
+                    alert('ไม่สามารถลบรายการได้: ' + (result.message || 'ไม่ทราบสาเหตุ'));
+                }
+            } catch (error) {
+                alert('ส่งคำขอลบข้อมูลไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+            } finally {
+                btn.innerText = origText;
+                btn.disabled = false;
+            }
+        });
+
         document.getElementById('editProjectForm').addEventListener('submit', async function(e) {
             e.preventDefault();
-            const projectId = document.getElementById('editProjectIdHidden').value;
-            const item = globalData.find(d => d.ID === projectId);
+            const origProjectId = String(document.getElementById('editProjectIdHidden').value || '').trim();
+            const item = globalData.find(d => String(d.ID || '').trim() === origProjectId);
             if (!item) return;
+
+            const newProjectId = computeEditedProjectId();
+            const isRename = Boolean(newProjectId && newProjectId !== origProjectId);
+            if (!newProjectId) {
+                alert('กรุณากรอกรหัส ID โครงการให้ครบถ้วน');
+                return;
+            }
+            if (isRename && globalData.some(d => String(d.ID || '').trim() === newProjectId)) {
+                alert(`รหัสโครงการใหม่ "${newProjectId}" มีอยู่ในระบบแล้ว กรุณาตรวจสอบเลขรหัสอีกครั้ง`);
+                return;
+            }
 
             const mainCat = sanitizeGeneralWord(document.getElementById('editMainCategory').value).trim();
             const isAssociation = mainCat.includes('สมาคมกีฬา');
@@ -5145,7 +5379,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             btn.disabled = true;
 
             const payload = {
-                projectId: projectId,
+                originalProjectId: origProjectId,
+                projectId: newProjectId,
                 mainCategory: mainCat,
                 subCategory: sanitizeGeneralWord(document.getElementById('editSubCategory').value).trim(),
                 projectLevel: document.getElementById('editProjectLevel').value.trim(),
@@ -5181,6 +5416,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
                 if (handleUnauthorizedResponse(result)) return;
                 if (result.status === 'success') {
+                    item.ID = newProjectId;
                     item.Main_Category = payload.mainCategory;
                     item.Sub_Category = payload.subCategory;
                     item.Project_Level = payload.projectLevel;
@@ -5201,7 +5437,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     closeEditModal();
                     refreshDashboardAfterEdit();
                     updateLastSyncTimestamp();
-                    showToast(`อัปเดตข้อมูล ${projectId} เรียบร้อยแล้ว`);
+                    showToast(isRename ? `เปลี่ยนรหัส ${origProjectId} → ${newProjectId} และบันทึกเรียบร้อยแล้ว` : `อัปเดตข้อมูล ${newProjectId} เรียบร้อยแล้ว`);
                 } else {
                     alert('เกิดข้อผิดพลาดในการบันทึก: ' + result.message);
                 }
@@ -5812,8 +6048,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 let canEditCard = canUserEditItem(item);
                 let adminEditFooter = `
                     <div class="mt-1 flex gap-1.5 no-print">
-                        <button type="button" onclick="openProjectDetailModal('${safeId}')" class="${canEditCard ? 'w-1/2' : 'w-full'} bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1">👁️ ดูรายละเอียด</button>
-                        ${canEditCard ? `<button type="button" onclick="openEditModal('${safeId}')" class="w-1/2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1">✏️ แก้ไข</button>` : ''}
+                        <button type="button" onclick="openProjectDetailModal('${safeId}')" class="${canEditCard ? 'flex-1' : 'w-full'} bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1">👁️ ดู</button>
+                        ${canEditCard ? `<button type="button" onclick="openEditModal('${safeId}')" class="flex-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1">✏️ แก้ไข</button><button type="button" onclick="openDeleteProjectModal('${safeId}')" class="px-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1">🗑️ ลบ</button>` : ''}
                     </div>`;
 
                 let cardHtml = `<div class="kanban-card bg-white p-3 rounded-lg shadow-sm border border-gray-100 flex flex-col gap-2">
@@ -5944,7 +6180,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
                 let actionBtnsHtml = `<div class="mt-2 flex items-center gap-1 flex-wrap no-print">
                     <button type="button" onclick="openProjectDetailModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">👁️ ดู</button>
-                    ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">✏️ แก้ไข</button>` : ''}
+                    ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">✏️ แก้ไข</button><button type="button" onclick="openDeleteProjectModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">🗑️ ลบ</button>` : ''}
                 </div>`;
 
                 let operationCellHtml = '';
@@ -6026,9 +6262,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     </div>
                     ${mobileStatusBlockHtml}
                     ${item.Updated_By ? `<div class="text-[11px] text-gray-400 truncate">👤 อัปเดตล่าสุดโดย: ${escapeHtml(item.Updated_By)}</div>` : ''}
-                    <div class="grid ${canEditRow ? 'grid-cols-2' : 'grid-cols-1'} gap-2 pt-1.5 border-t border-gray-100 no-print">
-                        <button type="button" onclick="openProjectDetailModal('${safeId}')" class="min-h-[42px] px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">👁️ ดูรายละเอียด</button>
-                        ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="min-h-[42px] px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition shadow-xs">✏️ แก้ไขข้อมูล</button>` : ''}
+                    <div class="grid ${canEditRow ? 'grid-cols-3' : 'grid-cols-1'} gap-2 pt-1.5 border-t border-gray-100 no-print">
+                        <button type="button" onclick="openProjectDetailModal('${safeId}')" class="min-h-[42px] px-2.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">👁️ ดู</button>
+                        ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="min-h-[42px] px-2.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition shadow-xs">✏️ แก้ไข</button><button type="button" onclick="openDeleteProjectModal('${safeId}')" class="min-h-[42px] px-2.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">🗑️ ลบ</button>` : ''}
                     </div>
                 </div>`);
 
