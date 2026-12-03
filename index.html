@@ -1034,6 +1034,12 @@
                     </div>
                 </div>
 
+                <!-- ปุ่มเลือกปีงบประมาณแบบกด 1 คลิก (ซิงค์กับตัวกรองปีด้านบน) -->
+                <div id="trackerYearPillsBar" class="flex flex-wrap items-center gap-2 no-print bg-indigo-50/70 border border-indigo-100 rounded-xl p-2.5">
+                    <span class="text-xs font-bold text-indigo-900 px-1 whitespace-nowrap">📅 เลือกปีงบประมาณ:</span>
+                    <div id="trackerYearPills" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
                 <!-- 4 KPI Cards ของหน้าติดตามงาน -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div class="bg-gradient-to-br from-blue-900 to-blue-800 text-white p-4 rounded-xl shadow-sm">
@@ -4270,10 +4276,52 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             return { coords, totals };
         }
 
+        function setTrackerFiscalYear(yearVal) {
+            const yrEl = document.getElementById('globalFilterYear');
+            if (yrEl) yrEl.value = yearVal || '';
+            applyGlobalFilter();
+        }
+
+        function renderTrackerYearPills() {
+            const container = document.getElementById('trackerYearPills');
+            if (!container) return;
+            const currentYear = (document.getElementById('globalFilterYear') || {}).value || '';
+            const officialSet = new Set(associations);
+            const totalAssocs = officialSet.size;
+            const yearCoverage = { '': new Set() };
+            SUPPORTED_FISCAL_YEARS.forEach(yr => { yearCoverage[yr] = new Set(); });
+
+            (Array.isArray(globalData) ? globalData : []).forEach(item => {
+                if (!(item.Main_Category || '').includes('สมาคมกีฬา')) return;
+                const sub = String(item.Sub_Category || '').trim();
+                if (!officialSet.has(sub)) return;
+                yearCoverage[''].add(sub);
+                const fy = getFiscalYear(item);
+                if (yearCoverage[fy]) yearCoverage[fy].add(sub);
+            });
+
+            const pillItems = [{ val: '', label: 'รวมทุกปี' }].concat(
+                SUPPORTED_FISCAL_YEARS.map(yr => ({ val: yr, label: `ปี ${yr}` }))
+            );
+
+            container.innerHTML = pillItems.map(p => {
+                const isActive = currentYear === p.val;
+                const filled = yearCoverage[p.val] ? yearCoverage[p.val].size : 0;
+                const cls = isActive
+                    ? 'bg-indigo-700 text-white shadow-sm border border-indigo-700'
+                    : 'bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-200';
+                const countCls = isActive ? 'text-yellow-300' : 'text-indigo-600';
+                return `<button type="button" onclick="setTrackerFiscalYear('${escapeJsString(p.val)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${cls}">
+                    ${escapeHtml(p.label)} <span class="${countCls}">(${filled}/${totalAssocs})</span>
+                </button>`;
+            }).join('');
+        }
+
         function renderCoordinatorTracker() {
             const listEl = document.getElementById('trackerCoordinatorList');
             if (!listEl || !canViewTracker()) return;
 
+            renderTrackerYearPills();
             const yr = document.getElementById('globalFilterYear').value;
             const yrLabel = yr ? `ปีงบประมาณ พ.ศ. ${yr}` : 'ทุกปีงบประมาณ';
             const yrEl = document.getElementById('trackerYearLabel');
