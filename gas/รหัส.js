@@ -6,7 +6,9 @@ const USERS_SHEET_NAME = "Users";
 const SESSIONS_SHEET_NAME = "Sessions";
 const AUDIT_SHEET_NAME = "Audit_Log";
 const DELETED_SHEET_NAME = "Deleted_Projects";
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ชั่วโมง
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ชั่วโมง (สำหรับเครื่องส่วนกลาง)
+const REMEMBER_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 วัน (จดจำการเข้าสู่ระบบ)
+const SLIDING_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000; // ต่ออายุอัตโนมัติเมื่อเหลือ < 60 วัน
 
 // โครงสร้างคอลัมน์มาตรฐาน (Smart Headers)
 const REQUIRED_HEADERS = [
@@ -237,17 +239,23 @@ function pruneAndReadSessions(sheet) {
   return values;
 }
 
-function createSessionToken(ss, username) {
+function createSessionToken(ss, username, rememberMe) {
   const sheet = ensureSessionsSheet(ss);
   pruneAndReadSessions(sheet);
+  const isRemember = Boolean(rememberMe);
+  const ttl = isRemember ? REMEMBER_SESSION_TTL_MS : SESSION_TTL_MS;
   const token = Utilities.getUuid() + "-" + Utilities.getUuid();
   const now = new Date();
-  const expires = new Date(now.getTime() + SESSION_TTL_MS);
+  const expires = new Date(now.getTime() + ttl);
   sheet.appendRow([token, String(username).trim().toLowerCase(), expires.toISOString(), now.toISOString()]);
-  return token;
+  return {
+    token: token,
+    expiresAt: expires.toISOString(),
+    rememberMe: isRemember
+  };
 }
 
-function verifyToken(ss, token) {
+function verifyToken(ss, token, allowSlidingRenew) {
   const cleanToken = String(token || "").trim();
   if (!cleanToken) return null;
   const sheet = ensureSessionsSheet(ss);
@@ -262,6 +270,31 @@ function verifyToken(ss, token) {
       const uname = String(values[r][1] || "").trim().toLowerCase();
       const user = findUserByUsername(ss, uname);
       if (!user || !user.active) return null;
+
+      if (allowSlidingRenew === true) {
+        const createdMs = Date.parse(String(values[r][3] || "").trim());
+        const origSpanMs = !isNaN(createdMs) ? (expMs - createdMs) : 0;
+        if (origSpanMs > (24 * 60 * 60 * 1000) && (expMs - nowMs) < SLIDING_RENEW_THRESHOLD_MS) {
+          const lock = LockService.getScriptLock();
+          if (lock.tryLock(2500)) {
+            try {
+              const latestValues = sheet.getDataRange().getValues();
+              for (let k = latestValues.length - 1; k >= 1; k--) {
+                if (String(latestValues[k][0] || "").trim() === cleanToken) {
+                  const nextExp = new Date(Date.now() + REMEMBER_SESSION_TTL_MS).toISOString();
+                  sheet.getRange(k + 1, 3).setValue(nextExp);
+                  SpreadsheetApp.flush();
+                  break;
+                }
+              }
+            } catch (err) {
+              // Ignore transient lock/write errors during sliding renewal
+            } finally {
+              try { lock.releaseLock(); } catch (e) {}
+            }
+          }
+        }
+      }
       return user;
     }
   }
@@ -435,7 +468,8 @@ function doPost(e) {
           usersSheet.getRange(user.rowIndex, lastLoginCol).setValue(nowStr);
         }
         user.lastLogin = nowStr;
-        const token = createSessionToken(ss, user.username);
+        const rememberMe = payload.rememberMe !== false;
+        const sess = createSessionToken(ss, user.username, rememberMe);
         appendAuditLogs(ss, [{
           username: user.username,
           displayName: user.displayName,
@@ -444,16 +478,22 @@ function doPost(e) {
           projectId: "-",
           mainCategory: "-",
           subCategory: "-",
-          changedFields: "เข้าสู่ระบบสำเร็จ"
+          changedFields: rememberMe ? "เข้าสู่ระบบสำเร็จ (จดจำ 90 วัน)" : "เข้าสู่ระบบสำเร็จ (12 ชม.)"
         }]);
         SpreadsheetApp.flush();
-        return createJsonResponse({ status: 'success', token: token, user: sanitizeUserForClient(user) });
+        return createJsonResponse({
+          status: 'success',
+          token: sess.token,
+          expiresAt: sess.expiresAt,
+          rememberMe: sess.rememberMe,
+          user: sanitizeUserForClient(user)
+        });
       });
     }
 
-    // 2. ตรวจสอบ Session ปัจจุบัน (Read-Only — ไม่ต้องรอคิว Lock)
+    // 2. ตรวจสอบ Session ปัจจุบัน (Read-Only ยกเว้นต่ออายุอัตโนมัติเมื่อเหลือ < 60 วัน)
     if (action === "verifySession") {
-      const user = verifyToken(ss, payload.token);
+      const user = verifyToken(ss, payload.token, true);
       if (!user) {
         return createJsonResponse({ status: 'unauthorized', message: 'เซสชันหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่' });
       }

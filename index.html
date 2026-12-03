@@ -196,18 +196,22 @@
                 <h3 class="text-xl font-bold text-blue-900">เข้าสู่ระบบ SRTD</h3>
                 <p class="text-xs text-gray-500 mt-1">กรอกชื่อผู้ใช้และรหัสผ่านเพื่อบันทึก แก้ไข และดูประวัติการทำงาน</p>
             </div>
-            <form id="loginForm" class="space-y-4">
+            <form id="loginForm" method="post" class="space-y-4">
                 <div>
                     <label class="block text-xs font-medium text-gray-700 mb-1">ชื่อผู้ใช้ (Username)</label>
-                    <input type="text" id="loginUsername" autocomplete="username" required placeholder="เช่น admin หรือ somchai" class="w-full border-2 border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                    <input type="text" id="loginUsername" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" required placeholder="เช่น admin หรือ somchai" class="w-full border-2 border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none transition">
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-700 mb-1">รหัสผ่าน (Password)</label>
                     <div class="relative">
-                        <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="••••••••" class="w-full border-2 border-gray-300 rounded-xl pl-3.5 pr-11 py-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                        <input type="password" id="loginPassword" name="password" autocomplete="current-password" required placeholder="••••••••" class="w-full border-2 border-gray-300 rounded-xl pl-3.5 pr-11 py-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none transition">
                         <button type="button" id="btnToggleLoginPwd" onclick="toggleLoginPasswordVisibility()" title="แสดง/ซ่อนรหัสผ่าน" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-blue-700 px-1.5 py-1 rounded text-base leading-none transition">👁️</button>
                     </div>
                 </div>
+                <label class="flex items-start gap-2.5 text-xs text-gray-700 cursor-pointer select-none bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-2.5">
+                    <input type="checkbox" id="loginRememberMe" checked class="w-4 h-4 mt-0.5 rounded border-gray-300 text-blue-700 focus:ring-blue-500 shrink-0">
+                    <span><b>จดจำการเข้าสู่ระบบบนเครื่องนี้</b> <span class="text-gray-500 block text-[11px]">เปิดใช้งานได้ต่อเนื่อง 90 วัน (ต่ออายุอัตโนมัติทุกครั้งที่เปิดแอป)</span></span>
+                </label>
                 <p id="loginErrorMsg" class="text-red-500 text-xs font-medium text-center hidden flex items-center justify-center gap-1 bg-red-50 border border-red-200 rounded-lg py-2 px-3"><span>⚠️</span> <span id="loginErrorText">ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง</span></p>
                 <div class="flex gap-3 pt-2">
                     <button type="button" onclick="closeLoginModal()" class="w-1/2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl transition text-sm">ยกเลิก</button>
@@ -1484,10 +1488,60 @@
         let yearCompareChartInstance = null;
 
         const AUTH_TOKEN_KEY = 'srtd_auth_token';
+        const CACHED_USER_KEY = 'srtd_cached_user';
         let currentUser = null;
-        let authToken = localStorage.getItem(AUTH_TOKEN_KEY) || '';
+        let authToken = sessionStorage.getItem(AUTH_TOKEN_KEY) || localStorage.getItem(AUTH_TOKEN_KEY) || '';
         let auditLogsCache = [];
         let usersCache = [];
+
+        function getActiveAuthStorage() {
+            if (sessionStorage.getItem(AUTH_TOKEN_KEY)) return sessionStorage;
+            if (localStorage.getItem(AUTH_TOKEN_KEY)) return localStorage;
+            return null;
+        }
+
+        function saveAuthSession(token, user, rememberMe = true) {
+            authToken = String(token || '').trim();
+            currentUser = user || null;
+            try {
+                const target = rememberMe ? localStorage : sessionStorage;
+                const other = rememberMe ? sessionStorage : localStorage;
+                other.removeItem(AUTH_TOKEN_KEY);
+                other.removeItem(CACHED_USER_KEY);
+                if (authToken) target.setItem(AUTH_TOKEN_KEY, authToken);
+                if (currentUser) target.setItem(CACHED_USER_KEY, JSON.stringify(currentUser));
+            } catch (e) {}
+        }
+
+        function updateCachedUserInActiveStorage(user) {
+            currentUser = user || null;
+            try {
+                const store = getActiveAuthStorage() || localStorage;
+                if (currentUser) store.setItem(CACHED_USER_KEY, JSON.stringify(currentUser));
+            } catch (e) {}
+        }
+
+        function loadCachedUser() {
+            try {
+                const raw = sessionStorage.getItem(CACHED_USER_KEY) || localStorage.getItem(CACHED_USER_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                return (parsed && parsed.username) ? parsed : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function clearAuthSession() {
+            currentUser = null;
+            authToken = '';
+            try {
+                localStorage.removeItem(AUTH_TOKEN_KEY);
+                localStorage.removeItem(CACHED_USER_KEY);
+                sessionStorage.removeItem(AUTH_TOKEN_KEY);
+                sessionStorage.removeItem(CACHED_USER_KEY);
+            } catch (e) {}
+        }
 
         function isLoggedIn() {
             return Boolean(currentUser && authToken);
@@ -1535,9 +1589,7 @@
 
         function handleUnauthorizedResponse(result) {
             if (result && result.status === 'unauthorized') {
-                currentUser = null;
-                authToken = '';
-                localStorage.removeItem(AUTH_TOKEN_KEY);
+                clearAuthSession();
                 updateAuthUI();
                 applyGlobalFilter();
                 openLoginModal();
@@ -3145,31 +3197,41 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
         async function restoreSession() {
             if (!authToken) {
-                currentUser = null;
+                clearAuthSession();
                 updateAuthUI();
                 return false;
             }
+            // แสดงสิทธิ์จากแคชทันทีระหว่างตรวจสอบกับเซิร์ฟเวอร์ (กันหน้าจอเด้งหลุดเมื่อเน็ตช้า)
+            const cachedUser = loadCachedUser();
+            if (cachedUser) {
+                currentUser = cachedUser;
+                updateAuthUI();
+            }
             try {
-                const res = await postApiAction({ action: 'verifySession', token: authToken }, 2);
+                const res = await postApiAction({ action: 'verifySession', token: authToken }, 3);
                 if (res && res.status === 'success' && res.user) {
-                    currentUser = res.user;
+                    updateCachedUserInActiveStorage(res.user);
                     updateAuthUI();
                     return true;
                 }
+                if (res && (res.status === 'unauthorized' || res.status === 'forbidden')) {
+                    clearAuthSession();
+                    updateAuthUI();
+                    return false;
+                }
             } catch (e) {
-                console.warn('Session verify failed:', e);
+                console.warn('Session verify network warning (keeping cached session):', e);
+                return Boolean(currentUser);
             }
-            currentUser = null;
-            authToken = '';
-            localStorage.removeItem(AUTH_TOKEN_KEY);
-            updateAuthUI();
-            return false;
+            return Boolean(currentUser);
         }
 
         document.getElementById('loginForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             const username = document.getElementById('loginUsername').value.trim();
             const password = document.getElementById('loginPassword').value;
+            const rememberEl = document.getElementById('loginRememberMe');
+            const rememberMe = rememberEl ? Boolean(rememberEl.checked) : true;
             const errBox = document.getElementById('loginErrorMsg');
             const errText = document.getElementById('loginErrorText');
             const btn = document.getElementById('btnLoginSubmit');
@@ -3180,15 +3242,13 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             btn.disabled = true;
 
             try {
-                const res = await postApiAction({ action: 'login', username, password }, 2);
+                const res = await postApiAction({ action: 'login', username, password, rememberMe }, 2);
                 if (res && res.status === 'success' && res.token && res.user) {
-                    authToken = res.token;
-                    currentUser = res.user;
-                    localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+                    saveAuthSession(res.token, res.user, rememberMe);
                     closeLoginModal();
                     updateAuthUI();
                     applyGlobalFilter();
-                    showToast(`ยินดีต้อนรับ ${currentUser.displayName} (${currentUser.role})`);
+                    showToast(`ยินดีต้อนรับ ${currentUser.displayName} (${currentUser.role})${rememberMe ? ' • จดจำการเข้าสู่ระบบ 90 วัน' : ''}`);
                 } else {
                     errText.innerText = (res && res.message) ? res.message : 'เข้าสู่ระบบไม่สำเร็จ';
                     errBox.classList.remove('hidden');
@@ -3204,9 +3264,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
         async function logoutUser() {
             const tok = authToken;
-            currentUser = null;
-            authToken = '';
-            localStorage.removeItem(AUTH_TOKEN_KEY);
+            clearAuthSession();
             auditLogsCache = [];
             usersCache = [];
             updateAuthUI();
