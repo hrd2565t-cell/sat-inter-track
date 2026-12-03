@@ -57,6 +57,7 @@
         .gantt-bar.start { border-top-left-radius: 99px; border-bottom-left-radius: 99px; }
         .gantt-bar.end { border-top-right-radius: 99px; border-bottom-right-radius: 99px; }
         .gantt-bar.cancel { background-color: #ef4444; }
+        .gantt-bar.notsubmitted { background-color: #be123c; }
         .gantt-bar.done { background-color: #10b981; }
         .drag-area { border: 2px dashed #93c5fd; transition: all 0.3s; }
         .drag-area.active { border-color: #2563eb; background-color: #dbeafe; }
@@ -808,6 +809,7 @@
                         <div class="flex items-center gap-1"><div class="w-3 h-3 bg-blue-500 rounded-sm"></div> อยู่ระหว่างดำเนินการ</div>
                         <div class="flex items-center gap-1"><div class="w-3 h-3 bg-green-500 rounded-sm"></div> เสร็จสิ้น</div>
                         <div class="flex items-center gap-1"><div class="w-3 h-3 bg-red-500 rounded-sm"></div> ยกเลิก</div>
+                        <div class="flex items-center gap-1"><div class="w-3 h-3 bg-rose-700 rounded-sm"></div> ไม่ส่งจัดอบรม</div>
                     </div>
                 </div>
                 <div class="overflow-x-auto p-4">
@@ -899,6 +901,7 @@
                             <option value="ดำเนินงาน (โดยสมาคม)">5. ดำเนินงาน (โดยสมาคม)</option>
                             <option value="ดำเนินงานเสร็จสิ้น">6. ดำเนินงานเสร็จสิ้น</option>
                             <option value="ยกเลิก">7. ยกเลิก</option>
+                            <option value="ไม่ส่งจัดอบรม">8. ไม่ส่งจัดอบรม</option>
                         </select>
 
                         <select id="payStatusTableFilter" onchange="applyTableSearch()" class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white font-medium text-gray-700 shadow-sm cursor-pointer w-full sm:w-44">
@@ -909,6 +912,7 @@
                             <option value="ส่งเบิกจ่าย">3. ส่งเบิกจ่าย</option>
                             <option value="โอนเงินแล้ว">4. โอนเงินแล้ว</option>
                             <option value="ส่งเงินคืน">5. ส่งเงินคืน</option>
+                            <option value="ไม่มีการเบิกจ่าย">6. ไม่มีการเบิกจ่าย</option>
                         </select>
 
                         <div class="flex bg-gray-200 p-1 rounded-lg border border-gray-300 w-full sm:w-auto justify-center">
@@ -977,7 +981,7 @@
                         </div>
                         <div class="flex-1 kanban-column rounded-xl border border-gray-200 flex flex-col shadow-inner">
                             <div class="p-3 bg-red-100 border-b border-red-200 rounded-t-xl flex justify-between items-center">
-                                <h4 class="font-bold text-red-800 flex items-center gap-1">❌ ยกเลิก</h4>
+                                <h4 class="font-bold text-red-800 flex items-center gap-1">❌ ยกเลิก / ไม่ส่งจัดอบรม</h4>
                                 <span id="kanban-count-cancel" class="bg-red-200 text-red-800 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
                             </div>
                             <div id="kanban-col-cancel" class="p-3 flex-1 flex flex-col gap-3 overflow-y-auto max-h-[600px]"></div>
@@ -1045,6 +1049,7 @@
                     <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto no-print">
                         <select id="interactiveTableFilter" class="border-2 border-blue-200 rounded-lg px-3 py-1.5 text-sm focus:ring-blue-500 focus:border-blue-500 font-medium text-gray-700 shadow-sm cursor-pointer hover:bg-blue-50 transition w-full sm:w-auto">
                             <option value="cancel">🛑 รายการที่ยกเลิก / ส่งเงินคืน</option>
+                            <option value="not_submitted">🚫 รายการที่ไม่ส่งจัดอบรม</option>
                             <option value="done">✅ รายการที่ดำเนินงานเสร็จสิ้น</option>
                             <option value="op_progress">⏳ รายการที่อยู่ระหว่างดำเนินงาน / ตรวจคำขอ</option>
                             <option value="pay_ongoing">🛠️ เบิกจ่าย: อยู่ระหว่างดำเนินงาน</option>
@@ -1842,6 +1847,7 @@
             const s = String(status || '').trim();
             if (s === 'โอนเงินแล้ว') return 'bg-emerald-100 text-emerald-700 font-bold';
             if (s === 'ส่งเงินคืน') return 'bg-purple-100 text-purple-700 font-bold';
+            if (s === 'ไม่มีการเบิกจ่าย') return 'bg-gray-100 text-gray-500 border border-gray-200 font-medium';
             if (s === 'ส่งเบิกจ่าย') return 'bg-sky-100 text-sky-700 font-semibold';
             if (s === 'อยู่ระหว่างดำเนินงาน') return 'bg-slate-100 text-slate-700 font-medium';
             return 'bg-amber-100 text-amber-800 font-medium';
@@ -1851,6 +1857,7 @@
             const s = String(status || '').trim();
             if (s === 'ดำเนินงานเสร็จสิ้น') return 'bg-green-100 text-green-700 font-medium';
             if (s === 'ยกเลิก') return 'bg-red-100 text-red-700 font-bold';
+            if (s === NOT_SUBMITTED_OP_STATUS) return 'bg-rose-100 text-rose-800 border border-rose-200 font-semibold';
             if (s === 'ตรวจคำขอ (โดยกองทุน)') return 'bg-sky-100 text-sky-700';
             if (s === 'ตรวจคำขอ (โดยผจก.)') return 'bg-indigo-100 text-indigo-700';
             if (s === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)') return 'bg-orange-100 text-orange-700 font-bold';
@@ -2075,6 +2082,7 @@
             let doneCount = 0;
             let progCount = 0;
             let cancelCount = 0;
+            let notSubCount = 0;
             let totalApp = 0;
             let totalUsed = 0;
             let totalTarget = 0;
@@ -2088,14 +2096,18 @@
                     otherYearCount++;
                 }
 
+                const isNotSub = isNotSubmittedOp(item.Operation_Status);
                 if (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น') doneCount++;
                 else if (item.Operation_Status === 'ยกเลิก') cancelCount++;
+                else if (isNotSub) notSubCount++;
                 else progCount++;
 
-                totalApp += parseSafeNumber(item.Approved_Budget);
-                totalUsed += parseSafeNumber(item.Used_Budget);
-                totalTarget += parseSafeNumber(item.Target_People);
-                totalPassed += parseSafeNumber(item.Passed_People);
+                if (!isNotSub) {
+                    totalApp += parseSafeNumber(item.Approved_Budget);
+                    totalUsed += parseSafeNumber(item.Used_Budget);
+                    totalTarget += parseSafeNumber(item.Target_People);
+                    totalPassed += parseSafeNumber(item.Passed_People);
+                }
             });
 
             const totalRemaining = totalApp - totalUsed;
@@ -2140,6 +2152,7 @@
                             <span class="px-2 py-0.5 rounded-md bg-green-100 text-green-700">✅ เสร็จสิ้น: ${doneCount}</span>
                             <span class="px-2 py-0.5 rounded-md bg-yellow-100 text-yellow-700">⏳ กำลังดำเนินงาน: ${progCount}</span>
                             ${(cancelCount > 0 || !isSatMode) ? `<span class="px-2 py-0.5 rounded-md bg-red-100 text-red-700">❌ ยกเลิก: ${cancelCount}</span>` : ''}
+                            ${notSubCount > 0 ? `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800">🚫 ไม่ส่งจัดอบรม: ${notSubCount}</span>` : ''}
                         </div>
                     </div>
                     <div class="bg-white/90 p-3 rounded-lg border border-blue-100 shadow-sm">
@@ -2188,7 +2201,7 @@
             const yearCounts = {};
             SUPPORTED_FISCAL_YEARS.forEach(yr => { yearCounts[yr] = 0; });
             let otherYearCount = 0;
-            let doneCount = 0, progCount = 0, cancelCount = 0;
+            let doneCount = 0, progCount = 0, cancelCount = 0, notSubCount = 0;
             let totalApp = 0, totalUsed = 0, totalTarget = 0, totalPassed = 0;
 
             const tierStats = {
@@ -2204,8 +2217,10 @@
                 if (Object.prototype.hasOwnProperty.call(yearCounts, fy)) yearCounts[fy]++;
                 else otherYearCount++;
 
+                const isNotSub = isNotSubmittedOp(item.Operation_Status);
                 if (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น') doneCount++;
                 else if (item.Operation_Status === 'ยกเลิก') cancelCount++;
+                else if (isNotSub) notSubCount++;
                 else progCount++;
 
                 const app = parseSafeNumber(item.Approved_Budget);
@@ -2213,12 +2228,14 @@
                 const target = parseSafeNumber(item.Target_People);
                 const passed = parseSafeNumber(item.Passed_People);
 
-                totalApp += app;
-                totalUsed += used;
-                totalTarget += target;
-                totalPassed += passed;
+                if (!isNotSub) {
+                    totalApp += app;
+                    totalUsed += used;
+                    totalTarget += target;
+                    totalPassed += passed;
+                }
 
-                if (item.Operation_Status !== 'ยกเลิก') {
+                if (!isInactiveOp(item.Operation_Status)) {
                     const { level } = getEffectiveTrainingLevel(item);
                     const b = tierStats[level] || tierStats.unassigned;
                     b.count += 1;
@@ -2274,16 +2291,20 @@
                     ? 'badge-green'
                     : item.Operation_Status === 'ยกเลิก'
                         ? 'badge-red'
-                        : 'badge-amber';
+                        : isNotSubmittedOp(item.Operation_Status)
+                            ? 'badge-rose'
+                            : 'badge-amber';
                 const payStyle = item.Payment_Status === 'โอนเงินแล้ว'
                     ? 'badge-green'
                     : item.Payment_Status === 'ส่งเงินคืน'
                         ? 'badge-purple'
-                        : item.Payment_Status === 'ส่งเบิกจ่าย'
-                            ? 'badge-blue'
-                            : item.Payment_Status === 'อยู่ระหว่างดำเนินงาน'
-                                ? 'badge-slate'
-                                : 'badge-amber';
+                        : item.Payment_Status === 'ไม่มีการเบิกจ่าย'
+                            ? 'badge-slate'
+                            : item.Payment_Status === 'ส่งเบิกจ่าย'
+                                ? 'badge-blue'
+                                : item.Payment_Status === 'อยู่ระหว่างดำเนินงาน'
+                                    ? 'badge-slate'
+                                    : 'badge-amber';
 
                 return `<tr>
                     <td class="text-center">${idx + 1}</td>
@@ -2376,6 +2397,7 @@
         .status-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 600; }
         .badge-green { background: #dcfce7; color: #15803d; }
         .badge-red { background: #fee2e2; color: #b91c1c; }
+        .badge-rose { background: #ffe4e6; color: #9f1239; }
         .badge-amber { background: #fef3c7; color: #92400e; }
         .badge-blue { background: #dbeafe; color: #1d4ed8; }
         .badge-purple { background: #f3e8ff; color: #7e22ce; }
@@ -2419,6 +2441,7 @@
                     <span class="pill pill-green">✅ เสร็จสิ้น: ${doneCount}</span>
                     <span class="pill pill-amber">⏳ ดำเนินงาน: ${progCount}</span>
                     ${(cancelCount > 0 || !isSatMode) ? `<span class="pill pill-red">❌ ยกเลิก: ${cancelCount}</span>` : ''}
+                    ${notSubCount > 0 ? `<span class="pill" style="background:#ffe4e6;color:#9f1239">🚫 ไม่ส่งจัดอบรม: ${notSubCount}</span>` : ''}
                 </div>
             </div>
             <div class="kpi-card">
@@ -2512,7 +2535,7 @@
             const printedAt = new Date().toLocaleString('th-TH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.';
 
             let totalApp = 0, totalUsed = 0, totalTarget = 0, totalPassed = 0;
-            let doneCount = 0, progCount = 0, cancelCount = 0;
+            let doneCount = 0, progCount = 0, cancelCount = 0, notSubCount = 0;
             let satApp = 0, satUsed = 0, satTarget = 0, satPassed = 0, satCount = 0;
             let assocApp = 0, assocUsed = 0, assocTarget = 0, assocPassed = 0, assocCount = 0;
             const tierCounts = { L1: 0, L2: 0, L3: 0, 'อื่นๆ': 0, unassigned: 0 };
@@ -2526,33 +2549,37 @@
                 const target = parseSafeNumber(item.Target_People);
                 const passed = parseSafeNumber(item.Passed_People);
                 const isCancel = item.Operation_Status === 'ยกเลิก';
+                const isNotSub = isNotSubmittedOp(item.Operation_Status);
+                const isInactive = isCancel || isNotSub;
                 const isSat = (item.Main_Category || '').includes('การกีฬา');
                 const isAssoc = (item.Main_Category || '').includes('สมาคมกีฬา');
 
-                totalApp += app; totalUsed += used;
-                if (!isCancel) { totalTarget += target; totalPassed += passed; }
+                if (!isNotSub) { totalApp += app; totalUsed += used; }
+                if (!isInactive) { totalTarget += target; totalPassed += passed; }
                 if (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น') doneCount++;
                 else if (isCancel) cancelCount++;
+                else if (isNotSub) notSubCount++;
                 else progCount++;
 
                 if (isSat) {
-                    satCount++; satApp += app; satUsed += used;
-                    if (!isCancel) { satTarget += target; satPassed += passed; }
+                    satCount++;
+                    if (!isNotSub) { satApp += app; satUsed += used; }
+                    if (!isInactive) { satTarget += target; satPassed += passed; }
                 } else if (isAssoc) {
-                    assocCount++; assocApp += app; assocUsed += used;
-                    if (!isCancel) { assocTarget += target; assocPassed += passed; }
+                    assocCount++;
+                    if (!isNotSub) { assocApp += app; assocUsed += used; }
+                    if (!isInactive) { assocTarget += target; assocPassed += passed; }
                     const sub = String(item.Sub_Category || '').trim();
                     if (sub && sub !== '-') {
                         activeAssocSet.add(sub);
                         if (!assocAgg[sub]) assocAgg[sub] = { name: sub, count: 0, app: 0, used: 0, passed: 0, target: 0 };
                         assocAgg[sub].count++;
-                        assocAgg[sub].app += app;
-                        assocAgg[sub].used += used;
-                        if (!isCancel) { assocAgg[sub].passed += passed; assocAgg[sub].target += target; }
+                        if (!isNotSub) { assocAgg[sub].app += app; assocAgg[sub].used += used; }
+                        if (!isInactive) { assocAgg[sub].passed += passed; assocAgg[sub].target += target; }
                     }
                 }
 
-                if (!isCancel) {
+                if (!isInactive) {
                     const lv = getEffectiveTrainingLevel(item).level;
                     tierCounts[lv] = (tierCounts[lv] || 0) + 1;
                 }
@@ -2648,7 +2675,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
     <div class="grid4">
         <div class="card"><div class="lbl">💰 งบประมาณอนุมัติรวม (เบิกจ่าย ${budgetPct}%)</div><div class="val">${totalApp.toLocaleString()} ฿</div><div>ใช้ไป ${totalUsed.toLocaleString()} ฿ • คงเหลือ ${totalRemaining.toLocaleString()} ฿</div></div>
         <div class="card"><div class="lbl">👥 ผู้ผ่านอบรม / เป้าหมาย (ตัดยกเลิก)</div><div class="val" style="color:#047857">${totalPassed.toLocaleString()} / ${totalTarget.toLocaleString()} คน</div><div>คิดเป็น ${peoplePct}% ของเป้าหมาย</div></div>
-        <div class="card"><div class="lbl">📁 สถานะโครงการทั้งหมด</div><div class="val">${data.length.toLocaleString()} โครงการ</div><div>✅ ${doneCount} &nbsp;|&nbsp; ⏳ ${progCount} &nbsp;|&nbsp; ❌ ${cancelCount}</div></div>
+        <div class="card"><div class="lbl">📁 สถานะโครงการทั้งหมด</div><div class="val">${data.length.toLocaleString()} โครงการ</div><div>✅ ${doneCount} &nbsp;|&nbsp; ⏳ ${progCount} &nbsp;|&nbsp; ❌ ${cancelCount}${notSubCount > 0 ? ` &nbsp;|&nbsp; 🚫 ${notSubCount}` : ''}</div></div>
         <div class="card"><div class="lbl">🏅 ความครอบคลุมสมาคมกีฬาฯ</div><div class="val" style="color:#b45309">${activeScopeAssocs} / ${totalScopeAssocs} สมาคม (${assocCovPct}%)</div><div>ยังไม่มีโครงการ ${inactiveCtx.inactiveAssociations.length} สมาคม</div></div>
     </div>
     <div class="grid2">
@@ -2868,7 +2895,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             data.forEach(item => {
                 if (!(item.Main_Category || '').includes('สมาคมกีฬา')) return;
-                if (item.Operation_Status === 'ยกเลิก') return;
+                if (isInactiveOp(item.Operation_Status)) return;
                 const role = classifyPersonnelCategory(item);
                 stats[role].passed += parseSafeNumber(item.Passed_People);
                 stats[role].target += parseSafeNumber(item.Target_People);
@@ -2898,7 +2925,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             };
 
             data.forEach(item => {
-                if (item.Operation_Status === 'ยกเลิก') return;
+                if (isInactiveOp(item.Operation_Status)) return;
                 const { level } = getEffectiveTrainingLevel(item);
                 const bucket = stats[level] || stats.unassigned;
                 bucket.passed += parseSafeNumber(item.Passed_People);
@@ -3900,13 +3927,13 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (op === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)') {
                     returnedItems.push(item);
                 }
-                if (op !== 'ดำเนินงานเสร็จสิ้น' && op !== 'ยกเลิก' && endStr && endStr < todayIso) {
+                if (op !== 'ดำเนินงานเสร็จสิ้น' && !isInactiveOp(op) && endStr && endStr < todayIso) {
                     overdueItems.push(item);
                 }
                 if (op === 'ดำเนินงานเสร็จสิ้น' && isWaitingPayStatus(pay)) {
                     doneUnpaidItems.push(item);
                 }
-                if (op !== 'ยกเลิก' && getEffectiveTrainingLevel(item).level === 'unassigned') {
+                if (!isInactiveOp(op) && getEffectiveTrainingLevel(item).level === 'unassigned') {
                     unassignedTierItems.push(item);
                 }
             });
@@ -3950,18 +3977,23 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function updateExecutiveKpiAndAlerts(data) {
             const list = Array.isArray(data) ? data : [];
             let app = 0, used = 0, target = 0, passed = 0;
-            let done = 0, prog = 0, cancel = 0;
+            let done = 0, prog = 0, cancel = 0, notSub = 0;
 
             list.forEach(item => {
                 const isCancel = item.Operation_Status === 'ยกเลิก';
-                app += parseSafeNumber(item.Approved_Budget);
-                used += parseSafeNumber(item.Used_Budget);
-                if (!isCancel) {
+                const isNotSub = isNotSubmittedOp(item.Operation_Status);
+                const isInactive = isCancel || isNotSub;
+                if (!isNotSub) {
+                    app += parseSafeNumber(item.Approved_Budget);
+                    used += parseSafeNumber(item.Used_Budget);
+                }
+                if (!isInactive) {
                     target += parseSafeNumber(item.Target_People);
                     passed += parseSafeNumber(item.Passed_People);
                 }
                 if (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น') done++;
                 else if (isCancel) cancel++;
+                else if (isNotSub) notSub++;
                 else prog++;
             });
 
@@ -3992,7 +4024,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (elTot) elTot.innerText = `${list.length.toLocaleString()} โครงการ`;
             if (elDone) elDone.innerText = `✅ เสร็จสิ้น ${done}`;
             if (elProg) elProg.innerText = `⏳ ดำเนินงาน ${prog}`;
-            if (elCancel) elCancel.innerText = `❌ ยกเลิก ${cancel}`;
+            if (elCancel) elCancel.innerText = notSub > 0 ? `❌ ยกเลิก ${cancel} | 🚫 ไม่ส่ง ${notSub}` : `❌ ยกเลิก ${cancel}`;
 
             const cov = getInactiveAssociationsContext();
             const totalScope = cov.scopedAssociations.length;
@@ -4322,10 +4354,13 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 }
                 const bucket = byAssoc[sub];
                 bucket.items.push(item);
-                const isCancel = item.Operation_Status === 'ยกเลิก';
-                bucket.budget += parseSafeNumber(item.Approved_Budget);
-                bucket.usedBudget += parseSafeNumber(item.Used_Budget);
-                if (!isCancel) {
+                const isNotSub = isNotSubmittedOp(item.Operation_Status);
+                const isInactive = item.Operation_Status === 'ยกเลิก' || isNotSub;
+                if (!isNotSub) {
+                    bucket.budget += parseSafeNumber(item.Approved_Budget);
+                    bucket.usedBudget += parseSafeNumber(item.Used_Budget);
+                }
+                if (!isInactive) {
                     bucket.target += parseSafeNumber(item.Target_People);
                     bucket.passed += parseSafeNumber(item.Passed_People);
                     if (getEffectiveTrainingLevel(item).level === 'unassigned') bucket.unassignedCount++;
@@ -4788,6 +4823,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
         const DEFAULT_OP_STATUS = 'ตรวจคำขอ (โดยกองทุน)';
         const DEFAULT_PAY_STATUS = 'อยู่ระหว่างดำเนินงาน';
+        const NOT_SUBMITTED_OP_STATUS = 'ไม่ส่งจัดอบรม';
+        const NO_PAY_STATUS = 'ไม่มีการเบิกจ่าย';
+        function isNotSubmittedOp(status) { return String(status || '').trim() === NOT_SUBMITTED_OP_STATUS; }
+        function isInactiveOp(status) { const s = String(status || '').trim(); return s === 'ยกเลิก' || s === NOT_SUBMITTED_OP_STATUS; }
         const PRE_MOU_OP_STATUSES = [
             'ตรวจคำขอ (โดยกองทุน)',
             'ตรวจคำขอ (โดยผจก.)',
@@ -4800,7 +4839,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             'เสร็จสิ้นการพิจารณา (MOU แล้ว)',
             'ดำเนินงาน (โดย กกท.)',
             'ดำเนินงานเสร็จสิ้น',
-            'ยกเลิก'
+            'ยกเลิก',
+            NOT_SUBMITTED_OP_STATUS
         ];
         const ASSOC_OP_STATUSES = [
             'ตรวจคำขอ (โดยกองทุน)',
@@ -4809,7 +4849,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             'เสร็จสิ้นการพิจารณา (MOU แล้ว)',
             'ดำเนินงาน (โดยสมาคม)',
             'ดำเนินงานเสร็จสิ้น',
-            'ยกเลิก'
+            'ยกเลิก',
+            NOT_SUBMITTED_OP_STATUS
         ];
 
         function getWaitingPayLabel(isAssoc) {
@@ -4853,7 +4894,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (s === 'ดำเนินการเสร็จสิ้นแล้ว' || s === 'ดำเนินงานเสร็จสิ้น') {
                 return 'ดำเนินงานเสร็จสิ้น';
             }
-            if (s === 'ยกเลิกรายการ' || s === 'ยกเลิก' || s === 'งบประมาณไม่เพียงพอจึงไม่ส่งรายการจัดอบรม') {
+            if (s === 'ไม่ส่งจัดอบรม' || s === 'งบประมาณไม่เพียงพอจึงไม่ส่งรายการจัดอบรม') {
+                return NOT_SUBMITTED_OP_STATUS;
+            }
+            if (s === 'ยกเลิกรายการ' || s === 'ยกเลิก') {
                 return 'ยกเลิก';
             }
             return DEFAULT_OP_STATUS;
@@ -4863,6 +4907,12 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const s = String(status || '').trim();
             const isAssoc = String(mainCategory || '').includes('สมาคมกีฬา');
             const normOp = normalizeOperationStatus(opStatus, mainCategory);
+            if (normOp === NOT_SUBMITTED_OP_STATUS) {
+                return NO_PAY_STATUS;
+            }
+            if (s === NO_PAY_STATUS) {
+                return resolvePaymentForOpChange(normOp, NO_PAY_STATUS, isAssoc);
+            }
             if (s === 'อยู่ระหว่างดำเนินโครงการ' || s === 'อยู่ระหว่างดำเนินงาน') {
                 return 'อยู่ระหว่างดำเนินงาน';
             }
@@ -4884,6 +4934,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function getAllowedPaymentStatuses(opStatus, isAssoc) {
             const normOp = normalizeOperationStatus(opStatus, isAssoc ? 'สมาคมกีฬา' : 'การกีฬา');
             const waitingLabel = getWaitingPayLabel(isAssoc);
+            if (normOp === NOT_SUBMITTED_OP_STATUS) {
+                return [NO_PAY_STATUS];
+            }
             if (normOp === 'ยกเลิก') {
                 return ['ส่งเงินคืน'];
             }
@@ -4907,6 +4960,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             else if (mappedPay === 'เบิกจ่ายเรียบร้อย') mappedPay = 'โอนเงินแล้ว';
             else if (mappedPay === 'ส่งเงินคืนกองทุนฯ') mappedPay = 'ส่งเงินคืน';
 
+            if (normOp === NOT_SUBMITTED_OP_STATUS) return NO_PAY_STATUS;
             if (normOp === 'ยกเลิก') return 'ส่งเงินคืน';
             if (isPreMouOpStatus(normOp)) return 'อยู่ระหว่างดำเนินงาน';
             if (normOp === 'ดำเนินงานเสร็จสิ้น') {
@@ -4922,6 +4976,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function getOpOptionClass(status) {
             if (status === 'ดำเนินงานเสร็จสิ้น') return 'text-green-600 font-medium';
             if (status === 'ยกเลิก') return 'text-red-600 font-bold';
+            if (status === NOT_SUBMITTED_OP_STATUS) return 'text-rose-700 font-semibold';
             if (status === 'ตรวจคำขอ (โดยกองทุน)') return 'text-sky-700';
             if (status === 'ตรวจคำขอ (โดยผจก.)') return 'text-indigo-700';
             if (status === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)') return 'text-orange-600 font-medium';
@@ -4943,6 +4998,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function getPayOptionClass(status) {
             if (status === 'โอนเงินแล้ว') return 'text-emerald-700 font-bold';
             if (status === 'ส่งเงินคืน') return 'text-purple-700 font-bold';
+            if (status === NO_PAY_STATUS) return 'text-gray-500 font-medium';
             if (status === 'ส่งเบิกจ่าย') return 'text-sky-700 font-semibold';
             if (status === 'อยู่ระหว่างดำเนินงาน') return 'text-slate-700 font-medium';
             return 'text-amber-700 font-medium';
@@ -4969,10 +5025,13 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             payEl.classList.toggle('bg-gray-100', isLocked);
             payEl.classList.toggle('cursor-not-allowed', isLocked);
             payEl.classList.toggle('opacity-80', isLocked);
+            const normOpForHint = normalizeOperationStatus(opStatus);
             payEl.title = isLocked
-                ? (normalizeOperationStatus(opStatus) === 'ยกเลิก'
-                    ? 'ล็อกอัตโนมัติ: รายการที่ยกเลิกต้องมีสถานะ "ส่งเงินคืน"'
-                    : 'ล็อกอัตโนมัติ: ต้องผ่านการพิจารณา (MOU) ก่อน จึงจะส่งเบิกจ่ายได้')
+                ? (normOpForHint === NOT_SUBMITTED_OP_STATUS
+                    ? 'ล็อกอัตโนมัติ: รายการไม่ส่งจัดอบรมไม่มีการเบิกจ่าย'
+                    : normOpForHint === 'ยกเลิก'
+                        ? 'ล็อกอัตโนมัติ: รายการที่ยกเลิกต้องมีสถานะ "ส่งเงินคืน"'
+                        : 'ล็อกอัตโนมัติ: ต้องผ่านการพิจารณา (MOU) ก่อน จึงจะส่งเบิกจ่ายได้')
                 : 'เลือกสถานะการเบิกจ่าย';
             return resolved;
         }
@@ -5091,7 +5150,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const isAssoc = document.getElementById('mainCategory').value.includes('สมาคมกีฬา');
             const prevPay = payStatusSelect.value;
             const nextPay = syncPaySelectForOp(payStatusSelect, this.value, isAssoc, prevPay);
-            if (this.value === 'ยกเลิก') {
+            if (this.value === 'ยกเลิก' || this.value === NOT_SUBMITTED_OP_STATUS) {
                 document.getElementById('passedPeople').value = '0';
                 document.getElementById('usedBudget').value = '0';
                 payStatusSelect.classList.add('bg-purple-50', 'border-purple-300');
@@ -5169,7 +5228,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const isAssoc = document.getElementById('editMainCategory').value.includes('สมาคมกีฬา');
             const prevPay = editPaySelect.value;
             const nextPay = syncPaySelectForOp(editPaySelect, this.value, isAssoc, prevPay);
-            if (this.value === 'ยกเลิก') {
+            if (this.value === 'ยกเลิก' || this.value === NOT_SUBMITTED_OP_STATUS) {
                 document.getElementById('editPassedPeople').value = '0';
                 document.getElementById('editUsedBudget').value = '0';
                 editPaySelect.classList.add('bg-purple-50', 'border-purple-300');
@@ -5858,6 +5917,15 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 updatedPayStatus = 'ส่งเงินคืน';
                 updatedPassed = 0;
                 updatedUsed = 0;
+            } else if (normOp === NOT_SUBMITTED_OP_STATUS) {
+                const confirmed = confirm(`ยืนยันเปลี่ยนสถานะโครงการ ${projectId} เป็น "ไม่ส่งจัดอบรม" หรือไม่?\n\nระบบจะปรับอัตโนมัติ:\n• ผู้ผ่านการอบรม = 0 คน\n• งบประมาณที่ใช้จริง = 0 บาท\n• สถานะเบิกจ่าย = ไม่มีการเบิกจ่าย`);
+                if (!confirmed) {
+                    renderPaginatedView();
+                    return;
+                }
+                updatedPayStatus = NO_PAY_STATUS;
+                updatedPassed = 0;
+                updatedUsed = 0;
             }
 
             const overlay = document.getElementById('loadingOverlay');
@@ -6036,8 +6104,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             categoryFilter === 'กกท.' ? assocSection.classList.add('hidden') : assocSection.classList.remove('hidden');
 
             function updateCardSet(prefix, dataset) {
-                let app = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Approved_Budget), 0); let used = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Used_Budget), 0);
-                let target = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Target_People), 0); let passed = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Passed_People), 0);
+                const activeBudgetList = dataset.filter(i => !isNotSubmittedOp(i.Operation_Status));
+                let app = activeBudgetList.reduce((sum, i) => sum + parseSafeNumber(i.Approved_Budget), 0); let used = activeBudgetList.reduce((sum, i) => sum + parseSafeNumber(i.Used_Budget), 0);
+                let target = activeBudgetList.reduce((sum, i) => sum + parseSafeNumber(i.Target_People), 0); let passed = activeBudgetList.reduce((sum, i) => sum + parseSafeNumber(i.Passed_People), 0);
                 document.getElementById(`card-${prefix}-approved`).innerText = app.toLocaleString() + ' บาท'; document.getElementById(`card-${prefix}-used`).innerText = used.toLocaleString() + ' บาท';
                 document.getElementById(`card-${prefix}-remaining`).innerText = (app - used).toLocaleString() + ' บาท'; document.getElementById(`card-${prefix}-remaining`).className = (app - used) < 0 ? "text-2xl font-bold text-red-600 mt-1" : "text-2xl font-bold text-blue-600 mt-1";
                 document.getElementById(`card-${prefix}-participants`).innerHTML = `${passed.toLocaleString()} <span class="text-lg text-gray-400 font-medium">/ ${target.toLocaleString()} คน</span>`;
@@ -6081,8 +6150,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         matchChart = (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น');
                     } else if (activeChartFilter.label === 'ยกเลิก') {
                         matchChart = (item.Operation_Status === 'ยกเลิก');
+                    } else if (activeChartFilter.label === NOT_SUBMITTED_OP_STATUS) {
+                        matchChart = isNotSubmittedOp(item.Operation_Status);
                     } else {
-                        matchChart = (item.Operation_Status !== 'ดำเนินงานเสร็จสิ้น' && item.Operation_Status !== 'ยกเลิก');
+                        matchChart = (item.Operation_Status !== 'ดำเนินงานเสร็จสิ้น' && !isInactiveOp(item.Operation_Status));
                     }
                 } else if (activeChartFilter.type === 'payment') {
                     if (activeChartFilter.label === 'รอเบิกจ่าย') {
@@ -6091,9 +6162,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         matchChart = (item.Payment_Status === activeChartFilter.label);
                     }
                 } else if (activeChartFilter.type === 'role') {
-                    matchChart = (item.Main_Category || '').includes('สมาคมกีฬา') && (item.Operation_Status !== 'ยกเลิก') && (classifyPersonnelCategory(item) === activeChartFilter.label);
+                    matchChart = (item.Main_Category || '').includes('สมาคมกีฬา') && !isInactiveOp(item.Operation_Status) && (classifyPersonnelCategory(item) === activeChartFilter.label);
                 } else if (activeChartFilter.type === 'trainingLevel') {
-                    matchChart = (item.Operation_Status !== 'ยกเลิก') && (effLevel === activeChartFilter.label);
+                    matchChart = !isInactiveOp(item.Operation_Status) && (effLevel === activeChartFilter.label);
                 } else if (activeChartFilter.type === 'alert') {
                     const op = String(item.Operation_Status || '').trim();
                     const pay = String(item.Payment_Status || '').trim();
@@ -6101,11 +6172,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     if (activeChartFilter.label === 'returned') {
                         matchChart = op === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)';
                     } else if (activeChartFilter.label === 'overdue') {
-                        matchChart = op !== 'ดำเนินงานเสร็จสิ้น' && op !== 'ยกเลิก' && Boolean(endStr && endStr < todayIso);
+                        matchChart = op !== 'ดำเนินงานเสร็จสิ้น' && !isInactiveOp(op) && Boolean(endStr && endStr < todayIso);
                     } else if (activeChartFilter.label === 'done_unpaid') {
                         matchChart = op === 'ดำเนินงานเสร็จสิ้น' && isWaitingPayStatus(pay);
                     } else if (activeChartFilter.label === 'unassigned_tier') {
-                        matchChart = op !== 'ยกเลิก' && effLevel === 'unassigned';
+                        matchChart = !isInactiveOp(op) && effLevel === 'unassigned';
                     }
                 }
                 return matchKeyword && matchSubCategory && matchTrainingLevel && matchOpStatus && matchPayStatus && matchChart;
@@ -6184,7 +6255,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     </div>
                     ${adminEditFooter}
                 </div>`;
-                if (status === 'ดำเนินงานเสร็จสิ้น') { cols.done.innerHTML += cardHtml; counts.done++; } else if (status === 'ยกเลิก') { cols.cancel.innerHTML += cardHtml; counts.cancel++; } else { cols.prog.innerHTML += cardHtml; counts.prog++; }
+                if (status === 'ดำเนินงานเสร็จสิ้น') { cols.done.innerHTML += cardHtml; counts.done++; } else if (isInactiveOp(status)) { cols.cancel.innerHTML += cardHtml; counts.cancel++; } else { cols.prog.innerHTML += cardHtml; counts.prog++; }
             });
             document.getElementById('kanban-count-prog').innerText = counts.prog; document.getElementById('kanban-count-done').innerText = counts.done; document.getElementById('kanban-count-cancel').innerText = counts.cancel;
         }
@@ -6223,7 +6294,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 }
 
                 let name = (item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : (item.Sub_Category || 'ไม่ระบุ')) + (item.Project_Name && item.Project_Name !== '-' ? ` (${item.Project_Name})` : '');
-                let barClass = 'gantt-bar' + (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น' ? ' done' : item.Operation_Status === 'ยกเลิก' ? ' cancel' : '');
+                let barClass = 'gantt-bar' + (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น' ? ' done' : item.Operation_Status === 'ยกเลิก' ? ' cancel' : isNotSubmittedOp(item.Operation_Status) ? ' notsubmitted' : '');
                 let fyBadge = getFiscalYearBadgeHtml(item);
 
                 html += `<tr><td class="p-2 border-r border-b text-gray-700 truncate max-w-[250px]" title="${escapeHtml(name)}"><div class="font-medium truncate">${escapeHtml(name)}</div><div class="flex items-center gap-1.5 mt-0.5"><span class="text-[10px] text-gray-400 font-mono">${escapeHtml(item.ID || '')}</span>${fyBadge}</div></td>`;
@@ -6306,7 +6377,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     operationCellHtml = `<select onchange="updateOperationStatus('${safeId}', this.value)" title="${escapeHtml(normalizedOp)}" class="admin-inline-select text-xs font-medium rounded-full cursor-pointer border-0 outline-none shadow-sm hover:shadow transition-all focus:ring-2 focus:ring-blue-400 ${opClass}" style="min-width: 185px; max-width: 240px; padding-top: 4px; padding-bottom: 4px;">${opOpts}</select>`;
 
                     const payOpts = buildPayStatusOptionsHtml(normalizedOp, isAssoc, normalizedPay, true);
-                    const payLockAttr = isPayLocked ? `disabled title="${normalizedOp === 'ยกเลิก' ? 'ล็อกอัตโนมัติ: รายการยกเลิกต้องส่งเงินคืน' : 'ล็อกอัตโนมัติ: ต้องผ่าน MOU ก่อนจึงเบิกจ่ายได้'}"` : `title="${escapeHtml(normalizedPay)}"`;
+                    const payLockAttr = isPayLocked ? `disabled title="${normalizedOp === NOT_SUBMITTED_OP_STATUS ? 'ล็อกอัตโนมัติ: รายการไม่ส่งจัดอบรมไม่มีการเบิกจ่าย' : normalizedOp === 'ยกเลิก' ? 'ล็อกอัตโนมัติ: รายการยกเลิกต้องส่งเงินคืน' : 'ล็อกอัตโนมัติ: ต้องผ่าน MOU ก่อนจึงเบิกจ่ายได้'}"` : `title="${escapeHtml(normalizedPay)}"`;
                     paymentCellHtml = `<select onchange="updatePaymentStatus('${safeId}', this.value)" ${payLockAttr} class="admin-inline-select text-xs font-medium rounded-full ${isPayLocked ? 'cursor-not-allowed opacity-85' : 'cursor-pointer'} border-0 outline-none shadow-sm hover:shadow transition-all focus:ring-2 focus:ring-blue-400 ${payClass}" style="min-width: 165px; padding-top: 4px; padding-bottom: 4px;">${payOpts}</select>`;
                 } else {
                     operationCellHtml = `<span title="${escapeHtml(item.Operation_Status || '-')}" class="inline-block px-2 py-1 text-xs rounded-full ${opClass}">${escapeHtml(item.Operation_Status || '-')}</span>`;
@@ -6396,13 +6467,15 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function renderCharts(data) {
             let opDone = data.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น').length;
             let opCancel = data.filter(i => i.Operation_Status === 'ยกเลิก').length;
-            let opProg = data.length - opDone - opCancel;
+            let opNotSub = data.filter(i => isNotSubmittedOp(i.Operation_Status)).length;
+            let opProg = data.length - opDone - opCancel - opNotSub;
 
             let payOngoing = data.filter(i => i.Payment_Status === 'อยู่ระหว่างดำเนินงาน').length;
             let paySubmitted = data.filter(i => i.Payment_Status === 'ส่งเบิกจ่าย').length;
             let payTransfer = data.filter(i => i.Payment_Status === 'โอนเงินแล้ว').length;
             let payReturn = data.filter(i => i.Payment_Status === 'ส่งเงินคืน').length;
-            let payWaiting = data.length - payOngoing - paySubmitted - payTransfer - payReturn;
+            let payNone = data.filter(i => i.Payment_Status === NO_PAY_STATUS).length;
+            let payWaiting = data.length - payOngoing - paySubmitted - payTransfer - payReturn - payNone;
 
             const doughnutOptions = { responsive: true, maintainAspectRatio: false, cutout: '65%', onClick: (event, elements, chart) => { if (elements.length > 0) handleChartClick(chart.canvas.id === 'opStatusChart' ? 'operation' : 'payment', chart.data.labels[elements[0].index]); }, onHover: (event, chartElement) => { event.native.target.style.cursor = chartElement[0] ? 'pointer' : 'default'; }, plugins: { legend: { position: 'top' }, datalabels: { color: '#ffffff', font: { weight: 'bold', family: 'Prompt', size: 14 }, formatter: (value, context) => value === 0 ? null : Math.round((value / context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0)) * 100) + '%' } } };
 
@@ -6410,10 +6483,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             opChartInstance = new Chart(document.getElementById('opStatusChart').getContext('2d'), {
                 type: 'doughnut',
                 data: {
-                    labels: ['อยู่ระหว่างดำเนินการ', 'ดำเนินงานเสร็จสิ้น', 'ยกเลิก'],
+                    labels: ['อยู่ระหว่างดำเนินการ', 'ดำเนินงานเสร็จสิ้น', 'ยกเลิก', 'ไม่ส่งจัดอบรม'],
                     datasets: [{
-                        data: [opProg, opDone, opCancel],
-                        backgroundColor: ['#f59e0b', '#10b981', '#ef4444'],
+                        data: [opProg, opDone, opCancel, opNotSub],
+                        backgroundColor: ['#f59e0b', '#10b981', '#ef4444', '#be123c'],
                         borderWidth: 2
                     }]
                 },
@@ -6425,10 +6498,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             payChartInstance = new Chart(document.getElementById('payStatusChart').getContext('2d'), {
                 type: 'doughnut',
                 data: {
-                    labels: ['อยู่ระหว่างดำเนินงาน', 'รอเบิกจ่าย', 'ส่งเบิกจ่าย', 'โอนเงินแล้ว', 'ส่งเงินคืน'],
+                    labels: ['อยู่ระหว่างดำเนินงาน', 'รอเบิกจ่าย', 'ส่งเบิกจ่าย', 'โอนเงินแล้ว', 'ส่งเงินคืน', 'ไม่มีการเบิกจ่าย'],
                     datasets: [{
-                        data: [payOngoing, payWaiting, paySubmitted, payTransfer, payReturn],
-                        backgroundColor: ['#64748b', '#f59e0b', '#0ea5e9', '#10b981', '#8b5cf6'],
+                        data: [payOngoing, payWaiting, paySubmitted, payTransfer, payReturn, payNone],
+                        backgroundColor: ['#64748b', '#f59e0b', '#0ea5e9', '#10b981', '#8b5cf6', '#9ca3af'],
                         borderWidth: 2
                     }]
                 },
@@ -6441,12 +6514,12 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const container = document.getElementById('interactive-table-content');
             if (!assocData || assocData.length === 0) { container.innerHTML = `<div class="p-6 bg-gray-50 text-gray-500 text-center">ไม่มีข้อมูลสมาคมกีฬาในปีงบประมาณที่เลือก</div>`; return; }
             
-            let filteredList = filterType === 'cancel' ? assocData.filter(i => i.Operation_Status === 'ยกเลิก' || i.Payment_Status === 'ส่งเงินคืน') : filterType === 'done' ? assocData.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น') : filterType === 'op_progress' ? assocData.filter(i => i.Operation_Status !== 'ดำเนินงานเสร็จสิ้น' && i.Operation_Status !== 'ยกเลิก') : filterType === 'pay_ongoing' ? assocData.filter(i => i.Payment_Status === 'อยู่ระหว่างดำเนินงาน') : filterType === 'pay_submitted' ? assocData.filter(i => i.Payment_Status === 'ส่งเบิกจ่าย') : filterType === 'transferred' ? assocData.filter(i => i.Payment_Status === 'โอนเงินแล้ว') : assocData.filter(i => isWaitingPayStatus(i.Payment_Status));
+            let filteredList = filterType === 'cancel' ? assocData.filter(i => i.Operation_Status === 'ยกเลิก' || i.Payment_Status === 'ส่งเงินคืน') : filterType === 'not_submitted' ? assocData.filter(i => isNotSubmittedOp(i.Operation_Status)) : filterType === 'done' ? assocData.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น') : filterType === 'op_progress' ? assocData.filter(i => i.Operation_Status !== 'ดำเนินงานเสร็จสิ้น' && !isInactiveOp(i.Operation_Status)) : filterType === 'pay_ongoing' ? assocData.filter(i => i.Payment_Status === 'อยู่ระหว่างดำเนินงาน') : filterType === 'pay_submitted' ? assocData.filter(i => i.Payment_Status === 'ส่งเบิกจ่าย') : filterType === 'transferred' ? assocData.filter(i => i.Payment_Status === 'โอนเงินแล้ว') : assocData.filter(i => isWaitingPayStatus(i.Payment_Status));
             
             if (filteredList.length === 0) { container.innerHTML = `<div class="p-6 bg-blue-50 text-blue-700 text-center flex items-center justify-center gap-2"><span class="text-xl">✨</span> <span class="font-medium">ไม่พบข้อมูลโครงการในสถานะนี้</span></div>`; return; }
             
             let uniqueAssoc = new Set(); let totalBudget = 0; let valueLabel = filterType === 'cancel' ? "ยอดเงินต้องส่งคืน (บาท)" : "งบประมาณอนุมัติ (บาท)"; 
-            let amountColor = filterType === 'cancel' ? "text-purple-600" : filterType === 'done' ? "text-green-600" : filterType === 'transferred' ? "text-emerald-600" : filterType === 'pay_submitted' ? "text-sky-600" : filterType === 'pay_ongoing' ? "text-slate-600" : "text-amber-600";
+            let amountColor = filterType === 'cancel' ? "text-purple-600" : filterType === 'not_submitted' ? "text-rose-700" : filterType === 'done' ? "text-green-600" : filterType === 'transferred' ? "text-emerald-600" : filterType === 'pay_submitted' ? "text-sky-600" : filterType === 'pay_ongoing' ? "text-slate-600" : "text-amber-600";
             
             let listHtml = `<div class="overflow-x-auto max-h-[400px]"><table class="w-full text-left text-sm border-collapse relative"><thead class="bg-gray-100 text-gray-700 border-b border-gray-200 sticky top-0 shadow-sm"><tr><th class="p-3">รหัส ID</th><th class="p-3">สมาคมกีฬา</th><th class="p-3">กิจกรรม / หลักสูตร</th><th class="p-3 text-right">${valueLabel}</th></tr></thead><tbody class="divide-y divide-gray-100">`;
             filteredList.forEach(item => {
@@ -6467,7 +6540,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const yearSuffix = yearFilter ? `ปีงบประมาณ_${yearFilter}` : 'รวมทุกปีงบประมาณ';
             const assocData = window.currentAssocDataForTable; if (!assocData || assocData.length === 0) { alert("ไม่มีข้อมูลให้ Export"); return; }
             
-            let filteredList = filterType === 'cancel' ? assocData.filter(i => i.Operation_Status === 'ยกเลิก' || i.Payment_Status === 'ส่งเงินคืน') : filterType === 'done' ? assocData.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น') : filterType === 'op_progress' ? assocData.filter(i => i.Operation_Status !== 'ดำเนินงานเสร็จสิ้น' && i.Operation_Status !== 'ยกเลิก') : filterType === 'pay_ongoing' ? assocData.filter(i => i.Payment_Status === 'อยู่ระหว่างดำเนินงาน') : filterType === 'pay_submitted' ? assocData.filter(i => i.Payment_Status === 'ส่งเบิกจ่าย') : filterType === 'transferred' ? assocData.filter(i => i.Payment_Status === 'โอนเงินแล้ว') : assocData.filter(i => isWaitingPayStatus(i.Payment_Status));
+            let filteredList = filterType === 'cancel' ? assocData.filter(i => i.Operation_Status === 'ยกเลิก' || i.Payment_Status === 'ส่งเงินคืน') : filterType === 'not_submitted' ? assocData.filter(i => isNotSubmittedOp(i.Operation_Status)) : filterType === 'done' ? assocData.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น') : filterType === 'op_progress' ? assocData.filter(i => i.Operation_Status !== 'ดำเนินงานเสร็จสิ้น' && !isInactiveOp(i.Operation_Status)) : filterType === 'pay_ongoing' ? assocData.filter(i => i.Payment_Status === 'อยู่ระหว่างดำเนินงาน') : filterType === 'pay_submitted' ? assocData.filter(i => i.Payment_Status === 'ส่งเบิกจ่าย') : filterType === 'transferred' ? assocData.filter(i => i.Payment_Status === 'โอนเงินแล้ว') : assocData.filter(i => isWaitingPayStatus(i.Payment_Status));
             
             if (filteredList.length === 0) { alert("หมวดหมู่นี้ไม่มีข้อมูลให้ Export"); return; }
             let exportData = [["รหัส ID", "สมาคมกีฬา", "กิจกรรม / หลักสูตร", filterType === 'cancel' ? "ยอดเงินต้องส่งคืน (บาท)" : "งบประมาณอนุมัติ (บาท)"]];
@@ -6482,11 +6555,12 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function renderYearComparisonChart(allData) {
             const yearStats = SUPPORTED_FISCAL_YEARS.map(yr => {
                 const list = allData.filter(i => getFiscalYear(i) === yr);
+                const activeYearList = list.filter(i => !isNotSubmittedOp(i.Operation_Status));
                 return {
                     year: yr,
                     count: list.length,
-                    approved: list.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0),
-                    used: list.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0)
+                    approved: activeYearList.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0),
+                    used: activeYearList.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0)
                 };
             });
 
@@ -6521,10 +6595,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             renderYearComparisonChart(getAccessibleData(globalData));
 
             const datasetSafe = Array.isArray(data) ? data : [];
-            let totalAppBudget = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Approved_Budget), 0);
-            let totalUsedBudget = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Used_Budget), 0);
-            let totalTarget = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Target_People), 0);
-            let totalPassed = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Passed_People), 0);
+            const activeAnalyticsList = datasetSafe.filter(i => !isNotSubmittedOp(i.Operation_Status));
+            let totalAppBudget = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Approved_Budget), 0);
+            let totalUsedBudget = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Used_Budget), 0);
+            let totalTarget = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Target_People), 0);
+            let totalPassed = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Passed_People), 0);
 
             document.getElementById('analytics-budget-percent').innerText = (totalAppBudget > 0 ? ((totalUsedBudget / totalAppBudget) * 100).toFixed(2) : 0) + '%';
             document.getElementById('analytics-people-percent').innerText = (totalTarget > 0 ? ((totalPassed / totalTarget) * 100).toFixed(2) : 0) + '%';
@@ -6542,19 +6617,22 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             function generateInsightBlock(title, dataset, isAssoc) {
                 if (!dataset || dataset.length === 0) return `<div class="mb-4"><h4 class="font-bold text-blue-900 text-lg border-b-2 border-gray-200 pb-2 mb-3">${title}</h4><p class="text-gray-500">ยังไม่มีข้อมูลโครงการในปีงบประมาณที่เลือก</p></div>`;
-                let appBudget = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Approved_Budget), 0); let useBudget = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Used_Budget), 0);
-                let targPeople = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Target_People), 0); let passPeople = dataset.reduce((sum, i) => sum + parseSafeNumber(i.Passed_People), 0);
-                let completedCount = dataset.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น').length; let cancelledCount = dataset.filter(i => i.Operation_Status === 'ยกเลิก').length; let inProgressCount = dataset.length - completedCount - cancelledCount;
+                const activeInsightSet = dataset.filter(i => !isNotSubmittedOp(i.Operation_Status));
+                let appBudget = activeInsightSet.reduce((sum, i) => sum + parseSafeNumber(i.Approved_Budget), 0); let useBudget = activeInsightSet.reduce((sum, i) => sum + parseSafeNumber(i.Used_Budget), 0);
+                let targPeople = activeInsightSet.reduce((sum, i) => sum + parseSafeNumber(i.Target_People), 0); let passPeople = activeInsightSet.reduce((sum, i) => sum + parseSafeNumber(i.Passed_People), 0);
+                let completedCount = dataset.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น').length; let cancelledCount = dataset.filter(i => i.Operation_Status === 'ยกเลิก').length; let notSubCount = dataset.filter(i => isNotSubmittedOp(i.Operation_Status)).length; let inProgressCount = dataset.length - completedCount - cancelledCount - notSubCount;
 
                 let payOngoingCount = dataset.filter(i => i.Payment_Status === 'อยู่ระหว่างดำเนินงาน').length;
                 let paySubmittedCount = dataset.filter(i => i.Payment_Status === 'ส่งเบิกจ่าย').length;
                 let payTransferCount = dataset.filter(i => i.Payment_Status === 'โอนเงินแล้ว').length;
                 let payReturnCount = dataset.filter(i => i.Payment_Status === 'ส่งเงินคืน').length;
-                let payWaitingCount = dataset.length - payOngoingCount - paySubmittedCount - payTransferCount - payReturnCount;
+                let payNoneCount = dataset.filter(i => i.Payment_Status === NO_PAY_STATUS).length;
+                let payWaitingCount = dataset.length - payOngoingCount - paySubmittedCount - payTransferCount - payReturnCount - payNoneCount;
 
                 let overB = []; let highB = []; let lowB = []; let surpTotal = 0; let retTotal = 0;
                 dataset.forEach(item => {
                     let approved = parseSafeNumber(item.Approved_Budget); let used = parseSafeNumber(item.Used_Budget); let remaining = approved - used; let percentUsed = approved > 0 ? (used / approved) * 100 : 0; let status = item.Operation_Status; let idName = `<b>${escapeHtml(item.ID)}</b>`;
+                    if (isNotSubmittedOp(status)) return;
                     if (status === 'ยกเลิก') retTotal += approved;
                     else { if (used > approved) overB.push(`${idName} (เกิน ${Math.abs(remaining).toLocaleString()} ฿)`); else if (percentUsed >= 90 && status !== 'ดำเนินงานเสร็จสิ้น') highB.push(`${idName} (${percentUsed.toFixed(1)}%)`); else if (percentUsed > 0 && percentUsed < 30 && status !== 'ดำเนินงานเสร็จสิ้น') lowB.push(idName); if (status === 'ดำเนินงานเสร็จสิ้น' && remaining > 0) surpTotal += remaining; }
                 });
@@ -6562,8 +6640,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 let html = `<div class="mb-6"><h4 class="font-bold text-blue-900 text-lg border-b-2 border-yellow-400 pb-2 mb-3">${title}</h4>`;
                 let projectText = `มีทั้งหมด <b>${dataset.length} โครงการ</b><br>
                 <div class="flex flex-col gap-2 mt-2 mb-3">
-                    <span class="text-xs sm:text-sm text-gray-700 bg-gray-100 px-3 py-1.5 rounded-md inline-block border border-gray-200"><b>📊 สถานะงาน:</b> ⏳ กำลังดำเนินงาน: <b>${inProgressCount}</b> | ✅ เสร็จสิ้น: <b>${completedCount}</b> | ❌ ยกเลิก: <b>${cancelledCount}</b></span>
-                    <span class="text-xs sm:text-sm text-gray-700 bg-blue-50 px-3 py-1.5 rounded-md inline-block border border-blue-100"><b>💸 สถานะเงิน:</b> 🛠️ อยู่ระหว่างดำเนินงาน: <b>${payOngoingCount}</b> | ⏳ รอเบิกจ่าย: <b>${payWaitingCount}</b> | 📤 ส่งเบิกจ่าย: <b>${paySubmittedCount}</b> | 💳 โอนเงินแล้ว: <b>${payTransferCount}</b> | 🔙 ส่งเงินคืน: <b>${payReturnCount}</b></span>
+                    <span class="text-xs sm:text-sm text-gray-700 bg-gray-100 px-3 py-1.5 rounded-md inline-block border border-gray-200"><b>📊 สถานะงาน:</b> ⏳ กำลังดำเนินงาน: <b>${inProgressCount}</b> | ✅ เสร็จสิ้น: <b>${completedCount}</b> | ❌ ยกเลิก: <b>${cancelledCount}</b>${notSubCount > 0 ? ` | 🚫 ไม่ส่งจัดอบรม: <b>${notSubCount}</b>` : ''}</span>
+                    <span class="text-xs sm:text-sm text-gray-700 bg-blue-50 px-3 py-1.5 rounded-md inline-block border border-blue-100"><b>💸 สถานะเงิน:</b> 🛠️ อยู่ระหว่างดำเนินงาน: <b>${payOngoingCount}</b> | ⏳ รอเบิกจ่าย: <b>${payWaitingCount}</b> | 📤 ส่งเบิกจ่าย: <b>${paySubmittedCount}</b> | 💳 โอนเงินแล้ว: <b>${payTransferCount}</b> | 🔙 ส่งเงินคืน: <b>${payReturnCount}</b>${payNoneCount > 0 ? ` | ⚪ ไม่มีการเบิกจ่าย: <b>${payNoneCount}</b>` : ''}</span>
                 </div>`;
                 
                 html += `<p class="text-gray-700 mb-3">${projectText}<br>เบิกจ่ายแล้ว <b>${appBudget > 0 ? ((useBudget / appBudget) * 100).toFixed(2) : 0}%</b> | ผ่านการอบรม <b>${targPeople > 0 ? ((passPeople / targPeople) * 100).toFixed(2) : 0}%</b> ของเป้าหมาย</p>`;
@@ -6593,7 +6671,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     unassigned: { count: 0, budget: 0 }
                 };
                 dataset.forEach(item => {
-                    if (item.Operation_Status === 'ยกเลิก') return;
+                    if (isInactiveOp(item.Operation_Status)) return;
                     const { level } = getEffectiveTrainingLevel(item);
                     const b = tierStats[level] || tierStats.unassigned;
                     b.count++;
@@ -6622,7 +6700,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             // กราฟความหนาแน่นรายเดือนตามปีงบประมาณ (ต.ค. – ก.ย.)
             let monthlyCounts = Array(12).fill(0);
             datasetSafe.forEach(item => {
-                if(item.Operation_Status !== 'ยกเลิก') {
+                if(!isInactiveOp(item.Operation_Status)) {
                     let dt = parseDateSafe(item.Start_Date);
                     if(dt) {
                         let fMonth = getFiscalMonthIndex(dt.getMonth());
@@ -6635,10 +6713,12 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             const barOptions = { responsive: true, maintainAspectRatio: false, plugins: { datalabels: { display: false } } };
             if(agencyChartInstance) agencyChartInstance.destroy();
-            agencyChartInstance = new Chart(document.getElementById('agencyCompareChart').getContext('2d'), { type: 'bar', data: { labels: ['การกีฬาแห่งประเทศไทย', 'สมาคมกีฬาแห่งประเทศไทย'], datasets: [ { label: 'งบอนุมัติ', data: [satData.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0), assocData.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0)], backgroundColor: '#3b82f6', borderRadius: 4 }, { label: 'งบใช้จริง', data: [satData.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0), assocData.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0)], backgroundColor: '#10b981', borderRadius: 4 } ] }, options: barOptions });
+            const activeSatBar = satData.filter(i => !isNotSubmittedOp(i.Operation_Status));
+            const activeAssocBar = assocData.filter(i => !isNotSubmittedOp(i.Operation_Status));
+            agencyChartInstance = new Chart(document.getElementById('agencyCompareChart').getContext('2d'), { type: 'bar', data: { labels: ['การกีฬาแห่งประเทศไทย', 'สมาคมกีฬาแห่งประเทศไทย'], datasets: [ { label: 'งบอนุมัติ', data: [activeSatBar.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0), activeAssocBar.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0)], backgroundColor: '#3b82f6', borderRadius: 4 }, { label: 'งบใช้จริง', data: [activeSatBar.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0), activeAssocBar.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0)], backgroundColor: '#10b981', borderRadius: 4 } ] }, options: barOptions });
 
             let aggregatedBudget = {};
-            datasetSafe.forEach(item => { let name = item.Sub_Category || 'ไม่ระบุ'; if(!aggregatedBudget[name]) aggregatedBudget[name] = { app: 0, used: 0 }; aggregatedBudget[name].app += parseSafeNumber(item.Approved_Budget); aggregatedBudget[name].used += parseSafeNumber(item.Used_Budget); });
+            activeAnalyticsList.forEach(item => { let name = item.Sub_Category || 'ไม่ระบุ'; if(!aggregatedBudget[name]) aggregatedBudget[name] = { app: 0, used: 0 }; aggregatedBudget[name].app += parseSafeNumber(item.Approved_Budget); aggregatedBudget[name].used += parseSafeNumber(item.Used_Budget); });
             let sortedBudgets = Object.keys(aggregatedBudget).map(key => ({ name: String(key).length > 20 ? String(key).substring(0, 20) + '...' : String(key), app: aggregatedBudget[key].app, used: aggregatedBudget[key].used })).sort((a, b) => b.app - a.app).slice(0, 15);
             if(budgetChartInstance) budgetChartInstance.destroy();
             budgetChartInstance = new Chart(document.getElementById('budgetCompareChart').getContext('2d'), { type: 'bar', data: { labels: sortedBudgets.map(i => i.name), datasets: [ { label: 'งบอนุมัติ', data: sortedBudgets.map(i => i.app), backgroundColor: '#60a5fa', borderRadius: 4 }, { label: 'งบใช้จริง', data: sortedBudgets.map(i => i.used), backgroundColor: '#34d399', borderRadius: 4 } ] }, options: barOptions });
@@ -6707,7 +6787,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             let unspecCount = 0; let unspecBudget = 0;
 
             currentFilteredData.forEach(item => {
-                if(item.Operation_Status === 'ยกเลิก') return;
+                if(isInactiveOp(item.Operation_Status)) return;
 
                 let locText = String(item.Location || '').replace(/\s/g, '').toLowerCase();
                 let budget = parseSafeNumber(item.Approved_Budget);
