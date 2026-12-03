@@ -114,19 +114,27 @@
         <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col xl:flex-row justify-between items-center">
             <h1 class="text-xl font-bold mb-3 xl:mb-0 tracking-wide text-center">Smart Real-Time Dashboard (SRTD)</h1>
             <div class="flex items-center space-x-2 flex-wrap justify-center gap-y-2">
-                <div class="flex space-x-1 sm:space-x-2 bg-blue-800 p-1 rounded-lg border border-blue-700">
+                <div class="flex space-x-1 sm:space-x-2 bg-blue-800 p-1 rounded-lg border border-blue-700 flex-wrap justify-center">
                     <button onclick="switchTab('dashboard')" id="btn-dashboard" class="px-3 sm:px-4 py-2 rounded-md font-bold text-xs sm:text-sm bg-yellow-500 text-blue-900 shadow transition">Dashboard ภาพรวม</button>
                     <button onclick="switchTab('analytics')" id="btn-analytics" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">วิเคราะห์โครงการ</button>
                     <button onclick="switchTab('map')" id="btn-map" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">🗺️ แผนที่งบประมาณ</button>
                     <button onclick="switchTab('form')" id="btn-form" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">+ บันทึกข้อมูล</button>
+                    <button onclick="switchTab('audit')" id="btn-audit" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">📜 ประวัติการแก้ไข</button>
+                    <button onclick="switchTab('users')" id="btn-users" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">👥 จัดการผู้ใช้</button>
                 </div>
                 
-                <button onclick="openPinModal()" id="btn-admin-login" class="bg-gray-700 hover:bg-gray-600 border border-gray-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition flex items-center shadow no-print gap-1 ml-2">
-                    🔒 ผู้ดูแลระบบ
+                <button onclick="openLoginModal()" id="btn-user-login" class="bg-gray-700 hover:bg-gray-600 border border-gray-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition flex items-center shadow no-print gap-1 ml-2">
+                    🔐 เข้าสู่ระบบ
                 </button>
-                <button onclick="logoutAdmin()" id="btn-admin-logout" class="hidden bg-red-600 hover:bg-red-700 border border-red-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition flex items-center shadow no-print gap-1 ml-2">
-                    🔓 ออกจากระบบ
-                </button>
+                <div id="user-auth-controls" class="hidden flex items-center gap-2 ml-2 flex-wrap justify-center no-print">
+                    <span id="nav-user-badge" class="px-3 py-1.5 rounded-lg bg-blue-800 border border-blue-600 text-xs font-semibold text-yellow-300 flex items-center gap-1.5 shadow-sm"></span>
+                    <button onclick="openChangePasswordModal()" class="bg-blue-700 hover:bg-blue-600 border border-blue-500 text-white px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center shadow gap-1">
+                        🔑 รหัสผ่าน
+                    </button>
+                    <button onclick="logoutUser()" class="bg-red-600 hover:bg-red-700 border border-red-500 text-white px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center shadow gap-1">
+                        🔓 ออกจากระบบ
+                    </button>
+                </div>
                 <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1 shadow ml-2">
                     🖨️ พิมพ์รายงาน
                 </button>
@@ -134,22 +142,120 @@
         </div>
     </nav>
 
-    <!-- PIN Modal -->
-    <div id="pinModal" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-[999] flex items-center justify-center hidden print:hidden">
-        <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-sm transform transition-all scale-95 opacity-0 duration-200 mx-4" id="pinModalContent">
+    <!-- Login Modal -->
+    <div id="loginModal" onclick="if(event.target.id === 'loginModal') closeLoginModal()" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-[999] flex items-center justify-center hidden print:hidden p-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-sm transform transition-all scale-95 opacity-0 duration-200" id="loginModalContent">
             <div class="text-center mb-6">
-                <div class="text-4xl mb-2">🔒</div>
-                <h3 class="text-xl font-bold text-blue-900">ปลดล็อกสิทธิ์การจัดการ</h3>
-                <p class="text-sm text-gray-500 mt-1">กรุณากรอกรหัส PIN 6 หลักเพื่อเข้าถึงเมนูบันทึกและแก้ไขข้อมูล</p>
+                <div class="text-4xl mb-2">🔐</div>
+                <h3 class="text-xl font-bold text-blue-900">เข้าสู่ระบบ SRTD</h3>
+                <p class="text-xs text-gray-500 mt-1">กรอกชื่อผู้ใช้และรหัสผ่านเพื่อบันทึก แก้ไข และดูประวัติการทำงาน</p>
             </div>
-            <div class="mb-6">
-                <input type="password" id="adminPinInput" maxlength="6" inputmode="numeric" placeholder="******" class="w-full text-center text-3xl tracking-[0.5em] border-2 border-gray-300 rounded-xl p-3 focus:ring-blue-500 focus:border-blue-500 font-mono transition-all outline-none">
-                <p id="pinErrorMsg" class="text-red-500 text-sm font-medium mt-3 text-center hidden flex items-center justify-center gap-1"><span>⚠️</span> รหัส PIN ไม่ถูกต้อง</p>
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+                    <input type="text" id="loginUsername" autocomplete="username" required placeholder="เช่น admin หรือ somchai" class="w-full border-2 border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">รหัสผ่าน (Password)</label>
+                    <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="••••••••" class="w-full border-2 border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                </div>
+                <p id="loginErrorMsg" class="text-red-500 text-xs font-medium text-center hidden flex items-center justify-center gap-1 bg-red-50 border border-red-200 rounded-lg py-2 px-3"><span>⚠️</span> <span id="loginErrorText">ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง</span></p>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeLoginModal()" class="w-1/2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl transition text-sm">ยกเลิก</button>
+                    <button type="submit" id="btnLoginSubmit" class="w-1/2 bg-blue-700 hover:bg-blue-800 text-white font-bold py-2.5 rounded-xl transition shadow-md text-sm">เข้าสู่ระบบ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Change Password Modal -->
+    <div id="changePasswordModal" onclick="if(event.target.id === 'changePasswordModal') closeChangePasswordModal()" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-[1001] flex items-center justify-center hidden print:hidden p-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-7 w-full max-w-sm transform transition-all scale-95 opacity-0 duration-200" id="changePasswordModalContent">
+            <div class="text-center mb-5">
+                <div class="text-3xl mb-1">🔑</div>
+                <h3 class="text-lg font-bold text-blue-900">เปลี่ยนรหัสผ่านของฉัน</h3>
+                <p class="text-xs text-gray-500 mt-1">รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร</p>
             </div>
-            <div class="flex gap-3">
-                <button onclick="closePinModal()" class="w-1/2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-xl transition">ยกเลิก</button>
-                <button onclick="verifyPin()" class="w-1/2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition shadow-md">ยืนยัน</button>
+            <form id="changePasswordForm" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">รหัสผ่านเดิม</label>
+                    <input type="password" id="oldPasswordInput" required class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">รหัสผ่านใหม่</label>
+                    <input type="password" id="newPasswordInput" minlength="6" required class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">ยืนยันรหัสผ่านใหม่</label>
+                    <input type="password" id="confirmNewPasswordInput" minlength="6" required class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none">
+                </div>
+                <p id="changePwdErrorMsg" class="text-red-500 text-xs font-medium text-center hidden bg-red-50 border border-red-200 rounded-lg py-2 px-3"></p>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeChangePasswordModal()" class="w-1/2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl transition text-sm">ยกเลิก</button>
+                    <button type="submit" id="btnChangePwdSubmit" class="w-1/2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition shadow-md text-sm">บันทึกรหัสผ่าน</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- User Management Modal (ADMIN Only) -->
+    <div id="userManageModal" onclick="if(event.target.id === 'userManageModal') closeUserManageModal()" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-[1001] flex items-center justify-center hidden print:hidden p-3 sm:p-4">
+        <div id="userManageModalContent" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col transform transition-all scale-95 opacity-0 duration-200 overflow-hidden">
+            <div class="bg-blue-900 text-white px-6 py-4 flex justify-between items-center border-b-4 border-yellow-500">
+                <h3 id="userModalTitle" class="text-lg font-bold">👤 เพิ่มผู้ใช้งานใหม่</h3>
+                <button type="button" onclick="closeUserManageModal()" class="text-white/80 hover:text-white text-2xl font-bold leading-none px-2 py-1 rounded-lg hover:bg-blue-800 transition">&times;</button>
             </div>
+            <form id="userManageForm" class="p-6 space-y-4 overflow-y-auto flex-1">
+                <input type="hidden" id="userModalIsNew" value="1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">ชื่อผู้ใช้ (Username) <span class="text-red-500">*</span></label>
+                        <input type="text" id="umUsername" required placeholder="ภาษาอังกฤษตัวเล็ก เช่น somchai" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm font-mono focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">ชื่อ-สกุลที่แสดง <span class="text-red-500">*</span></label>
+                        <input type="text" id="umDisplayName" required placeholder="เช่น นายสมชาย ใจดี" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-700 mb-1">บทบาท (Role) <span class="text-red-500">*</span></label>
+                        <select id="umRole" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm bg-white focus:ring-blue-500 focus:border-blue-500">
+                            <option value="STAFF">STAFF (เจ้าหน้าที่ดูแลสมาคม)</option>
+                            <option value="ADMIN">ADMIN (ผู้ดูแลระบบทั้งหมด)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label id="umPasswordLabel" class="block text-xs font-medium text-gray-700 mb-1">รหัสผ่าน <span class="text-red-500">*</span></label>
+                        <input type="password" id="umPassword" placeholder="อย่างน้อย 6 ตัวอักษร" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="flex items-center gap-6 bg-gray-50 p-3 rounded-xl border border-gray-200">
+                    <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-800 cursor-pointer">
+                        <input type="checkbox" id="umActive" checked class="w-4 h-4 text-emerald-600 rounded">
+                        <span>✅ เปิดใช้งานบัญชีนี้</span>
+                    </label>
+                    <label id="umAllowSatWrapper" class="inline-flex items-center gap-2 text-sm font-medium text-blue-900 cursor-pointer">
+                        <input type="checkbox" id="umAllowSat" class="w-4 h-4 text-blue-600 rounded">
+                        <span>🏢 อนุญาตให้ดูแลข้อมูลฝั่ง กกท.</span>
+                    </label>
+                </div>
+
+                <div id="umAssocSection" class="space-y-2 border border-blue-100 rounded-xl p-4 bg-blue-50/40">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label class="text-sm font-bold text-blue-900">🏅 สมาคมกีฬาที่รับผิดชอบ <span id="userAssocSelectedCount" class="ml-1 px-2 py-0.5 text-xs rounded-full bg-blue-900 text-white">0 สมาคม</span></label>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="selectVisibleUserAssocs()" class="px-2.5 py-1 bg-white border border-blue-200 hover:bg-blue-100 text-blue-800 rounded text-xs font-semibold">✓ เลือกที่แสดง</button>
+                            <button type="button" onclick="clearAllUserAssocs()" class="px-2.5 py-1 bg-white border border-red-200 hover:bg-red-50 text-red-600 rounded text-xs font-semibold">✕ ล้างทั้งหมด</button>
+                        </div>
+                    </div>
+                    <input type="text" id="userAssocSearch" placeholder="🔍 พิมพ์ค้นหาชื่อสมาคม..." class="w-full border border-blue-200 rounded-lg px-3 py-1.5 text-sm bg-white outline-none focus:ring-blue-500 focus:border-blue-500">
+                    <div id="userAssocChecklist" class="max-h-56 overflow-y-auto bg-white border border-gray-200 rounded-lg p-2 space-y-1 text-sm"></div>
+                </div>
+
+                <div class="flex gap-3 pt-2 border-t border-gray-100">
+                    <button type="button" onclick="closeUserManageModal()" class="w-1/3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl transition text-sm">ยกเลิก</button>
+                    <button type="submit" id="umSubmitBtn" class="w-2/3 bg-blue-800 hover:bg-blue-900 text-white font-bold py-2.5 rounded-xl transition shadow-md text-sm">💾 บันทึกผู้ใช้งาน</button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -159,7 +265,7 @@
             <div class="bg-blue-900 text-white px-6 py-4 flex justify-between items-center border-b-4 border-yellow-500">
                 <div>
                     <h3 class="text-lg font-bold flex items-center gap-2">✏️ แก้ไขข้อมูลโครงการ</h3>
-                    <p class="text-xs text-blue-200 font-mono mt-0.5">รหัส ID: <span id="editProjectIdDisplay" class="font-bold text-yellow-300"></span></p>
+                    <p class="text-xs text-blue-200 font-mono mt-0.5">รหัส ID: <span id="editProjectIdDisplay" class="font-bold text-yellow-300"></span> <span id="editUpdatedByDisplay" class="ml-2 text-blue-100 font-sans"></span></p>
                 </div>
                 <button type="button" onclick="closeEditModal()" class="text-white/80 hover:text-white text-2xl font-bold leading-none px-2 py-1 rounded-lg hover:bg-blue-800 transition">&times;</button>
             </div>
@@ -305,6 +411,15 @@
                     <option value="สมาคมกีฬา">🏅 โดย สมาคมกีฬาแห่งประเทศไทย</option>
                 </select>
             </div>
+        </div>
+
+        <!-- แถบแจ้งขอบเขตสิทธิ์ของเจ้าหน้าที่ (แสดงเฉพาะเมื่อ Login เป็น STAFF) -->
+        <div id="staffScopeBanner" class="hidden bg-indigo-50 border border-indigo-200 text-indigo-900 px-4 py-3 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm no-print">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-lg">🛡️</span>
+                <span id="staffScopeText" class="font-medium"></span>
+            </div>
+            <span class="text-xs text-indigo-600">แสดงและแก้ไขได้เฉพาะสมาคมที่ได้รับมอบหมาย</span>
         </div>
 
         <!-- TAB 1: DASHBOARD -->
@@ -915,6 +1030,80 @@
             </div>
         </section>
 
+        <!-- TAB 5: AUDIT LOG (ประวัติการแก้ไข) -->
+        <section id="tab-audit" class="hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-5 border-b border-gray-100 bg-gray-50 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+                    <div>
+                        <h3 class="text-lg font-bold text-blue-900 flex items-center gap-2">📜 ประวัติการแก้ไขและบันทึกข้อมูล (Audit Log)</h3>
+                        <p id="auditScopeHint" class="text-xs text-gray-500 mt-0.5">แสดงประวัติการสร้าง แก้ไข นำเข้าข้อมูล และการเข้าใช้งานระบบ</p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+                        <select id="auditActionFilter" onchange="renderAuditTable()" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white font-medium text-gray-700">
+                            <option value="">ทุกกิจกรรม</option>
+                            <option value="CREATE">➕ สร้างโครงการใหม่</option>
+                            <option value="UPDATE">✏️ แก้ไขโครงการ</option>
+                            <option value="BATCH_IMPORT">📥 นำเข้า Excel</option>
+                            <option value="USER">👥 จัดการผู้ใช้งาน</option>
+                            <option value="AUTH">🔐 เข้า/ออก/เปลี่ยนรหัสผ่าน</option>
+                        </select>
+                        <input type="text" id="auditSearchInput" oninput="renderAuditTable()" placeholder="🔍 ค้นหา ID, ชื่อผู้ใช้, สมาคม..." class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-56">
+                        <button type="button" onclick="loadAuditLogs()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition shadow-sm whitespace-nowrap">🔄 โหลดใหม่</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                <th class="p-3 whitespace-nowrap">วัน-เวลา</th>
+                                <th class="p-3 whitespace-nowrap">ผู้ดำเนินการ</th>
+                                <th class="p-3 whitespace-nowrap">กิจกรรม</th>
+                                <th class="p-3 whitespace-nowrap">รหัส ID / สมาคม</th>
+                                <th class="p-3">รายละเอียดการเปลี่ยนแปลง</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditTableBody" class="divide-y divide-gray-100 text-gray-700">
+                            <tr><td colspan="5" class="p-6 text-center text-gray-400">กำลังโหลดประวัติการแก้ไข...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 6: USER MANAGEMENT (จัดการผู้ใช้ - ADMIN เท่านั้น) -->
+        <section id="tab-users" class="hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-5 border-b border-gray-100 bg-gray-50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                        <h3 class="text-lg font-bold text-blue-900 flex items-center gap-2">👥 จัดการผู้ใช้งานและสิทธิ์รายสมาคม</h3>
+                        <p class="text-xs text-gray-500 mt-0.5">สร้างบัญชี กำหนดรหัสผ่านเริ่มต้น และมอบหมายสมาคมกีฬาที่แต่ละคนรับผิดชอบ</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="loadUsersList()" class="px-3.5 py-2 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 rounded-lg text-sm font-bold transition shadow-sm">🔄 รีเฟรช</button>
+                        <button type="button" onclick="openUserManageModal(null)" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-sm font-bold transition shadow-sm">+ เพิ่มผู้ใช้งานใหม่</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-gray-50 text-gray-600 text-xs uppercase border-b border-gray-200">
+                                <th class="p-3">Username</th>
+                                <th class="p-3">ชื่อ-สกุล</th>
+                                <th class="p-3 text-center">บทบาท</th>
+                                <th class="p-3">สิทธิ์รับผิดชอบ</th>
+                                <th class="p-3 text-center">สถานะ</th>
+                                <th class="p-3 whitespace-nowrap">เข้าใช้ล่าสุด</th>
+                                <th class="p-3 text-center">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody" class="divide-y divide-gray-100 text-gray-700">
+                            <tr><td colspan="7" class="p-6 text-center text-gray-400">กำลังโหลดรายชื่อผู้ใช้งาน...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
     </main>
 
     <script>
@@ -942,8 +1131,51 @@
         let monthlyDensityChartInstance = null;
         let yearCompareChartInstance = null;
 
-        let isAdminActive = false;
-        const ADMIN_PIN = "123456";
+        const AUTH_TOKEN_KEY = 'srtd_auth_token';
+        let currentUser = null;
+        let authToken = localStorage.getItem(AUTH_TOKEN_KEY) || '';
+        let auditLogsCache = [];
+        let usersCache = [];
+
+        function isLoggedIn() {
+            return Boolean(currentUser && authToken);
+        }
+
+        function isAdmin() {
+            return Boolean(currentUser && currentUser.role === 'ADMIN');
+        }
+
+        function canUserEditItem(item) {
+            if (!isLoggedIn() || !item) return false;
+            if (isAdmin()) return true;
+            const mainCat = String(item.Main_Category || '').trim();
+            const subCat = String(item.Sub_Category || '').trim();
+            if (mainCat.includes('การกีฬา')) return Boolean(currentUser.allowSat);
+            if (mainCat.includes('สมาคมกีฬา')) {
+                return Array.isArray(currentUser.allowedAssociations) && currentUser.allowedAssociations.includes(subCat);
+            }
+            return false;
+        }
+
+        function getAccessibleData(dataset) {
+            const list = Array.isArray(dataset) ? dataset : [];
+            if (!currentUser || currentUser.role === 'ADMIN') return [...list];
+            return list.filter(item => canUserEditItem(item));
+        }
+
+        function handleUnauthorizedResponse(result) {
+            if (result && result.status === 'unauthorized') {
+                currentUser = null;
+                authToken = '';
+                localStorage.removeItem(AUTH_TOKEN_KEY);
+                updateAuthUI();
+                applyGlobalFilter();
+                openLoginModal();
+                showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่', true);
+                return true;
+            }
+            return false;
+        }
 
         let toastTimer = null;
         let lastLoadPreserveState = false;
@@ -1185,9 +1417,10 @@
         }
 
         function getYearFilteredData(dataset) {
+            const scoped = getAccessibleData(dataset);
             const yearFilter = document.getElementById('globalFilterYear').value;
-            if (!yearFilter) return [...dataset];
-            return dataset.filter(item => getFiscalYear(item) === yearFilter);
+            if (!yearFilter) return [...scoped];
+            return scoped.filter(item => getFiscalYear(item) === yearFilter);
         }
 
         function updateDashboardHeaderTitle() {
@@ -2135,74 +2368,579 @@
             }
         };
 
-        function openPinModal() {
-            document.getElementById('pinModal').classList.remove('hidden');
+        async function postApiAction(payload, retries = 2, statusEl = null) {
+            return await fetchWithRetry(SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify(payload),
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+            }, retries, 1500, statusEl);
+        }
+
+        function openLoginModal() {
+            const modal = document.getElementById('loginModal');
+            modal.classList.remove('hidden');
             setTimeout(() => {
-                document.getElementById('pinModalContent').classList.remove('scale-95', 'opacity-0');
-                document.getElementById('adminPinInput').focus();
+                document.getElementById('loginModalContent').classList.remove('scale-95', 'opacity-0');
+                document.getElementById('loginUsername').focus();
             }, 10);
         }
 
-        function closePinModal() {
-            document.getElementById('pinModalContent').classList.add('scale-95', 'opacity-0');
+        function closeLoginModal() {
+            const modal = document.getElementById('loginModal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            document.getElementById('loginModalContent').classList.add('scale-95', 'opacity-0');
             setTimeout(() => {
-                document.getElementById('pinModal').classList.add('hidden');
-                document.getElementById('adminPinInput').value = '';
-                document.getElementById('pinErrorMsg').classList.add('hidden');
+                modal.classList.add('hidden');
+                document.getElementById('loginForm').reset();
+                document.getElementById('loginErrorMsg').classList.add('hidden');
             }, 200);
         }
 
-        function verifyPin() {
-            if (document.getElementById('adminPinInput').value === ADMIN_PIN) {
-                isAdminActive = true; closePinModal();
-                document.getElementById('btn-admin-login').classList.add('hidden');
-                document.getElementById('btn-admin-logout').classList.remove('hidden');
-                document.getElementById('btn-form').classList.remove('hidden');
-                renderPaginatedView();
-                showToast('เข้าสู่โหมดผู้ดูแลระบบแล้ว สามารถแก้ไขข้อมูลในตารางและบอร์ดได้ทันที');
+        function openChangePasswordModal() {
+            if (!isLoggedIn()) { openLoginModal(); return; }
+            const modal = document.getElementById('changePasswordModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('changePasswordModalContent').classList.remove('scale-95', 'opacity-0');
+                document.getElementById('oldPasswordInput').focus();
+            }, 10);
+        }
+
+        function closeChangePasswordModal() {
+            const modal = document.getElementById('changePasswordModal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            document.getElementById('changePasswordModalContent').classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                document.getElementById('changePasswordForm').reset();
+                document.getElementById('changePwdErrorMsg').classList.add('hidden');
+            }, 200);
+        }
+
+        function applyCategoryFilterConstraintsForUser() {
+            const catEl = document.getElementById('globalFilterCategory');
+            if (!catEl) return;
+            const satOpt = catEl.querySelector('option[value="กกท."]');
+            const assocOpt = catEl.querySelector('option[value="สมาคมกีฬา"]');
+            if (!currentUser || isAdmin()) {
+                if (satOpt) satOpt.disabled = false;
+                if (assocOpt) assocOpt.disabled = false;
+                return;
+            }
+            const hasSat = Boolean(currentUser.allowSat);
+            const hasAssoc = Array.isArray(currentUser.allowedAssociations) && currentUser.allowedAssociations.length > 0;
+            if (satOpt) satOpt.disabled = !hasSat;
+            if (assocOpt) assocOpt.disabled = !hasAssoc;
+            if (catEl.value === 'กกท.' && !hasSat) catEl.value = hasAssoc ? 'สมาคมกีฬา' : '';
+            if (catEl.value === 'สมาคมกีฬา' && !hasAssoc) catEl.value = hasSat ? 'กกท.' : '';
+        }
+
+        function applyFormCategoryConstraints() {
+            ['mainCategory', 'editMainCategory'].forEach(selId => {
+                const sel = document.getElementById(selId);
+                if (!sel) return;
+                const satOpt = sel.querySelector('option[value="การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย"]');
+                const assocOpt = sel.querySelector('option[value="การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย"]');
+                if (!currentUser || isAdmin()) {
+                    if (satOpt) satOpt.classList.remove('hidden');
+                    if (assocOpt) assocOpt.classList.remove('hidden');
+                    return;
+                }
+                const hasSat = Boolean(currentUser.allowSat);
+                const hasAssoc = Array.isArray(currentUser.allowedAssociations) && currentUser.allowedAssociations.length > 0;
+                if (satOpt) satOpt.classList.toggle('hidden', !hasSat);
+                if (assocOpt) assocOpt.classList.toggle('hidden', !hasAssoc);
+            });
+        }
+
+        function updateAuthUI() {
+            const loginBtn = document.getElementById('btn-user-login');
+            const authControls = document.getElementById('user-auth-controls');
+            const navBadge = document.getElementById('nav-user-badge');
+            const btnForm = document.getElementById('btn-form');
+            const btnAudit = document.getElementById('btn-audit');
+            const btnUsers = document.getElementById('btn-users');
+            const scopeBanner = document.getElementById('staffScopeBanner');
+            const scopeText = document.getElementById('staffScopeText');
+
+            if (isLoggedIn()) {
+                if (loginBtn) loginBtn.classList.add('hidden');
+                if (authControls) authControls.classList.remove('hidden');
+                if (navBadge) {
+                    const roleTag = isAdmin() ? 'ADMIN' : 'STAFF';
+                    navBadge.innerText = `👤 ${currentUser.displayName} (${roleTag})`;
+                }
+                if (btnForm) btnForm.classList.remove('hidden');
+                if (btnAudit) btnAudit.classList.remove('hidden');
+                if (btnUsers) btnUsers.classList.toggle('hidden', !isAdmin());
+
+                if (scopeBanner && scopeText) {
+                    if (!isAdmin()) {
+                        const assocCount = Array.isArray(currentUser.allowedAssociations) ? currentUser.allowedAssociations.length : 0;
+                        const satLabel = currentUser.allowSat ? ' + กกท.' : '';
+                        const listPreview = assocCount > 0
+                            ? currentUser.allowedAssociations.slice(0, 2).join(', ') + (assocCount > 2 ? ` และอีก ${assocCount - 2} สมาคม` : '')
+                            : (currentUser.allowSat ? 'ฝั่ง กกท. เท่านั้น' : 'ยังไม่ได้กำหนดสมาคม');
+                        scopeText.innerHTML = `<b>สิทธิ์ของคุณ (${escapeHtml(currentUser.displayName)}):</b> ดูแล ${assocCount} สมาคม${satLabel} <span class="text-indigo-700">(${escapeHtml(listPreview)})</span>`;
+                        scopeBanner.classList.remove('hidden');
+                    } else {
+                        scopeBanner.classList.add('hidden');
+                    }
+                }
             } else {
-                document.getElementById('pinErrorMsg').classList.remove('hidden');
-                document.getElementById('adminPinInput').value = '';
-                document.getElementById('adminPinInput').focus();
+                if (loginBtn) loginBtn.classList.remove('hidden');
+                if (authControls) authControls.classList.add('hidden');
+                if (btnForm) btnForm.classList.add('hidden');
+                if (btnAudit) btnAudit.classList.add('hidden');
+                if (btnUsers) btnUsers.classList.add('hidden');
+                if (scopeBanner) scopeBanner.classList.add('hidden');
+                closeEditModal();
+                closeUserManageModal();
+                closeChangePasswordModal();
+                if (!document.getElementById('tab-form').classList.contains('hidden') ||
+                    !document.getElementById('tab-audit').classList.contains('hidden') ||
+                    !document.getElementById('tab-users').classList.contains('hidden')) {
+                    switchTab('dashboard');
+                }
+            }
+
+            applyCategoryFilterConstraintsForUser();
+            applyFormCategoryConstraints();
+        }
+
+        async function restoreSession() {
+            if (!authToken) {
+                currentUser = null;
+                updateAuthUI();
+                return false;
+            }
+            try {
+                const res = await postApiAction({ action: 'verifySession', token: authToken }, 2);
+                if (res && res.status === 'success' && res.user) {
+                    currentUser = res.user;
+                    updateAuthUI();
+                    return true;
+                }
+            } catch (e) {
+                console.warn('Session verify failed:', e);
+            }
+            currentUser = null;
+            authToken = '';
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            updateAuthUI();
+            return false;
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const username = document.getElementById('loginUsername').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const errBox = document.getElementById('loginErrorMsg');
+            const errText = document.getElementById('loginErrorText');
+            const btn = document.getElementById('btnLoginSubmit');
+            const origText = btn.innerText;
+
+            errBox.classList.add('hidden');
+            btn.innerText = 'กำลังตรวจสอบ...';
+            btn.disabled = true;
+
+            try {
+                const res = await postApiAction({ action: 'login', username, password }, 2);
+                if (res && res.status === 'success' && res.token && res.user) {
+                    authToken = res.token;
+                    currentUser = res.user;
+                    localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+                    closeLoginModal();
+                    updateAuthUI();
+                    applyGlobalFilter();
+                    showToast(`ยินดีต้อนรับ ${currentUser.displayName} (${currentUser.role})`);
+                } else {
+                    errText.innerText = (res && res.message) ? res.message : 'เข้าสู่ระบบไม่สำเร็จ';
+                    errBox.classList.remove('hidden');
+                }
+            } catch (err) {
+                errText.innerText = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่';
+                errBox.classList.remove('hidden');
+            } finally {
+                btn.innerText = origText;
+                btn.disabled = false;
+            }
+        });
+
+        async function logoutUser() {
+            const tok = authToken;
+            currentUser = null;
+            authToken = '';
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            auditLogsCache = [];
+            usersCache = [];
+            updateAuthUI();
+            applyGlobalFilter();
+            showToast('ออกจากระบบเรียบร้อยแล้ว');
+            if (tok) {
+                try { await postApiAction({ action: 'logout', token: tok }, 1); } catch (e) {}
             }
         }
 
-        function logoutAdmin() {
-            isAdminActive = false;
-            closeEditModal();
-            document.getElementById('btn-admin-logout').classList.add('hidden');
-            document.getElementById('btn-admin-login').classList.remove('hidden');
-            document.getElementById('btn-form').classList.add('hidden');
-            renderPaginatedView();
-            if (!document.getElementById('tab-form').classList.contains('hidden')) switchTab('dashboard');
+        document.getElementById('changePasswordForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const oldPassword = document.getElementById('oldPasswordInput').value;
+            const newPassword = document.getElementById('newPasswordInput').value;
+            const confirmPassword = document.getElementById('confirmNewPasswordInput').value;
+            const errBox = document.getElementById('changePwdErrorMsg');
+            const btn = document.getElementById('btnChangePwdSubmit');
+            const origText = btn.innerText;
+
+            errBox.classList.add('hidden');
+            if (newPassword.length < 6) {
+                errBox.innerText = 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร';
+                errBox.classList.remove('hidden');
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                errBox.innerText = 'รหัสผ่านใหม่และการยืนยันไม่ตรงกัน';
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            btn.innerText = 'กำลังบันทึก...';
+            btn.disabled = true;
+            try {
+                const res = await postApiAction({ action: 'changePassword', token: authToken, oldPassword, newPassword }, 2);
+                if (handleUnauthorizedResponse(res)) return;
+                if (res && res.status === 'success') {
+                    closeChangePasswordModal();
+                    showToast('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
+                } else {
+                    errBox.innerText = (res && res.message) ? res.message : 'เปลี่ยนรหัสผ่านไม่สำเร็จ';
+                    errBox.classList.remove('hidden');
+                }
+            } catch (err) {
+                errBox.innerText = 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ';
+                errBox.classList.remove('hidden');
+            } finally {
+                btn.innerText = origText;
+                btn.disabled = false;
+            }
+        });
+
+        // ======================== Audit Log Tab ========================
+        async function loadAuditLogs() {
+            if (!isLoggedIn()) return;
+            const tbody = document.getElementById('auditTableBody');
+            const hintEl = document.getElementById('auditScopeHint');
+            if (hintEl) {
+                hintEl.innerText = isAdmin()
+                    ? 'แสดงประวัติการสร้าง แก้ไข นำเข้าข้อมูล และการเข้าใช้งานระบบทั้งหมด'
+                    : 'แสดงประวัติการแก้ไขเฉพาะสมาคมกีฬาที่คุณรับผิดชอบ และประวัติการเข้าใช้งานของคุณ';
+            }
+            if (tbody) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-gray-400">⏳ กำลังโหลดประวัติการแก้ไข...</td></tr>`;
+            }
+            try {
+                const res = await postApiAction({ action: 'getAuditLogs', token: authToken, limit: 300 }, 2);
+                if (handleUnauthorizedResponse(res)) return;
+                if (res && res.status === 'success') {
+                    auditLogsCache = Array.isArray(res.logs) ? res.logs : [];
+                    renderAuditTable();
+                } else {
+                    if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-red-500">${escapeHtml((res && res.message) || 'โหลดประวัติไม่สำเร็จ')}</td></tr>`;
+                }
+            } catch (e) {
+                if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-red-500">ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้</td></tr>`;
+            }
         }
 
-        document.getElementById('adminPinInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') verifyPin(); });
+        function getAuditActionBadge(action) {
+            if (action === 'CREATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">➕ สร้างใหม่</span>`;
+            if (action === 'UPDATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">✏️ แก้ไข</span>`;
+            if (action === 'BATCH_IMPORT') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">📥 นำเข้า Excel</span>`;
+            if (action === 'USER_CREATE' || action === 'USER_UPDATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-700">👥 จัดการผู้ใช้</span>`;
+            return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">🔐 ${escapeHtml(action)}</span>`;
+        }
+
+        function renderAuditTable() {
+            const tbody = document.getElementById('auditTableBody');
+            if (!tbody) return;
+            const actionFilter = (document.getElementById('auditActionFilter') || {}).value || '';
+            const keyword = ((document.getElementById('auditSearchInput') || {}).value || '').trim().toLowerCase();
+
+            const filtered = auditLogsCache.filter(entry => {
+                let matchAction = true;
+                if (actionFilter === 'USER') matchAction = (entry.action === 'USER_CREATE' || entry.action === 'USER_UPDATE');
+                else if (actionFilter === 'AUTH') matchAction = (entry.action === 'LOGIN' || entry.action === 'LOGOUT' || entry.action === 'PASSWORD_CHANGE');
+                else if (actionFilter) matchAction = (entry.action === actionFilter);
+
+                const matchKw = !keyword || [entry.username, entry.displayName, entry.projectId, entry.subCategory, entry.changedFields].some(v => String(v || '').toLowerCase().includes(keyword));
+                return matchAction && matchKw;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-gray-400">ไม่พบประวัติที่ตรงกับเงื่อนไข</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(entry => `<tr class="hover:bg-blue-50/40">
+                <td class="p-3 font-mono text-xs text-gray-500 whitespace-nowrap">${escapeHtml(entry.timestamp)}</td>
+                <td class="p-3 whitespace-nowrap"><div class="font-medium text-gray-800">${escapeHtml(entry.displayName || entry.username)}</div><div class="text-[11px] text-gray-400 font-mono">${escapeHtml(entry.username)} (${escapeHtml(entry.role)})</div></td>
+                <td class="p-3 whitespace-nowrap">${getAuditActionBadge(entry.action)}</td>
+                <td class="p-3"><div class="font-mono text-xs font-bold text-blue-700">${escapeHtml(entry.projectId || '-')}</div><div class="text-xs text-gray-500">${escapeHtml(entry.subCategory && entry.subCategory !== '-' ? entry.subCategory : (entry.mainCategory || '-'))}</div></td>
+                <td class="p-3 text-xs text-gray-700 leading-relaxed">${escapeHtml(entry.changedFields || '-')}</td>
+            </tr>`).join('');
+        }
+
+        // ======================== User Management Tab (ADMIN Only) ========================
+        let umSelectedAssocsSet = new Set();
+
+        function getAllAssociationChoices() {
+            const set = new Set(associations);
+            globalData.forEach(item => {
+                if ((item.Main_Category || '').includes('สมาคมกีฬา')) {
+                    const sub = String(item.Sub_Category || '').trim();
+                    if (sub && sub !== '-') set.add(sub);
+                }
+            });
+            return Array.from(set).sort((a, b) => a.localeCompare(b, 'th'));
+        }
+
+        function updateUserAssocCountLabel() {
+            const el = document.getElementById('userAssocSelectedCount');
+            if (el) el.innerText = `${umSelectedAssocsSet.size} สมาคม`;
+        }
+
+        function renderUserAssocChecklist() {
+            const container = document.getElementById('userAssocChecklist');
+            if (!container) return;
+            const query = ((document.getElementById('userAssocSearch') || {}).value || '').trim().toLowerCase();
+            const allList = getAllAssociationChoices();
+            const visible = query ? allList.filter(a => a.toLowerCase().includes(query)) : allList;
+
+            if (visible.length === 0) {
+                container.innerHTML = `<div class="p-3 text-center text-xs text-gray-400">ไม่พบชื่อสมาคมที่ตรงกับ "${escapeHtml(query)}"</div>`;
+                return;
+            }
+            container.innerHTML = visible.map(name => {
+                const checked = umSelectedAssocsSet.has(name) ? 'checked' : '';
+                return `<label class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-blue-50 cursor-pointer">
+                    <input type="checkbox" class="um-assoc-cb w-4 h-4 text-blue-600 rounded shrink-0" value="${escapeHtml(name)}" ${checked}>
+                    <span class="text-xs sm:text-sm text-gray-800">${escapeHtml(name)}</span>
+                </label>`;
+            }).join('');
+        }
+
+        function selectVisibleUserAssocs() {
+            document.querySelectorAll('#userAssocChecklist .um-assoc-cb').forEach(cb => {
+                cb.checked = true;
+                umSelectedAssocsSet.add(cb.value);
+            });
+            updateUserAssocCountLabel();
+        }
+
+        function clearAllUserAssocs() {
+            umSelectedAssocsSet.clear();
+            renderUserAssocChecklist();
+            updateUserAssocCountLabel();
+        }
+
+        document.getElementById('userAssocChecklist').addEventListener('change', function(e) {
+            if (!e.target.classList.contains('um-assoc-cb')) return;
+            if (e.target.checked) umSelectedAssocsSet.add(e.target.value);
+            else umSelectedAssocsSet.delete(e.target.value);
+            updateUserAssocCountLabel();
+        });
+        document.getElementById('userAssocSearch').addEventListener('input', renderUserAssocChecklist);
+        document.getElementById('umRole').addEventListener('change', function() {
+            const isStaff = this.value === 'STAFF';
+            document.getElementById('umAssocSection').classList.toggle('hidden', !isStaff);
+            document.getElementById('umAllowSatWrapper').classList.toggle('hidden', !isStaff);
+        });
+
+        function openUserManageModal(usernameToEdit) {
+            if (!isAdmin()) return;
+            const isNew = !usernameToEdit;
+            document.getElementById('userModalIsNew').value = isNew ? '1' : '0';
+            document.getElementById('userModalTitle').innerText = isNew ? '👤 เพิ่มผู้ใช้งานใหม่' : `✏️ แก้ไขผู้ใช้งาน: ${usernameToEdit}`;
+
+            const unameEl = document.getElementById('umUsername');
+            const pwdEl = document.getElementById('umPassword');
+            const pwdLabel = document.getElementById('umPasswordLabel');
+            document.getElementById('userAssocSearch').value = '';
+
+            if (isNew) {
+                unameEl.value = '';
+                unameEl.readOnly = false;
+                unameEl.classList.remove('bg-gray-100');
+                document.getElementById('umDisplayName').value = '';
+                document.getElementById('umRole').value = 'STAFF';
+                document.getElementById('umActive').checked = true;
+                document.getElementById('umAllowSat').checked = false;
+                pwdEl.value = '';
+                pwdEl.required = true;
+                pwdLabel.innerHTML = 'รหัสผ่านเริ่มต้น <span class="text-red-500">*</span>';
+                umSelectedAssocsSet = new Set();
+            } else {
+                const u = usersCache.find(x => x.username === usernameToEdit);
+                if (!u) return;
+                unameEl.value = u.username;
+                unameEl.readOnly = true;
+                unameEl.classList.add('bg-gray-100');
+                document.getElementById('umDisplayName').value = u.displayName;
+                document.getElementById('umRole').value = u.role;
+                document.getElementById('umActive').checked = Boolean(u.active);
+                document.getElementById('umAllowSat').checked = Boolean(u.allowSat);
+                pwdEl.value = '';
+                pwdEl.required = false;
+                pwdLabel.innerHTML = 'รีเซ็ตรหัสผ่านใหม่ <span class="text-gray-400 font-normal">(เว้นว่างถ้าไม่เปลี่ยน)</span>';
+                umSelectedAssocsSet = new Set(Array.isArray(u.allowedAssociations) ? u.allowedAssociations : []);
+            }
+
+            const isStaff = document.getElementById('umRole').value === 'STAFF';
+            document.getElementById('umAssocSection').classList.toggle('hidden', !isStaff);
+            document.getElementById('umAllowSatWrapper').classList.toggle('hidden', !isStaff);
+            renderUserAssocChecklist();
+            updateUserAssocCountLabel();
+
+            const modal = document.getElementById('userManageModal');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('userManageModalContent').classList.remove('scale-95', 'opacity-0');
+            }, 10);
+        }
+
+        function closeUserManageModal() {
+            const modal = document.getElementById('userManageModal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            document.getElementById('userManageModalContent').classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
+        async function loadUsersList() {
+            if (!isAdmin()) return;
+            const tbody = document.getElementById('usersTableBody');
+            if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400">⏳ กำลังโหลดรายชื่อผู้ใช้งาน...</td></tr>`;
+            try {
+                const res = await postApiAction({ action: 'listUsers', token: authToken }, 2);
+                if (handleUnauthorizedResponse(res)) return;
+                if (res && res.status === 'success') {
+                    usersCache = Array.isArray(res.users) ? res.users : [];
+                    renderUsersTable();
+                } else {
+                    if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-red-500">${escapeHtml((res && res.message) || 'โหลดรายชื่อผู้ใช้ไม่สำเร็จ')}</td></tr>`;
+                }
+            } catch (e) {
+                if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-red-500">ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้</td></tr>`;
+            }
+        }
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('usersTableBody');
+            if (!tbody) return;
+            if (usersCache.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-400">ยังไม่มีข้อมูลผู้ใช้งาน</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = usersCache.map(u => {
+                const roleBadge = u.role === 'ADMIN'
+                    ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-700">👑 ADMIN</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">👤 STAFF</span>`;
+                const statusBadge = u.active
+                    ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">เปิดใช้งาน</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">ระงับ</span>`;
+                let scopeText = 'ทุกสมาคม + กกท.';
+                if (u.role !== 'ADMIN') {
+                    const cnt = Array.isArray(u.allowedAssociations) ? u.allowedAssociations.length : 0;
+                    const satTag = u.allowSat ? '<span class="inline-block px-1.5 py-0.5 mr-1 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">กกท.</span>' : '';
+                    const preview = cnt > 0 ? escapeHtml(u.allowedAssociations.slice(0, 2).join(', ')) + (cnt > 2 ? ` (+${cnt - 2})` : '') : (u.allowSat ? '' : '<span class="text-rose-600">ยังไม่กำหนดสมาคม</span>');
+                    scopeText = `${satTag}<b>${cnt} สมาคม</b> <div class="text-xs text-gray-500">${preview}</div>`;
+                }
+                return `<tr class="hover:bg-blue-50/40">
+                    <td class="p-3 font-mono font-bold text-blue-800">${escapeHtml(u.username)}</td>
+                    <td class="p-3 font-medium text-gray-800">${escapeHtml(u.displayName)}</td>
+                    <td class="p-3 text-center">${roleBadge}</td>
+                    <td class="p-3 text-xs">${scopeText}</td>
+                    <td class="p-3 text-center">${statusBadge}</td>
+                    <td class="p-3 font-mono text-xs text-gray-500">${escapeHtml(u.lastLogin || '-')}</td>
+                    <td class="p-3 text-center"><button type="button" onclick="openUserManageModal('${escapeJsString(u.username)}')" class="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition">✏️ แก้ไข</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        document.getElementById('userManageForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const isNew = document.getElementById('userModalIsNew').value === '1';
+            const btn = document.getElementById('umSubmitBtn');
+            const origText = btn.innerText;
+            btn.innerText = 'กำลังบันทึก...';
+            btn.disabled = true;
+
+            const payload = {
+                action: 'saveUser',
+                token: authToken,
+                isNew: isNew,
+                userData: {
+                    username: document.getElementById('umUsername').value.trim().toLowerCase(),
+                    displayName: document.getElementById('umDisplayName').value.trim(),
+                    role: document.getElementById('umRole').value,
+                    allowSat: document.getElementById('umAllowSat').checked,
+                    allowedAssociations: Array.from(umSelectedAssocsSet),
+                    active: document.getElementById('umActive').checked,
+                    password: document.getElementById('umPassword').value
+                }
+            };
+
+            try {
+                const res = await postApiAction(payload, 2);
+                if (handleUnauthorizedResponse(res)) return;
+                if (res && res.status === 'success') {
+                    closeUserManageModal();
+                    showToast(res.message);
+                    loadUsersList();
+                } else {
+                    alert((res && res.message) || 'บันทึกผู้ใช้งานไม่สำเร็จ');
+                }
+            } catch (err) {
+                alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+            } finally {
+                btn.innerText = origText;
+                btn.disabled = false;
+            }
+        });
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 if (!document.getElementById('editProjectModal').classList.contains('hidden')) closeEditModal();
-                if (!document.getElementById('pinModal').classList.contains('hidden')) closePinModal();
+                if (!document.getElementById('loginModal').classList.contains('hidden')) closeLoginModal();
+                if (!document.getElementById('changePasswordModal').classList.contains('hidden')) closeChangePasswordModal();
+                if (!document.getElementById('userManageModal').classList.contains('hidden')) closeUserManageModal();
             }
         });
 
         function switchTab(tabName) {
-            ['dashboard', 'analytics', 'map', 'form'].forEach(t => {
-                document.getElementById(`tab-${t}`).classList.add('hidden');
+            if (tabName === 'form' && !isLoggedIn()) { openLoginModal(); return; }
+            if (tabName === 'audit' && !isLoggedIn()) { openLoginModal(); return; }
+            if (tabName === 'users' && !isAdmin()) { showToast('เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น', true); return; }
+
+            ['dashboard', 'analytics', 'map', 'form', 'audit', 'users'].forEach(t => {
+                const sec = document.getElementById(`tab-${t}`);
+                if (sec) sec.classList.add('hidden');
                 const btn = document.getElementById(`btn-${t}`);
                 if (btn) {
                     btn.className = "px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition";
-                    if (t === 'form' && !isAdminActive) btn.classList.add('hidden');
+                    if ((t === 'form' || t === 'audit') && !isLoggedIn()) btn.classList.add('hidden');
+                    if (t === 'users' && !isAdmin()) btn.classList.add('hidden');
                 }
             });
-            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const targetSec = document.getElementById(`tab-${tabName}`);
+            if (targetSec) targetSec.classList.remove('hidden');
             const activeBtn = document.getElementById(`btn-${tabName}`);
             if (activeBtn) {
                 activeBtn.className = "px-3 sm:px-4 py-2 rounded-md font-bold text-xs sm:text-sm bg-yellow-500 text-blue-900 shadow transition";
-                if (tabName === 'form' && !isAdminActive) activeBtn.classList.add('hidden');
             }
 
             if (tabName === 'form') {
+                applyFormCategoryConstraints();
                 const yearFilter = document.getElementById('globalFilterYear').value;
                 const prefixEl = document.getElementById('projectIdPrefix');
                 if (prefixEl && !document.getElementById('projectIdInput').value) {
@@ -2217,6 +2955,8 @@
             }
 
             if(tabName === 'dashboard' || tabName === 'analytics') loadData(3, true, false);
+            if(tabName === 'audit') loadAuditLogs();
+            if(tabName === 'users') loadUsersList();
             
             if(tabName === 'map') {
                 if(!mapInstance) initMap();
@@ -2388,14 +3128,19 @@
                 toggleSpecialistDetail('projectActivity', 'specialistDetailDiv', 'specialistDetail', false);
                 document.getElementById('subCategoryLabel').innerHTML = '2. สมาคมกีฬา <span class="text-red-500">*</span>';
                 const dl = document.getElementById('subCategoryOptions');
-                associations.forEach(a => {
+                const assocChoices = (currentUser && currentUser.role === 'STAFF')
+                    ? (currentUser.allowedAssociations || [])
+                    : associations;
+                assocChoices.forEach(a => {
                     const opt = document.createElement('option');
                     opt.value = a;
                     dl.appendChild(opt);
                 });
-                const otherOpt = document.createElement('option');
-                otherOpt.value = 'อื่นๆ (โปรดพิมพ์ระบุเอง)';
-                dl.appendChild(otherOpt);
+                if (!currentUser || isAdmin()) {
+                    const otherOpt = document.createElement('option');
+                    otherOpt.value = 'อื่นๆ (โปรดพิมพ์ระบุเอง)';
+                    dl.appendChild(otherOpt);
+                }
                 const nextOp = currentOp ? normalizeOperationStatus(currentOp, mainCatVal) : DEFAULT_OP_STATUS;
                 opStatusSelect.innerHTML = buildOpStatusOptionsHtml(true, nextOp, false);
                 opStatusSelect.value = nextOp;
@@ -2497,14 +3242,19 @@
             } else if (mainCatVal === 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย') {
                 actDiv.classList.remove('hidden');
                 subLabel.innerHTML = '2. สมาคมกีฬา <span class="text-red-500">*</span>';
-                associations.forEach(a => {
+                const assocChoices = (currentUser && currentUser.role === 'STAFF')
+                    ? (currentUser.allowedAssociations || [])
+                    : associations;
+                assocChoices.forEach(a => {
                     const opt = document.createElement('option');
                     opt.value = a;
                     subOptions.appendChild(opt);
                 });
-                const otherOpt = document.createElement('option');
-                otherOpt.value = 'อื่นๆ (โปรดพิมพ์ระบุเอง)';
-                subOptions.appendChild(otherOpt);
+                if (!currentUser || isAdmin()) {
+                    const otherOpt = document.createElement('option');
+                    otherOpt.value = 'อื่นๆ (โปรดพิมพ์ระบุเอง)';
+                    subOptions.appendChild(otherOpt);
+                }
                 const nextOp = curOp ? normalizeOperationStatus(curOp, mainCatVal) : DEFAULT_OP_STATUS;
                 editOpSelect.innerHTML = buildOpStatusOptionsHtml(true, nextOp, false);
                 editPaySelect.innerHTML = assocPayOptions;
@@ -2537,12 +3287,18 @@
         });
 
         function openEditModal(projectId) {
-            if (!isAdminActive) return;
+            if (!isLoggedIn()) { openLoginModal(); return; }
             const item = globalData.find(d => d.ID === projectId);
             if (!item) return;
+            if (!canUserEditItem(item)) {
+                showToast('คุณไม่มีสิทธิ์แก้ไขข้อมูลของสมาคมนี้', true);
+                return;
+            }
 
             document.getElementById('editProjectIdDisplay').innerText = item.ID;
             document.getElementById('editProjectIdHidden').value = item.ID;
+            const updEl = document.getElementById('editUpdatedByDisplay');
+            if (updEl) updEl.innerText = item.Updated_By ? `• แก้ไขล่าสุดโดย: ${item.Updated_By}` : '';
 
             const mainCat = item.Main_Category || '';
             document.getElementById('editMainCategory').value = mainCat;
@@ -2651,13 +3407,21 @@
                 pdfFileName: null
             };
 
+            if (!canUserEditItem({ Main_Category: mainCat, Sub_Category: payload.subCategory })) {
+                alert('คุณไม่มีสิทธิ์บันทึกข้อมูลไปยังหน่วยงานหรือสมาคมกีฬาที่เลือก');
+                btn.innerText = originalText;
+                btn.disabled = false;
+                return;
+            }
+
             try {
                 const result = await fetchWithRetry(SCRIPT_URL, {
                     method: 'POST',
-                    body: JSON.stringify(payload),
+                    body: JSON.stringify({ action: 'saveProjects', token: authToken, item: payload }),
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' }
                 }, 3, 2000, btn);
 
+                if (handleUnauthorizedResponse(result)) return;
                 if (result.status === 'success') {
                     item.Main_Category = payload.mainCategory;
                     item.Sub_Category = payload.subCategory;
@@ -2674,6 +3438,7 @@
                     item.Used_Budget = payload.usedBudget;
                     item.Operation_Status = payload.operationStatus;
                     item.Payment_Status = payload.paymentStatus;
+                    if (result.updatedBy) item.Updated_By = result.updatedBy;
 
                     closeEditModal();
                     refreshDashboardAfterEdit();
@@ -2719,7 +3484,11 @@
 
         function resetFormToNewMode() {
             const submitBtn = document.getElementById('submitBtn');
-            document.getElementById('idSearchHint').classList.add('hidden');
+            const hintEl = document.getElementById('idSearchHint');
+            hintEl.classList.add('hidden');
+            hintEl.className = 'text-xs text-emerald-600 mt-1 hidden';
+            hintEl.innerText = '✓ พบข้อมูลโครงการเดิมในระบบ (ดึงข้อมูลให้แล้ว)';
+            submitBtn.disabled = false;
             const badge = document.getElementById('formStatusBadge');
             badge.classList.remove('hidden', 'bg-emerald-100', 'text-emerald-700'); badge.classList.add('bg-blue-100', 'text-blue-700'); badge.innerText = 'โครงการใหม่';
             submitBtn.innerText = 'บันทึกโครงการใหม่'; submitBtn.className = "w-full bg-blue-900 hover:bg-yellow-500 hover:text-blue-900 text-white font-bold py-3 px-4 rounded-lg transition duration-300 shadow-md";
@@ -2733,6 +3502,17 @@
                 const fullIdToSearch = (prefix + idInput.value).trim();
                 const existingData = globalData.find(item => String(item.ID).trim() === fullIdToSearch);
                 if(existingData) {
+                    if (isLoggedIn() && !canUserEditItem(existingData)) {
+                        const hintEl = document.getElementById('idSearchHint');
+                        hintEl.className = 'text-xs text-red-600 font-semibold mt-1';
+                        hintEl.innerText = `⛔ รหัสนี้เป็นของ "${existingData.Sub_Category || existingData.Main_Category}" ซึ่งอยู่นอกเหนือสิทธิ์ของคุณ`;
+                        const submitBtn = document.getElementById('submitBtn');
+                        submitBtn.disabled = true;
+                        submitBtn.innerText = 'ไม่มีสิทธิ์แก้ไขรหัสโครงการนี้';
+                        submitBtn.className = "w-full bg-gray-400 text-white font-bold py-3 px-4 rounded-lg cursor-not-allowed";
+                        return;
+                    }
+                    document.getElementById('submitBtn').disabled = false;
                     document.getElementById('mainCategory').value = existingData.Main_Category || '';
                     populateFormSubCategoryOptions(existingData.Main_Category || '', false);
                     setTimeout(() => {
@@ -2827,6 +3607,7 @@
                             item.Project_Name = sanitizeGeneralWord(String(item.Project_Name || '')).trim(); item.Location = sanitizeGeneralWord(String(item.Location || '')).trim();
                             item.Project_Level = sanitizeGeneralWord(String(item.Project_Level || '')).trim();
                             item.Training_Level = sanitizeGeneralWord(String(item.Training_Level || '')).trim();
+                            item.Updated_By = String(item.Updated_By || '').trim();
                             return item;
                         });
 
@@ -2880,7 +3661,7 @@
         // Auto-Save สถานะการเบิกจ่ายจากตาราง
         async function updatePaymentStatus(projectId, newStatus) {
             const item = globalData.find(d => d.ID === projectId);
-            if(!item) return;
+            if(!item || !canUserEditItem(item)) { renderPaginatedView(); return; }
 
             const overlay = document.getElementById('loadingOverlay');
             const loadingText = document.getElementById('loadingText');
@@ -2912,12 +3693,14 @@
             try {
                 const result = await fetchWithRetry(SCRIPT_URL, { 
                     method: 'POST', 
-                    body: JSON.stringify(payload), 
+                    body: JSON.stringify({ action: 'saveProjects', token: authToken, item: payload }), 
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' } 
                 }, 3, 2000, loadingText);
                 
+                if (handleUnauthorizedResponse(result)) { overlay.classList.add('hidden'); return; }
                 if (result.status === 'success') {
                     item.Payment_Status = newStatus;
+                    if (result.updatedBy) item.Updated_By = result.updatedBy;
                     refreshDashboardAfterEdit();
                     updateLastSyncTimestamp();
                     overlay.classList.add('hidden');
@@ -2937,7 +3720,7 @@
         // Auto-Save สถานะการดำเนินงานจากตาราง (พร้อมเงื่อนไขยกเลิกรายการอัตโนมัติ)
         async function updateOperationStatus(projectId, newStatus) {
             const item = globalData.find(d => d.ID === projectId);
-            if (!item) return;
+            if (!item || !canUserEditItem(item)) { renderPaginatedView(); return; }
 
             let updatedPayStatus = item.Payment_Status || 'อยู่ระหว่างการเบิกจ่าย';
             let updatedPassed = parseSafeNumber(item.Passed_People);
@@ -2985,15 +3768,17 @@
             try {
                 const result = await fetchWithRetry(SCRIPT_URL, {
                     method: 'POST',
-                    body: JSON.stringify(payload),
+                    body: JSON.stringify({ action: 'saveProjects', token: authToken, item: payload }),
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' }
                 }, 3, 2000, loadingText);
 
+                if (handleUnauthorizedResponse(result)) { overlay.classList.add('hidden'); return; }
                 if (result.status === 'success') {
                     item.Operation_Status = newStatus;
                     item.Payment_Status = updatedPayStatus;
                     item.Passed_People = updatedPassed;
                     item.Used_Budget = updatedUsed;
+                    if (result.updatedBy) item.Updated_By = result.updatedBy;
                     refreshDashboardAfterEdit();
                     updateLastSyncTimestamp();
                     overlay.classList.add('hidden');
@@ -3010,11 +3795,11 @@
             }
         }
 
-        // Auto-Save ระดับหลักสูตรการฝึกอบรมจากตาราง (สำหรับแอดมินคลิกจัดกลุ่มได้ทันที)
+        // Auto-Save ระดับหลักสูตรการฝึกอบรมจากตาราง (สำหรับผู้ใช้ที่มีสิทธิ์คลิกจัดกลุ่มได้ทันที)
         async function updateTrainingLevel(projectId, newLevel) {
             if (!newLevel) return;
             const item = globalData.find(d => d.ID === projectId);
-            if (!item) return;
+            if (!item || !canUserEditItem(item)) { renderPaginatedView(); return; }
 
             const overlay = document.getElementById('loadingOverlay');
             const loadingText = document.getElementById('loadingText');
@@ -3045,12 +3830,14 @@
             try {
                 const result = await fetchWithRetry(SCRIPT_URL, {
                     method: 'POST',
-                    body: JSON.stringify(payload),
+                    body: JSON.stringify({ action: 'saveProjects', token: authToken, item: payload }),
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' }
                 }, 3, 2000, loadingText);
 
+                if (handleUnauthorizedResponse(result)) { overlay.classList.add('hidden'); return; }
                 if (result.status === 'success') {
                     item.Training_Level = newLevel;
+                    if (result.updatedBy) item.Updated_By = result.updatedBy;
                     refreshDashboardAfterEdit();
                     updateLastSyncTimestamp();
                     overlay.classList.add('hidden');
@@ -3210,7 +3997,7 @@
                 let fyBadge = getFiscalYearBadgeHtml(item);
                 let levelBadge = getProjectLevelBadgeHtml(item);
                 let trainingBadge = getTrainingLevelBadgeHtml(item);
-                let adminEditFooter = isAdminActive
+                let adminEditFooter = canUserEditItem(item)
                     ? `<button type="button" onclick="openEditModal('${safeId}')" class="mt-1 w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold py-1.5 rounded-md transition flex items-center justify-center gap-1 no-print">✏️ แก้ไขข้อมูล</button>`
                     : '';
 
@@ -3319,8 +4106,9 @@
                 let levelBadge = getProjectLevelBadgeHtml(item);
                 let trainingBadge = getTrainingLevelBadgeHtml(item);
                 let trainingControlHtml = trainingBadge;
+                const canEditRow = canUserEditItem(item);
 
-                if (isAdminActive) {
+                if (canEditRow) {
                     const effTrain = getEffectiveTrainingLevel(item);
                     const trainOpts = ['L1', 'L2', 'L3', 'อื่นๆ'].map(lv =>
                         `<option class="bg-white text-gray-800" value="${lv}" ${effTrain.source === 'manual' && effTrain.level === lv ? 'selected' : ''}>${getTrainingLevelDisplayLabel(lv)}</option>`
@@ -3336,14 +4124,14 @@
                     trainingControlHtml = `<select onchange="updateTrainingLevel('${safeId}', this.value)" title="เลือกระดับหลักสูตรเพื่อบันทึกลงระบบ" class="mt-1.5 block text-[11px] font-sans font-semibold rounded border px-1.5 py-0.5 cursor-pointer outline-none focus:ring-1 focus:ring-blue-400 no-print ${trainSelectCls}">${autoOrWarnOpt}${trainOpts}</select>`;
                 }
 
-                let editBtnHtml = isAdminActive
+                let editBtnHtml = canEditRow
                     ? `<div class="mt-2 no-print"><button type="button" onclick="openEditModal('${safeId}')" class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[11px] font-sans font-semibold transition shadow-sm">✏️ แก้ไข</button></div>`
                     : '';
 
                 let operationCellHtml = '';
                 let paymentCellHtml = '';
 
-                if (isAdminActive) {
+                if (canEditRow) {
                     const normalizedOp = normalizeOperationStatus(item.Operation_Status, item.Main_Category);
                     const opOpts = buildOpStatusOptionsHtml(isAssoc, normalizedOp, true);
                     operationCellHtml = `<select onchange="updateOperationStatus('${safeId}', this.value)" title="${escapeHtml(normalizedOp)}" class="admin-inline-select text-xs font-medium rounded-full cursor-pointer border-0 outline-none shadow-sm hover:shadow transition-all focus:ring-2 focus:ring-blue-400 ${opClass}" style="min-width: 185px; max-width: 240px; padding-top: 4px; padding-bottom: 4px;">${opOpts}</select>`;
@@ -3362,12 +4150,17 @@
                     paymentCellHtml = `<span class="inline-block px-2 py-1 text-xs rounded-full ${payClass}">${escapeHtml(item.Payment_Status || '-')}</span>`;
                 }
 
+                const updatedByHtml = item.Updated_By
+                    ? `<div class="text-[10px] text-gray-400 font-sans mt-1 truncate max-w-[155px]" title="แก้ไขล่าสุดโดย: ${escapeHtml(item.Updated_By)}">👤 ${escapeHtml(item.Updated_By)}</div>`
+                    : '';
+
                 return `<tr class="hover:bg-blue-50/50 border-gray-100 transition">
                     <td class="p-3 border-b font-mono text-xs font-semibold text-blue-700 align-top">
                         <div class="flex items-center gap-1 flex-wrap">${escapeHtml(item.ID || '')} ${item.Evidence_File ? `<a href="${escapeHtml(item.Evidence_File)}" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-700" title="เปิดไฟล์หลักฐาน">📄</a>` : ''}</div>
-                        <div class="mt-1 flex items-center gap-1 flex-wrap">${fyBadge}${levelBadge}${isAdminActive ? '' : trainingBadge}</div>
-                        ${isAdminActive ? trainingControlHtml : ''}
+                        <div class="mt-1 flex items-center gap-1 flex-wrap">${fyBadge}${levelBadge}${canEditRow ? '' : trainingBadge}</div>
+                        ${canEditRow ? trainingControlHtml : ''}
                         ${editBtnHtml}
+                        ${updatedByHtml}
                     </td>
                     <td class="p-3 border-b"><div class="font-medium text-gray-800">${escapeHtml(item.Sub_Category || '')}</div><div class="text-xs text-gray-400">${escapeHtml(item.Main_Category || '')}</div></td>
                     ${showAct ? `<td class="p-3 border-b"><div class="text-gray-700">${escapeHtml(item.Project_Activity || '-')}</div><div class="text-xs text-blue-600 font-medium">${item.Project_Name && item.Project_Name !== '-' ? '(' + escapeHtml(item.Project_Name) + ')' : ''}</div></td>` : ''}
@@ -3492,7 +4285,7 @@
         }
 
         function renderAnalytics(data) {
-            renderYearComparisonChart(globalData);
+            renderYearComparisonChart(getAccessibleData(globalData));
 
             const datasetSafe = Array.isArray(data) ? data : [];
             let totalAppBudget = datasetSafe.reduce((sum, item) => sum + parseSafeNumber(item.Approved_Budget), 0);
@@ -3911,6 +4704,7 @@
 
         document.getElementById('projectForm').addEventListener('submit', async function(e) {
             e.preventDefault();
+            if (!isLoggedIn()) { openLoginModal(); return; }
             const btn = document.getElementById('submitBtn'); const originalText = btn.innerText; btn.innerText = 'กำลังส่งข้อมูล...'; btn.disabled = true;
 
             const isAssociation = document.getElementById('mainCategory').value.includes('สมาคมกีฬา');
@@ -3934,8 +4728,16 @@
                 pdfBase64: null, pdfFileName: null
             };
 
+            if (!canUserEditItem({ Main_Category: payload.mainCategory, Sub_Category: payload.subCategory })) {
+                alert('คุณไม่มีสิทธิ์บันทึกข้อมูลไปยังหน่วยงานหรือสมาคมกีฬาที่เลือก');
+                btn.innerText = originalText;
+                btn.disabled = false;
+                return;
+            }
+
             try {
-                const result = await fetchWithRetry(SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }, 3, 2000, btn);
+                const result = await fetchWithRetry(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'saveProjects', token: authToken, item: payload }), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }, 3, 2000, btn);
+                if (handleUnauthorizedResponse(result)) return;
                 if (result.status === 'success') {
                     alert(result.message);
                     document.getElementById('projectForm').reset();
@@ -3986,23 +4788,37 @@
                 }).filter(item => item.projectId);
                 if (parsedBatchPayloads.length === 0) { alert("รูปแบบไฟล์ไม่ถูกต้อง หรือไม่พบข้อมูลในคอลัมน์ 'รหัส ID โครงการ'"); return; }
                 document.getElementById('batch-drop-area').classList.add('hidden'); document.getElementById('preview-area').classList.remove('hidden'); document.getElementById('preview-count').innerText = parsedBatchPayloads.length;
-                document.getElementById('preview-tbody').innerHTML = parsedBatchPayloads.map(item => `<tr><td class="p-2 border-b font-mono text-blue-700">${escapeHtml(item.projectId)}</td><td class="p-2 border-b truncate max-w-[150px]" title="${escapeHtml(item.mainCategory)}">${escapeHtml(item.mainCategory)}</td><td class="p-2 border-b truncate max-w-[150px]">${escapeHtml(item.subCategory)}</td><td class="p-2 border-b text-green-600">${item.approvedBudget.toLocaleString()}</td><td class="p-2 border-b text-orange-600">${escapeHtml(item.operationStatus)}</td></tr>`).join('');
+                document.getElementById('preview-tbody').innerHTML = parsedBatchPayloads.map(item => {
+                    const allowed = canUserEditItem({ Main_Category: item.mainCategory, Sub_Category: item.subCategory });
+                    return `<tr class="${allowed ? '' : 'bg-red-50'}"><td class="p-2 border-b font-mono text-blue-700">${escapeHtml(item.projectId)}</td><td class="p-2 border-b truncate max-w-[150px]" title="${escapeHtml(item.mainCategory)}">${escapeHtml(item.mainCategory)}</td><td class="p-2 border-b truncate max-w-[150px]">${escapeHtml(item.subCategory)}${allowed ? '' : ' <span class="text-red-600 font-bold">(⛔ ไม่มีสิทธิ์)</span>'}</td><td class="p-2 border-b text-green-600">${item.approvedBudget.toLocaleString()}</td><td class="p-2 border-b text-orange-600">${escapeHtml(item.operationStatus)}</td></tr>`;
+                }).join('');
             }; reader.readAsArrayBuffer(file);
         }
 
         function resetBatchUpload() { fileInputBatch.value = ""; parsedBatchPayloads = []; document.getElementById('batch-drop-area').classList.remove('hidden'); document.getElementById('preview-area').classList.add('hidden'); }
 
         async function submitBatchData() {
+            if (!isLoggedIn()) { openLoginModal(); return; }
+            const forbiddenRows = parsedBatchPayloads.filter(item => !canUserEditItem({ Main_Category: item.mainCategory, Sub_Category: item.subCategory }));
+            if (forbiddenRows.length > 0) {
+                alert(`พบ ${forbiddenRows.length} รายการที่อยู่นอกเหนือสิทธิ์ของคุณ (แถวสีแดง) กรุณานำออกก่อนนำเข้าข้อมูล`);
+                return;
+            }
             const btn = document.getElementById('submitBatchBtn'); btn.innerText = 'กำลังเตรียมข้อมูล...'; btn.disabled = true;
-            try { const result = await fetchWithRetry(SCRIPT_URL, { method: 'POST', body: JSON.stringify(parsedBatchPayloads), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }, 3, 3000, btn);
+            try { const result = await fetchWithRetry(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'saveProjects', token: authToken, isBatch: true, items: parsedBatchPayloads }), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }, 3, 3000, btn);
+                if (handleUnauthorizedResponse(result)) { btn.innerText = 'ยืนยันนำเข้าข้อมูลทั้งหมด'; return; }
                 if (result.status === 'success') { alert(result.message); resetBatchUpload(); switchTab('dashboard'); } else { alert('เกิดข้อผิดพลาด: ' + result.message); btn.innerText = 'ยืนยันนำเข้าข้อมูลทั้งหมด'; }
             } catch (error) { alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'); btn.innerText = 'ยืนยันนำเข้าข้อมูลทั้งหมด'; } finally { btn.disabled = false; }
         }
 
         if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then(reg => { console.log('Service Worker registered!'); }).catch(err => { console.log('Service Worker registration failed: ', err); }); }); }
 
-        // สั่งเริ่มทำงานครั้งแรก
-        loadData(3, false, false);
+        // ตรวจสอบ Session เดิมก่อนโหลดข้อมูล เพื่อให้ STAFF เห็นเฉพาะสมาคมของตนทันทีหลังรีเฟรช
+        async function initApp() {
+            await restoreSession();
+            await loadData(3, false, false);
+        }
+        initApp();
     </script>
 </body>
 </html>

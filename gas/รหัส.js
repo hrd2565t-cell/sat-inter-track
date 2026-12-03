@@ -1,14 +1,48 @@
 // กำหนด Folder ID สำหรับเก็บไฟล์ PDF หลักฐาน
 const FOLDER_ID = "1KMz829UvCp5jysccJ9AuUTKgpN_78fCd";
-// กำหนดชื่อแผ่นงาน (Sheet) ที่ต้องการเก็บข้อมูล
+// กำหนดชื่อแผ่นงาน (Sheet) หลักและแผ่นงานระบบสิทธิ์
 const SHEET_NAME = "Data";
+const USERS_SHEET_NAME = "Users";
+const SESSIONS_SHEET_NAME = "Sessions";
+const AUDIT_SHEET_NAME = "Audit_Log";
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ชั่วโมง
 
 // โครงสร้างคอลัมน์มาตรฐาน (Smart Headers)
 const REQUIRED_HEADERS = [
   "ID", "Main_Category", "Sub_Category", "Project_Activity", "Project_Name",
   "Location", "Start_Date", "End_Date", "Target_People", "Passed_People",
   "Approved_Budget", "Used_Budget", "Operation_Status", "Payment_Status",
-  "Evidence_File", "Last_Updated", "Project_Level", "Training_Level"
+  "Evidence_File", "Last_Updated", "Project_Level", "Training_Level", "Updated_By"
+];
+
+const USERS_HEADERS = [
+  "Username", "Password_Hash", "Salt", "Display_Name", "Role",
+  "Allow_SAT", "Allowed_Associations", "Active", "Created_At", "Last_Login"
+];
+
+const SESSIONS_HEADERS = ["Token", "Username", "Expires_At", "Created_At"];
+
+const AUDIT_HEADERS = [
+  "Timestamp", "Username", "Display_Name", "Role", "Action",
+  "Project_ID", "Main_Category", "Sub_Category", "Changed_Fields"
+];
+
+const TRACKED_AUDIT_FIELDS = [
+  { key: "Main_Category", label: "หน่วยงาน" },
+  { key: "Sub_Category", label: "สมาคม/หลักสูตร" },
+  { key: "Project_Level", label: "ระดับโครงการ" },
+  { key: "Training_Level", label: "ระดับหลักสูตร" },
+  { key: "Project_Activity", label: "กิจกรรม" },
+  { key: "Project_Name", label: "ชื่อรายการ" },
+  { key: "Location", label: "สถานที่" },
+  { key: "Start_Date", label: "วันเริ่มต้น" },
+  { key: "End_Date", label: "วันสิ้นสุด" },
+  { key: "Target_People", label: "เป้าหมาย" },
+  { key: "Passed_People", label: "ผ่านอบรม" },
+  { key: "Approved_Budget", label: "งบอนุมัติ" },
+  { key: "Used_Budget", label: "งบใช้จริง" },
+  { key: "Operation_Status", label: "สถานะงาน" },
+  { key: "Payment_Status", label: "สถานะเบิกจ่าย" }
 ];
 
 // 🌟 ฟังก์ชันบังคับขอสิทธิ์เข้าถึง Google Drive (กดเรียกใช้ 1 ครั้งหากยังไม่ได้ขอสิทธิ์)
@@ -32,12 +66,277 @@ function toSafeNumber(val) {
   return isNaN(num) ? 0 : num;
 }
 
+function parseBool(val) {
+  if (typeof val === 'boolean') return val;
+  const s = String(val || "").trim().toLowerCase();
+  return s === "true" || s === "1" || s === "yes";
+}
+
 // ฟังก์ชันช่วยส่งค่า JSON กลับหน้าเว็บ
 function createJsonResponse(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
+
+// ======================== Security, Users & Sessions ========================
+
+function hashPassword(password, salt) {
+  const raw = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(salt || "") + ":" + String(password || ""),
+    Utilities.Charset.UTF_8
+  );
+  return raw.map(b => ("0" + (b & 0xff).toString(16)).slice(-2)).join("");
+}
+
+function parseAllowedAssociations(val) {
+  if (Array.isArray(val)) {
+    return val.map(v => String(v || "").trim()).filter(Boolean);
+  }
+  const s = String(val || "").trim();
+  if (!s || s === "ALL") return [];
+  if (s.charAt(0) === "[") {
+    try {
+      const parsed = JSON.parse(s);
+      if (Array.isArray(parsed)) {
+        return parsed.map(v => String(v || "").trim()).filter(Boolean);
+      }
+    } catch (e) {}
+  }
+  return s.split(/\r?\n|\|/).map(v => v.trim()).filter(Boolean);
+}
+
+function getOrCreateSheet(ss, name, expectedHeaders) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
+  } else if (sheet.getLastRow() === 0 || String(sheet.getRange(1, 1).getValue() || "").trim() === "") {
+    sheet.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
+  }
+  return sheet;
+}
+
+function ensureUsersSheet(ss) {
+  const sheet = getOrCreateSheet(ss, USERS_SHEET_NAME, USERS_HEADERS);
+  if (sheet.getLastRow() <= 1) {
+    const tz = Session.getScriptTimeZone();
+    const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+    const salt = Utilities.getUuid();
+    const hash = hashPassword("admin1234", salt);
+    sheet.appendRow([
+      "admin", hash, salt, "ผู้ดูแลระบบหลัก", "ADMIN",
+      true, "ALL", true, nowStr, ""
+    ]);
+  }
+  return sheet;
+}
+
+function ensureSessionsSheet(ss) {
+  return getOrCreateSheet(ss, SESSIONS_SHEET_NAME, SESSIONS_HEADERS);
+}
+
+function ensureAuditSheet(ss) {
+  return getOrCreateSheet(ss, AUDIT_SHEET_NAME, AUDIT_HEADERS);
+}
+
+function getAllUsersRaw(ss) {
+  const sheet = ensureUsersSheet(ss);
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return [];
+  const tz = Session.getScriptTimeZone();
+  const headers = values[0].map(h => String(h || "").trim());
+  const idxMap = {};
+  headers.forEach((h, i) => { idxMap[h] = i; });
+
+  const users = [];
+  for (let r = 1; r < values.length; r++) {
+    const row = values[r];
+    const uname = String(row[idxMap["Username"]] || "").trim().toLowerCase();
+    if (!uname) continue;
+    let lastLogin = row[idxMap["Last_Login"]];
+    if (lastLogin instanceof Date) {
+      lastLogin = Utilities.formatDate(lastLogin, tz, "yyyy-MM-dd HH:mm:ss");
+    }
+    let createdAt = row[idxMap["Created_At"]];
+    if (createdAt instanceof Date) {
+      createdAt = Utilities.formatDate(createdAt, tz, "yyyy-MM-dd HH:mm:ss");
+    }
+    const roleRaw = String(row[idxMap["Role"]] || "STAFF").trim().toUpperCase();
+    users.push({
+      rowIndex: r + 1,
+      username: uname,
+      passwordHash: String(row[idxMap["Password_Hash"]] || "").trim(),
+      salt: String(row[idxMap["Salt"]] || "").trim(),
+      displayName: String(row[idxMap["Display_Name"]] || uname).trim(),
+      role: roleRaw === "ADMIN" ? "ADMIN" : "STAFF",
+      allowSat: parseBool(row[idxMap["Allow_SAT"]]),
+      allowedAssociations: parseAllowedAssociations(row[idxMap["Allowed_Associations"]]),
+      active: parseBool(row[idxMap["Active"]]),
+      createdAt: String(createdAt || ""),
+      lastLogin: String(lastLogin || "")
+    });
+  }
+  return users;
+}
+
+function findUserByUsername(ss, username) {
+  const target = String(username || "").trim().toLowerCase();
+  if (!target) return null;
+  const users = getAllUsersRaw(ss);
+  for (let i = 0; i < users.length; i++) {
+    if (users[i].username === target) return users[i];
+  }
+  return null;
+}
+
+function sanitizeUserForClient(user) {
+  return {
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    allowSat: Boolean(user.allowSat),
+    allowedAssociations: Array.isArray(user.allowedAssociations) ? user.allowedAssociations : [],
+    active: Boolean(user.active),
+    createdAt: user.createdAt || "",
+    lastLogin: user.lastLogin || ""
+  };
+}
+
+function pruneAndReadSessions(sheet) {
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return values;
+  const nowMs = Date.now();
+  const keptRows = [values[0]];
+  let removedAny = false;
+  for (let r = 1; r < values.length; r++) {
+    const expStr = String(values[r][2] || "").trim();
+    const expMs = Date.parse(expStr);
+    if (!expStr || isNaN(expMs) || expMs <= nowMs) {
+      removedAny = true;
+    } else {
+      keptRows.push(values[r]);
+    }
+  }
+  if (removedAny) {
+    sheet.clearContents();
+    sheet.getRange(1, 1, keptRows.length, SESSIONS_HEADERS.length).setValues(keptRows);
+  }
+  return keptRows;
+}
+
+function createSessionToken(ss, username) {
+  const sheet = ensureSessionsSheet(ss);
+  pruneAndReadSessions(sheet);
+  const token = Utilities.getUuid() + "-" + Utilities.getUuid();
+  const now = new Date();
+  const expires = new Date(now.getTime() + SESSION_TTL_MS);
+  sheet.appendRow([token, String(username).trim().toLowerCase(), expires.toISOString(), now.toISOString()]);
+  return token;
+}
+
+function verifyToken(ss, token) {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken) return null;
+  const sheet = ensureSessionsSheet(ss);
+  const values = sheet.getDataRange().getValues();
+  const nowMs = Date.now();
+  for (let r = values.length - 1; r >= 1; r--) {
+    if (String(values[r][0] || "").trim() === cleanToken) {
+      const expMs = Date.parse(String(values[r][2] || "").trim());
+      if (isNaN(expMs) || expMs <= nowMs) {
+        return null;
+      }
+      const uname = String(values[r][1] || "").trim().toLowerCase();
+      const user = findUserByUsername(ss, uname);
+      if (!user || !user.active) return null;
+      return user;
+    }
+  }
+  return null;
+}
+
+function deleteSessionToken(ss, token) {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken) return;
+  const sheet = ensureSessionsSheet(ss);
+  const values = sheet.getDataRange().getValues();
+  for (let r = values.length - 1; r >= 1; r--) {
+    if (String(values[r][0] || "").trim() === cleanToken) {
+      sheet.deleteRow(r + 1);
+    }
+  }
+}
+
+function revokeUserSessions(ss, username, exceptToken) {
+  const target = String(username || "").trim().toLowerCase();
+  const keep = String(exceptToken || "").trim();
+  const sheet = ensureSessionsSheet(ss);
+  const values = sheet.getDataRange().getValues();
+  for (let r = values.length - 1; r >= 1; r--) {
+    const rowTok = String(values[r][0] || "").trim();
+    const rowUser = String(values[r][1] || "").trim().toLowerCase();
+    if (rowUser === target && (!keep || rowTok !== keep)) {
+      sheet.deleteRow(r + 1);
+    }
+  }
+}
+
+function canUserAccessScope(user, mainCategory, subCategory) {
+  if (!user || !user.active) return false;
+  if (user.role === "ADMIN") return true;
+  const mainCat = String(mainCategory || "").trim();
+  const subCat = String(subCategory || "").trim();
+  if (mainCat.includes("การกีฬา")) {
+    return Boolean(user.allowSat);
+  }
+  if (mainCat.includes("สมาคมกีฬา")) {
+    return user.allowedAssociations.indexOf(subCat) !== -1;
+  }
+  return false;
+}
+
+function appendAuditLogs(ss, entries) {
+  if (!entries || entries.length === 0) return;
+  const sheet = ensureAuditSheet(ss);
+  const tz = Session.getScriptTimeZone();
+  const timestamp = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const rows = entries.map(ent => [
+    ent.timestamp || timestamp,
+    ent.username || "",
+    ent.displayName || "",
+    ent.role || "",
+    ent.action || "",
+    ent.projectId || "",
+    ent.mainCategory || "",
+    ent.subCategory || "",
+    ent.changedFields || ""
+  ]);
+  const startRow = sheet.getLastRow() + 1;
+  sheet.getRange(startRow, 1, rows.length, AUDIT_HEADERS.length).setValues(rows);
+}
+
+function formatAuditCell(val, tz) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, tz, "yyyy-MM-dd");
+  }
+  return String(val === null || val === undefined ? "" : val).trim();
+}
+
+function computeProjectDiff(oldObj, newObj) {
+  const diffs = [];
+  TRACKED_AUDIT_FIELDS.forEach(f => {
+    const oldVal = String(oldObj[f.key] === null || oldObj[f.key] === undefined ? "" : oldObj[f.key]).trim();
+    const newVal = String(newObj[f.key] === null || newObj[f.key] === undefined ? "" : newObj[f.key]).trim();
+    if (oldVal !== newVal) {
+      diffs.push(`${f.label}: "${oldVal || '-'}" → "${newVal || '-'}"`);
+    }
+  });
+  return diffs.join(" | ");
+}
+
+// ======================== HTTP Endpoints ========================
 
 function doGet(e) {
   try {
@@ -53,7 +352,7 @@ function doGet(e) {
     const tz = Session.getScriptTimeZone();
 
     const result = data
-      .filter(row => String(row[0] || "").trim() !== "") // กรองแถวว่างออก
+      .filter(row => String(row[0] || "").trim() !== "")
       .map(row => {
         let obj = {};
         headers.forEach((header, index) => {
@@ -77,7 +376,6 @@ function doGet(e) {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  // รอคิวสูงสุด 15 วินาที เพื่อรองรับเจ้าหน้าที่บันทึกข้อมูลพร้อมกันหลายคน
   if (!lock.tryLock(15000)) {
     return createJsonResponse({
       status: 'locked',
@@ -91,12 +389,308 @@ function doPost(e) {
     }
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const payload = JSON.parse(e.postData.contents);
+    const action = (!Array.isArray(payload) && payload && payload.action) ? String(payload.action).trim() : "saveProjects";
+
+    // 1. เข้าสู่ระบบ
+    if (action === "login") {
+      const username = String(payload.username || "").trim().toLowerCase();
+      const password = String(payload.password || "");
+      if (!username || !password) {
+        return createJsonResponse({ status: 'error', message: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' });
+      }
+      const user = findUserByUsername(ss, username);
+      if (!user || hashPassword(password, user.salt) !== user.passwordHash) {
+        return createJsonResponse({ status: 'unauthorized', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
+      }
+      if (!user.active) {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' });
+      }
+      const tz = Session.getScriptTimeZone();
+      const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+      const usersSheet = ensureUsersSheet(ss);
+      const userHeaders = usersSheet.getRange(1, 1, 1, usersSheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
+      const lastLoginCol = userHeaders.indexOf("Last_Login") + 1;
+      if (lastLoginCol > 0) {
+        usersSheet.getRange(user.rowIndex, lastLoginCol).setValue(nowStr);
+      }
+      user.lastLogin = nowStr;
+      const token = createSessionToken(ss, user.username);
+      appendAuditLogs(ss, [{
+        username: user.username,
+        displayName: user.displayName,
+        role: user.role,
+        action: "LOGIN",
+        projectId: "-",
+        mainCategory: "-",
+        subCategory: "-",
+        changedFields: "เข้าสู่ระบบสำเร็จ"
+      }]);
+      SpreadsheetApp.flush();
+      return createJsonResponse({ status: 'success', token: token, user: sanitizeUserForClient(user) });
+    }
+
+    // 2. ตรวจสอบ Session ปัจจุบัน
+    if (action === "verifySession") {
+      const user = verifyToken(ss, payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'เซสชันหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่' });
+      }
+      return createJsonResponse({ status: 'success', user: sanitizeUserForClient(user) });
+    }
+
+    // 3. ออกจากระบบ
+    if (action === "logout") {
+      const user = verifyToken(ss, payload.token);
+      deleteSessionToken(ss, payload.token);
+      if (user) {
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "LOGOUT",
+          projectId: "-",
+          mainCategory: "-",
+          subCategory: "-",
+          changedFields: "ออกจากระบบ"
+        }]);
+      }
+      SpreadsheetApp.flush();
+      return createJsonResponse({ status: 'success', message: 'ออกจากระบบเรียบร้อยแล้ว' });
+    }
+
+    // 4. เปลี่ยนรหัสผ่านตัวเอง
+    if (action === "changePassword") {
+      const user = verifyToken(ss, payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
+      }
+      const oldPassword = String(payload.oldPassword || "");
+      const newPassword = String(payload.newPassword || "");
+      if (hashPassword(oldPassword, user.salt) !== user.passwordHash) {
+        return createJsonResponse({ status: 'error', message: 'รหัสผ่านเดิมไม่ถูกต้อง' });
+      }
+      if (newPassword.length < 6) {
+        return createJsonResponse({ status: 'error', message: 'รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
+      }
+      const newSalt = Utilities.getUuid();
+      const newHash = hashPassword(newPassword, newSalt);
+      const usersSheet = ensureUsersSheet(ss);
+      const userHeaders = usersSheet.getRange(1, 1, 1, usersSheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
+      const hashCol = userHeaders.indexOf("Password_Hash") + 1;
+      const saltCol = userHeaders.indexOf("Salt") + 1;
+      if (hashCol > 0) usersSheet.getRange(user.rowIndex, hashCol).setValue(newHash);
+      if (saltCol > 0) usersSheet.getRange(user.rowIndex, saltCol).setValue(newSalt);
+      revokeUserSessions(ss, user.username, payload.token);
+      appendAuditLogs(ss, [{
+        username: user.username,
+        displayName: user.displayName,
+        role: user.role,
+        action: "PASSWORD_CHANGE",
+        projectId: "-",
+        mainCategory: "-",
+        subCategory: "-",
+        changedFields: "ผู้ใช้เปลี่ยนรหัสผ่านด้วยตนเอง"
+      }]);
+      SpreadsheetApp.flush();
+      return createJsonResponse({ status: 'success', message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว' });
+    }
+
+    // 5. ดึงรายชื่อผู้ใช้ทั้งหมด (เฉพาะ ADMIN)
+    if (action === "listUsers") {
+      const user = verifyToken(ss, payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่เข้าถึงข้อมูลนี้ได้' });
+      }
+      const users = getAllUsersRaw(ss).map(sanitizeUserForClient);
+      return createJsonResponse({ status: 'success', users: users });
+    }
+
+    // 6. สร้างหรือแก้ไขผู้ใช้ (เฉพาะ ADMIN)
+    if (action === "saveUser") {
+      const actor = verifyToken(ss, payload.token);
+      if (!actor) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
+      }
+      if (actor.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่จัดการผู้ใช้ได้' });
+      }
+
+      const uData = payload.userData || {};
+      const isNew = Boolean(payload.isNew);
+      const username = String(uData.username || "").trim().toLowerCase();
+      const displayName = String(uData.displayName || "").trim();
+      const role = String(uData.role || "STAFF").trim().toUpperCase() === "ADMIN" ? "ADMIN" : "STAFF";
+      const allowSat = role === "ADMIN" ? true : Boolean(uData.allowSat);
+      const allowedAssocs = role === "ADMIN" ? "ALL" : JSON.stringify(parseAllowedAssociations(uData.allowedAssociations));
+      const active = uData.active !== undefined ? Boolean(uData.active) : true;
+      const rawPassword = String(uData.password || "");
+
+      if (!/^[a-z0-9_.-]{3,32}$/.test(username)) {
+        return createJsonResponse({ status: 'error', message: 'Username ต้องเป็นภาษาอังกฤษตัวเล็ก ตัวเลข หรือ _ . - ความยาว 3–32 ตัวอักษร' });
+      }
+      if (!displayName) {
+        return createJsonResponse({ status: 'error', message: 'กรุณาระบุชื่อ-สกุลที่แสดงในระบบ' });
+      }
+
+      const usersSheet = ensureUsersSheet(ss);
+      const existing = findUserByUsername(ss, username);
+      const tz = Session.getScriptTimeZone();
+      const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+
+      if (isNew) {
+        if (existing) {
+          return createJsonResponse({ status: 'error', message: `มีชื่อผู้ใช้ "${username}" อยู่ในระบบแล้ว` });
+        }
+        if (rawPassword.length < 6) {
+          return createJsonResponse({ status: 'error', message: 'รหัสผ่านเริ่มต้นต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
+        }
+        const salt = Utilities.getUuid();
+        const hash = hashPassword(rawPassword, salt);
+        usersSheet.appendRow([
+          username, hash, salt, displayName, role,
+          allowSat, allowedAssocs, active, nowStr, ""
+        ]);
+        appendAuditLogs(ss, [{
+          username: actor.username,
+          displayName: actor.displayName,
+          role: actor.role,
+          action: "USER_CREATE",
+          projectId: username,
+          mainCategory: "-",
+          subCategory: "-",
+          changedFields: `สร้างผู้ใช้ ${displayName} (${username}) บทบาท ${role}`
+        }]);
+        SpreadsheetApp.flush();
+        return createJsonResponse({ status: 'success', message: `สร้างผู้ใช้ "${username}" เรียบร้อยแล้ว` });
+      } else {
+        if (!existing) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบบัญชี "${username}" ในระบบ` });
+        }
+        // ป้องกันการปิดสิทธิ์ Admin คนสุดท้าย
+        if (existing.role === "ADMIN" && existing.active && (!active || role !== "ADMIN")) {
+          const activeAdmins = getAllUsersRaw(ss).filter(u => u.role === "ADMIN" && u.active);
+          if (activeAdmins.length <= 1) {
+            return createJsonResponse({ status: 'error', message: 'ไม่สามารถปิดใช้งานหรือลดสิทธิ์ ADMIN ที่ใช้งานอยู่คนสุดท้ายได้' });
+          }
+        }
+        let nextHash = existing.passwordHash;
+        let nextSalt = existing.salt;
+        let pwdResetNote = "";
+        if (rawPassword !== "") {
+          if (rawPassword.length < 6) {
+            return createJsonResponse({ status: 'error', message: 'รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร' });
+          }
+          nextSalt = Utilities.getUuid();
+          nextHash = hashPassword(rawPassword, nextSalt);
+          pwdResetNote = " (รีเซ็ตรหัสผ่านใหม่)";
+        }
+
+        const updatedRow = [
+          username, nextHash, nextSalt, displayName, role,
+          allowSat, allowedAssocs, active, existing.createdAt || nowStr, existing.lastLogin || ""
+        ];
+        usersSheet.getRange(existing.rowIndex, 1, 1, USERS_HEADERS.length).setValues([updatedRow]);
+
+        if (!active || rawPassword !== "" || role !== existing.role) {
+          revokeUserSessions(ss, username, username === actor.username ? payload.token : "");
+        }
+
+        appendAuditLogs(ss, [{
+          username: actor.username,
+          displayName: actor.displayName,
+          role: actor.role,
+          action: "USER_UPDATE",
+          projectId: username,
+          mainCategory: "-",
+          subCategory: "-",
+          changedFields: `อัปเดตผู้ใช้ ${displayName} (${username}) บทบาท ${role} สถานะ ${active ? 'เปิดใช้งาน' : 'ระงับ'}${pwdResetNote}`
+        }]);
+        SpreadsheetApp.flush();
+        return createJsonResponse({ status: 'success', message: `อัปเดตข้อมูลผู้ใช้ "${username}" เรียบร้อยแล้ว` });
+      }
+    }
+
+    // 7. ดึงประวัติการแก้ไข (ADMIN ดูทั้งหมด / STAFF ดูเฉพาะสมาคมที่รับผิดชอบและประวัติ Login ของตนเอง)
+    if (action === "getAuditLogs") {
+      const user = verifyToken(ss, payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
+      }
+      const auditSheet = ensureAuditSheet(ss);
+      const values = auditSheet.getDataRange().getValues();
+      if (values.length <= 1) {
+        return createJsonResponse({ status: 'success', logs: [] });
+      }
+      const tz = Session.getScriptTimeZone();
+      const limit = Math.min(Math.max(parseInt(payload.limit, 10) || 300, 1), 1000);
+      const logs = [];
+      for (let r = values.length - 1; r >= 1; r--) {
+        const row = values[r];
+        let ts = row[0];
+        if (ts instanceof Date) {
+          ts = Utilities.formatDate(ts, tz, "yyyy-MM-dd HH:mm:ss");
+        }
+        const entry = {
+          timestamp: String(ts || ""),
+          username: String(row[1] || ""),
+          displayName: String(row[2] || ""),
+          role: String(row[3] || ""),
+          action: String(row[4] || ""),
+          projectId: String(row[5] || ""),
+          mainCategory: String(row[6] || ""),
+          subCategory: String(row[7] || ""),
+          changedFields: String(row[8] || "")
+        };
+
+        if (user.role === "ADMIN") {
+          logs.push(entry);
+        } else {
+          const isProjectScope = canUserAccessScope(user, entry.mainCategory, entry.subCategory);
+          const isOwnAuth = entry.username === user.username && (entry.action === "LOGIN" || entry.action === "LOGOUT" || entry.action === "PASSWORD_CHANGE");
+          if (isProjectScope || isOwnAuth) {
+            logs.push(entry);
+          }
+        }
+        if (logs.length >= limit) break;
+      }
+      return createJsonResponse({ status: 'success', logs: logs });
+    }
+
+    // 8. บันทึก / แก้ไขข้อมูลโครงการ (saveProjects — บังคับตรวจ Token + สิทธิ์สมาคมทุกแถว)
+    const user = verifyToken(ss, payload && payload.token);
+    if (!user) {
+      return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกหรือแก้ไขข้อมูล' });
+    }
+
+    let items = [];
+    let isBatch = false;
+    if (Array.isArray(payload)) {
+      items = payload;
+      isBatch = true;
+    } else if (payload && Array.isArray(payload.items)) {
+      items = payload.items;
+      isBatch = Boolean(payload.isBatch || payload.items.length > 1);
+    } else if (payload && payload.item && typeof payload.item === "object") {
+      items = [payload.item];
+      isBatch = false;
+    } else if (payload && payload.projectId) {
+      items = [payload];
+      isBatch = false;
+    }
+
+    if (items.length === 0) {
+      return createJsonResponse({ status: 'error', message: 'ไม่พบรายการข้อมูลโครงการที่จะบันทึก' });
+    }
+
     const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
     let values = sheet.getDataRange().getValues();
-
     let headers = values.length > 0 ? values[0].map(h => String(h || "").trim()) : [];
 
-    // ตรวจสอบแผ่นงานว่างอย่างรัดกุม และเติมเฉพาะคอลัมน์มาตรฐานที่ยังขาดไว้ด้านขวาสุดโดยไม่ทับตำแหน่งเดิม
+    // ตรวจสอบแผ่นงานว่างและเติมคอลัมน์มาตรฐานที่ขาดไว้ด้านขวาสุด
     if (headers.length === 0 || headers[0] === "") {
       sheet.clear();
       sheet.getRange(1, 1, 1, REQUIRED_HEADERS.length).setValues([REQUIRED_HEADERS]);
@@ -117,26 +711,55 @@ function doPost(e) {
       }
     }
 
-    const payload = JSON.parse(e.postData.contents);
-    const items = Array.isArray(payload) ? payload : [payload];
-    const isBatch = Array.isArray(payload);
-
-    const initialRowCount = values.length; // จำนวนแถวที่มีอยู่ในชีตจริงก่อนเริ่มรอบนี้ (รวมหัวตาราง)
-    const updatedRowIndices = new Set();   // เก็บ index ของแถวเดิมที่ถูกแก้ไข (0-based)
-    const rowsToAppend = [];               // รวบรวมแถวใหม่ทั้งหมดเพื่อเขียนลงชีตครั้งเดียว
+    const mainCatColIdx = headers.indexOf("Main_Category");
+    const subCatColIdx = headers.indexOf("Sub_Category");
     const evidenceColIdx = headers.indexOf("Evidence_File");
     const projectLevelColIdx = headers.indexOf("Project_Level");
     const trainingLevelColIdx = headers.indexOf("Training_Level");
     const tz = Session.getScriptTimeZone();
+
+    // ตรวจสิทธิ์ทุกแถวแบบ Atomic ก่อนเขียนลงชีตแม้แต่แถวเดียว
+    const forbiddenList = [];
+    items.forEach(item => {
+      const cleanId = String(item.projectId || "").trim();
+      if (!cleanId) return;
+      const targetMain = sanitizeText(item.mainCategory) || "";
+      const targetSub = sanitizeText(item.subCategory) || "";
+      if (!canUserAccessScope(user, targetMain, targetSub)) {
+        forbiddenList.push(`${cleanId} (${targetSub || targetMain || 'ไม่ระบุสมาคม'})`);
+        return;
+      }
+      for (let i = 1; i < values.length; i++) {
+        if (String(values[i][0] || "").trim() === cleanId) {
+          const oldMain = mainCatColIdx !== -1 ? String(values[i][mainCatColIdx] || "").trim() : "";
+          const oldSub = subCatColIdx !== -1 ? String(values[i][subCatColIdx] || "").trim() : "";
+          if (!canUserAccessScope(user, oldMain, oldSub)) {
+            forbiddenList.push(`${cleanId} (ข้อมูลเดิมเป็นของ ${oldSub || oldMain})`);
+          }
+          break;
+        }
+      }
+    });
+
+    if (forbiddenList.length > 0) {
+      return createJsonResponse({
+        status: 'forbidden',
+        message: `คุณไม่มีสิทธิ์บันทึกหรือแก้ไขข้อมูลรายการ: ${forbiddenList.slice(0, 3).join(', ')}${forbiddenList.length > 3 ? ` และอีก ${forbiddenList.length - 3} รายการ` : ''}`
+      });
+    }
+
+    const initialRowCount = values.length;
+    const updatedRowIndices = new Set();
+    const rowsToAppend = [];
+    const auditEntries = [];
+    const actorLabel = `${user.displayName} (${user.username})`;
     let processedCount = 0;
 
     function processSingleItem(item) {
       const cleanId = String(item.projectId || "").trim();
-      if (!cleanId) return; // ป้องกันข้อมูลที่ไม่มีรหัส ID ทับแถวว่าง
+      if (!cleanId) return;
 
       let fileUrl = "";
-
-      // สร้างไฟล์ PDF ลง Google Drive (ถ้ามีการอัปโหลดแนบมา)
       if (item.pdfBase64 && item.pdfFileName) {
         try {
           const folder = DriveApp.getFolderById(FOLDER_ID);
@@ -153,7 +776,6 @@ function doPost(e) {
         }
       }
 
-      // ค้นหาแถวเดิมหลังจากได้รับ Lock แล้ว (0-based index ใน values)
       let matchIdx = -1;
       for (let i = 1; i < values.length; i++) {
         if (String(values[i][0] || "").trim() === cleanId) {
@@ -162,51 +784,68 @@ function doPost(e) {
         }
       }
 
-      const timestamp = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+      const oldObj = {};
+      if (matchIdx !== -1) {
+        headers.forEach((h, idx) => {
+          oldObj[h] = formatAuditCell(values[matchIdx][idx], tz);
+        });
+      }
 
-      // เตรียมข้อมูลให้ตรงตำแหน่งหัวคอลัมน์จริงในชีต
+      const timestamp = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+      const newObj = {};
+
       const rowData = headers.map((header, colIdx) => {
+        let cellVal;
         switch (header) {
-          case "ID": return cleanId;
-          case "Main_Category": return sanitizeText(item.mainCategory) || "";
-          case "Sub_Category": return sanitizeText(item.subCategory) || "";
-          case "Project_Activity": return sanitizeText(item.projectActivity) || "-";
-          case "Project_Name": return sanitizeText(item.projectName) || "-";
-          case "Location": return sanitizeText(item.location) || "-";
-          case "Start_Date": return item.startDate || "-";
-          case "End_Date": return item.endDate || "-";
-          case "Target_People": return toSafeNumber(item.targetPeople);
-          case "Passed_People": return toSafeNumber(item.passedPeople);
-          case "Approved_Budget": return toSafeNumber(item.approvedBudget);
-          case "Used_Budget": return toSafeNumber(item.usedBudget);
-          case "Operation_Status": return item.operationStatus || "";
-          case "Payment_Status": return item.paymentStatus || "";
+          case "ID": cellVal = cleanId; break;
+          case "Main_Category": cellVal = sanitizeText(item.mainCategory) || ""; break;
+          case "Sub_Category": cellVal = sanitizeText(item.subCategory) || ""; break;
+          case "Project_Activity": cellVal = sanitizeText(item.projectActivity) || "-"; break;
+          case "Project_Name": cellVal = sanitizeText(item.projectName) || "-"; break;
+          case "Location": cellVal = sanitizeText(item.location) || "-"; break;
+          case "Start_Date": cellVal = item.startDate || "-"; break;
+          case "End_Date": cellVal = item.endDate || "-"; break;
+          case "Target_People": cellVal = toSafeNumber(item.targetPeople); break;
+          case "Passed_People": cellVal = toSafeNumber(item.passedPeople); break;
+          case "Approved_Budget": cellVal = toSafeNumber(item.approvedBudget); break;
+          case "Used_Budget": cellVal = toSafeNumber(item.usedBudget); break;
+          case "Operation_Status": cellVal = item.operationStatus || ""; break;
+          case "Payment_Status": cellVal = item.paymentStatus || ""; break;
           case "Evidence_File":
             if (fileUrl !== "") {
-              return fileUrl;
+              cellVal = fileUrl;
             } else if (matchIdx !== -1 && evidenceColIdx !== -1) {
-              // คงลิงก์ไฟล์หลักฐานเดิมไว้เมื่อไม่ได้อัปโหลดไฟล์ใหม่
-              return values[matchIdx][evidenceColIdx] || "";
+              cellVal = values[matchIdx][evidenceColIdx] || "";
+            } else {
+              cellVal = "";
             }
-            return "";
-          case "Last_Updated": return timestamp;
+            break;
+          case "Last_Updated": cellVal = timestamp; break;
           case "Project_Level":
             if (item.projectLevel !== undefined && item.projectLevel !== null && String(item.projectLevel).trim() !== "") {
-              return sanitizeText(String(item.projectLevel).trim());
+              cellVal = sanitizeText(String(item.projectLevel).trim());
             } else if (matchIdx !== -1 && projectLevelColIdx !== -1) {
-              return values[matchIdx][projectLevelColIdx] || "";
+              cellVal = values[matchIdx][projectLevelColIdx] || "";
+            } else {
+              cellVal = "";
             }
-            return "";
+            break;
           case "Training_Level":
             if (item.trainingLevel !== undefined && item.trainingLevel !== null && String(item.trainingLevel).trim() !== "") {
-              return sanitizeText(String(item.trainingLevel).trim());
+              cellVal = sanitizeText(String(item.trainingLevel).trim());
             } else if (matchIdx !== -1 && trainingLevelColIdx !== -1) {
-              return values[matchIdx][trainingLevelColIdx] || "";
+              cellVal = values[matchIdx][trainingLevelColIdx] || "";
+            } else {
+              cellVal = "";
             }
-            return "";
+            break;
+          case "Updated_By": cellVal = actorLabel; break;
           default:
-            return (matchIdx !== -1 && values[matchIdx][colIdx] !== undefined) ? values[matchIdx][colIdx] : "";
+            cellVal = (matchIdx !== -1 && values[matchIdx][colIdx] !== undefined) ? values[matchIdx][colIdx] : "";
+            break;
         }
+        newObj[header] = String(cellVal === null || cellVal === undefined ? "" : cellVal).trim();
+        return cellVal;
       });
 
       if (matchIdx !== -1) {
@@ -214,12 +853,34 @@ function doPost(e) {
         if (matchIdx < initialRowCount) {
           updatedRowIndices.add(matchIdx);
         } else {
-          // กรณีมี ID ซ้ำภายในไฟล์ Batch เดียวกัน ให้ทับในคิวแถวใหม่เลย
           rowsToAppend[matchIdx - initialRowCount] = rowData;
         }
+        const diffStr = computeProjectDiff(oldObj, newObj);
+        auditEntries.push({
+          timestamp: timestamp,
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: isBatch ? "BATCH_IMPORT" : "UPDATE",
+          projectId: cleanId,
+          mainCategory: newObj.Main_Category || "",
+          subCategory: newObj.Sub_Category || "",
+          changedFields: diffStr || "บันทึกซ้ำ (ไม่มีค่าเปลี่ยนแปลง)"
+        });
       } else {
         values.push(rowData);
         rowsToAppend.push(rowData);
+        auditEntries.push({
+          timestamp: timestamp,
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: isBatch ? "BATCH_IMPORT" : "CREATE",
+          projectId: cleanId,
+          mainCategory: newObj.Main_Category || "",
+          subCategory: newObj.Sub_Category || "",
+          changedFields: `สร้างโครงการใหม่ (${newObj.Sub_Category || '-'}, งบอนุมัติ ${toSafeNumber(item.approvedBudget).toLocaleString()} บาท)`
+        });
       }
 
       processedCount++;
@@ -227,28 +888,28 @@ function doPost(e) {
 
     items.forEach(item => processSingleItem(item));
 
-    // เขียนแถวเดิมที่มีการแก้ไขกลับลงชีต
     updatedRowIndices.forEach(idx => {
       sheet.getRange(idx + 1, 1, 1, headers.length).setValues([values[idx]]);
     });
 
-    // เขียนแถวใหม่ทั้งหมดรวดเดียวใน 1 คำสั่ง (ลดเวลาถือ Lock ลงมาก)
     if (rowsToAppend.length > 0) {
       sheet.getRange(initialRowCount + 1, 1, rowsToAppend.length, headers.length).setValues(rowsToAppend);
     }
 
-    // 🌟 บังคับให้ Google Sheets บันทึกลงไฟล์จริงทันทีก่อนปลดล็อกให้คนถัดไป
+    appendAuditLogs(ss, auditEntries);
     SpreadsheetApp.flush();
 
     if (isBatch) {
       return createJsonResponse({
         status: 'success',
-        message: `นำเข้าข้อมูล ${processedCount} รายการสำเร็จ`
+        message: `นำเข้าข้อมูล ${processedCount} รายการสำเร็จ`,
+        updatedBy: actorLabel
       });
     } else {
       return createJsonResponse({
         status: 'success',
-        message: 'บันทึกข้อมูลเรียบร้อยแล้ว'
+        message: 'บันทึกข้อมูลเรียบร้อยแล้ว',
+        updatedBy: actorLabel
       });
     }
 
