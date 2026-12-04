@@ -12,6 +12,19 @@ const SLIDING_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000; // ต่ออา�
 const DATA_CACHE_PREFIX = "SRTD_DATA_V1_";
 const DATA_CACHE_TTL_SEC = 60;
 const DATA_CACHE_CHUNK_SIZE = 85000;
+const TRAINEES_DB_NAME = "SRTD_Trainees_DB";
+const TRAINEES_PROP_KEY = "TRAINEES_SPREADSHEET_ID";
+const TRAINEES_SALT_PROP_KEY = "TRAINEES_CITIZEN_SALT";
+const TRAINEES_COUNTS_CACHE_KEY = "SRTD_TRAINEE_COUNTS_V1";
+const DELETED_TRAINEES_SHEET_NAME = "Deleted_Trainees";
+const TRAINEES_HEADERS = [
+  "Trainee_ID", "Project_ID", "Prefix", "First_Name", "Last_Name",
+  "Citizen_ID", "Citizen_ID_Hash", "Gender", "Role_Type",
+  "Organization", "Province", "Certificate_No", "Result_Status",
+  "Phone", "Created_At", "Updated_By"
+];
+const DELETED_TRAINEES_HEADERS = ["Deleted_At", "Deleted_By", "Delete_Reason"].concat(TRAINEES_HEADERS);
+const TRAINEE_TEXT_COL_NAMES = ["Trainee_ID", "Project_ID", "Citizen_ID", "Citizen_ID_Hash", "Certificate_No", "Phone"];
 
 // โครงสร้างคอลัมน์มาตรฐาน (Smart Headers)
 const REQUIRED_HEADERS = [
@@ -382,6 +395,450 @@ function computeProjectDiff(oldObj, newObj) {
     }
   });
   return diffs.join(" | ");
+}
+
+// ======================== Separate Trainees DB & PDPA Helpers ========================
+
+function getTraineesSheetNameForProjectId(projectId) {
+  const m = String(projectId || "").trim().match(/NSDF-(\d{2})-/i);
+  return m ? ("Trainees_25" + m[1]) : "Trainees_Other";
+}
+
+function getTraineesFySuffix(projectId) {
+  const m = String(projectId || "").trim().match(/NSDF-(\d{2})-/i);
+  return m ? m[1] : "XX";
+}
+
+function getTraineesCitizenSalt() {
+  const props = PropertiesService.getScriptProperties();
+  let salt = String(props.getProperty(TRAINEES_SALT_PROP_KEY) || "").trim();
+  if (!salt) {
+    salt = Utilities.getUuid() + "-" + Utilities.getUuid();
+    props.setProperty(TRAINEES_SALT_PROP_KEY, salt);
+  }
+  return salt;
+}
+
+function normalizeCitizenId(raw) {
+  const s = String(raw === null || raw === undefined ? "" : raw).trim();
+  if (!s || s === "-") return "";
+  if (/[A-Za-z]/.test(s)) {
+    return s.replace(/[\s\-]/g, "").toUpperCase();
+  }
+  return s.replace(/\D/g, "");
+}
+
+function normalizePhoneText(raw) {
+  const s = String(raw === null || raw === undefined ? "" : raw).trim();
+  if (!s || s === "-") return "";
+  const digits = s.replace(/\D/g, "");
+  return digits || s;
+}
+
+function hashCitizenId(cleanId) {
+  const clean = normalizeCitizenId(cleanId);
+  if (!clean) return "";
+  const raw = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    getTraineesCitizenSalt() + ":" + clean.toUpperCase(),
+    Utilities.Charset.UTF_8
+  );
+  return raw.map(b => ("0" + (b & 0xff).toString(16)).slice(-2)).join("");
+}
+
+function maskCitizenId(raw) {
+  const s = normalizeCitizenId(raw);
+  if (!s) return "";
+  if (/^\d{13}$/.test(s)) {
+    return `${s[0]}-${s.slice(1, 3)}xx-xxxxx-${s.slice(10, 12)}-${s[12]}`;
+  }
+  if (s.length >= 5) {
+    return `${s.slice(0, 2)}${"x".repeat(s.length - 4)}${s.slice(-2)}`;
+  }
+  return "x".repeat(s.length);
+}
+
+function maskPhone(raw) {
+  const s = String(raw === null || raw === undefined ? "" : raw).trim();
+  if (!s || s === "-") return "";
+  const digits = s.replace(/\D/g, "");
+  if (digits.length >= 7) {
+    return `${digits.slice(0, 3)}-xxx-${digits.slice(-4)}`;
+  }
+  if (digits.length >= 4) {
+    return `xx-xxx-${digits.slice(-2)}`;
+  }
+  return "xxx";
+}
+
+function isMaskedPlaceholder(val) {
+  const s = String(val || "").trim();
+  return Boolean(s && /[xX*]{2,}/.test(s));
+}
+
+function formatTraineeTextColumns(sheet, headers, startRow, numRows) {
+  if (!sheet || !headers || numRows <= 0) return;
+  TRAINEE_TEXT_COL_NAMES.forEach(colName => {
+    const colIdx = headers.indexOf(colName);
+    if (colIdx !== -1) {
+      sheet.getRange(startRow, colIdx + 1, numRows, 1).setNumberFormat("@");
+    }
+  });
+}
+
+function ensureSheetHeaders(sheet, requiredHeaders) {
+  let vals = sheet.getDataRange().getValues();
+  let headers = vals.length > 0 ? vals[0].map(h => String(h || "").trim()) : [];
+  if (headers.length === 0 || headers[0] === "") {
+    sheet.getRange(1, 1, 1, requiredHeaders.length).setValues([requiredHeaders]);
+    headers = requiredHeaders.slice();
+  } else {
+    const missing = requiredHeaders.filter(h => headers.indexOf(h) === -1);
+    if (missing.length > 0) {
+      sheet.getRange(1, headers.length + 1, 1, missing.length).setValues([missing]);
+      headers = headers.concat(missing);
+    }
+  }
+  return headers;
+}
+
+function getTraineesSpreadsheet(createIfMissing) {
+  const props = PropertiesService.getScriptProperties();
+  const savedId = String(props.getProperty(TRAINEES_PROP_KEY) || "").trim();
+  if (savedId) {
+    try {
+      const ssById = SpreadsheetApp.openById(savedId);
+      if (ssById) return ssById;
+    } catch (e) {}
+  }
+
+  try {
+    const folder = DriveApp.getFolderById(FOLDER_ID);
+    const files = folder.getFilesByName(TRAINEES_DB_NAME);
+    while (files.hasNext()) {
+      const file = files.next();
+      if (!file.isTrashed()) {
+        const fid = file.getId();
+        props.setProperty(TRAINEES_PROP_KEY, fid);
+        return SpreadsheetApp.openById(fid);
+      }
+    }
+  } catch (e) {}
+
+  if (!createIfMissing) return null;
+
+  const newSs = SpreadsheetApp.create(TRAINEES_DB_NAME);
+  const firstSheet = newSs.getSheets()[0];
+  firstSheet.setName("Trainees_2570");
+  firstSheet.getRange(1, 1, 1, TRAINEES_HEADERS.length).setValues([TRAINEES_HEADERS]);
+  formatTraineeTextColumns(firstSheet, TRAINEES_HEADERS, 1, 1);
+
+  try {
+    const file = DriveApp.getFileById(newSs.getId());
+    const targetFolder = DriveApp.getFolderById(FOLDER_ID);
+    file.moveTo(targetFolder);
+  } catch (e) {}
+
+  props.setProperty(TRAINEES_PROP_KEY, newSs.getId());
+  return newSs;
+}
+
+function initTraineesSpreadsheet() {
+  const tSs = getTraineesSpreadsheet(true);
+  Logger.log("Trainees DB ready: " + tSs.getId() + " (" + tSs.getUrl() + ")");
+  return { id: tSs.getId(), url: tSs.getUrl(), name: tSs.getName() };
+}
+
+function getOrCreateTraineesSheet(tSs, sheetName) {
+  const sheet = getOrCreateSheet(tSs, sheetName, TRAINEES_HEADERS);
+  ensureSheetHeaders(sheet, TRAINEES_HEADERS);
+  return sheet;
+}
+
+function getOrCreateDeletedTraineesSheet(tSs) {
+  const sheet = getOrCreateSheet(tSs, DELETED_TRAINEES_SHEET_NAME, DELETED_TRAINEES_HEADERS);
+  ensureSheetHeaders(sheet, DELETED_TRAINEES_HEADERS);
+  return sheet;
+}
+
+function invalidateTraineeCountsCache() {
+  try {
+    CacheService.getScriptCache().remove(TRAINEES_COUNTS_CACHE_KEY);
+  } catch (e) {}
+}
+
+function findProjectRecordInDataSheet(ss, projectId) {
+  const cleanId = String(projectId || "").trim();
+  if (!cleanId) return null;
+  const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return null;
+  const headers = values[0].map(h => String(h || "").trim());
+  const mainIdx = headers.indexOf("Main_Category");
+  const subIdx = headers.indexOf("Sub_Category");
+  const passedIdx = headers.indexOf("Passed_People");
+  for (let r = 1; r < values.length; r++) {
+    if (String(values[r][0] || "").trim() === cleanId) {
+      return {
+        sheet: sheet,
+        headers: headers,
+        rowIdx: r,
+        mainCategory: mainIdx !== -1 ? String(values[r][mainIdx] || "").trim() : "",
+        subCategory: subIdx !== -1 ? String(values[r][subIdx] || "").trim() : "",
+        passedPeople: passedIdx !== -1 ? toSafeNumber(values[r][passedIdx]) : 0
+      };
+    }
+  }
+  return null;
+}
+
+function updateProjectPassedPeopleInDataSheet(ss, projectId, newPassedCount, actorLabel) {
+  const rec = findProjectRecordInDataSheet(ss, projectId);
+  if (!rec) return { found: false };
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const passedIdx = rec.headers.indexOf("Passed_People");
+  const lastUpdIdx = rec.headers.indexOf("Last_Updated");
+  const updByIdx = rec.headers.indexOf("Updated_By");
+  const nextPassed = toSafeNumber(newPassedCount);
+  if (passedIdx !== -1) rec.sheet.getRange(rec.rowIdx + 1, passedIdx + 1).setValue(nextPassed);
+  if (lastUpdIdx !== -1) rec.sheet.getRange(rec.rowIdx + 1, lastUpdIdx + 1).setValue(nowStr);
+  if (updByIdx !== -1 && actorLabel) rec.sheet.getRange(rec.rowIdx + 1, updByIdx + 1).setValue(actorLabel);
+  invalidateDataCache();
+  return {
+    found: true,
+    oldPassed: rec.passedPeople,
+    newPassed: nextPassed,
+    lastUpdated: nowStr,
+    mainCategory: rec.mainCategory,
+    subCategory: rec.subCategory
+  };
+}
+
+function countProjectTraineesInSheet(sheet, projectId) {
+  if (!sheet || sheet.getLastRow() <= 1) return { total: 0, passed: 0 };
+  const cleanId = String(projectId || "").trim();
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const pidIdx = headers.indexOf("Project_ID");
+  const resIdx = headers.indexOf("Result_Status");
+  if (pidIdx === -1) return { total: 0, passed: 0 };
+  let total = 0;
+  let passed = 0;
+  for (let r = 1; r < values.length; r++) {
+    if (String(values[r][pidIdx] || "").trim() === cleanId) {
+      total++;
+      const status = resIdx !== -1 ? String(values[r][resIdx] || "").trim() : "";
+      if (!status || status === "ผ่านการอบรม") passed++;
+    }
+  }
+  return { total: total, passed: passed };
+}
+
+function computeTraineeDedupKey(citizenHash, firstName, lastName) {
+  const h = String(citizenHash || "").trim();
+  if (h) return "H:" + h;
+  const f = String(firstName || "").trim().toLowerCase();
+  const l = String(lastName || "").trim().toLowerCase();
+  if (!f && !l) return "";
+  return "N:" + f + "|" + l;
+}
+
+function generateNextTraineeIdFactory(sheet, fySuffix) {
+  let maxSeq = 0;
+  if (sheet && sheet.getLastRow() > 1) {
+    const colA = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+    for (let i = 0; i < colA.length; i++) {
+      const m = String(colA[i][0] || "").trim().match(/^TR-[^-]+-(\d+)$/i);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxSeq) maxSeq = n;
+      }
+    }
+  }
+  return function nextId() {
+    maxSeq++;
+    const padded = ("000000" + maxSeq).slice(-6);
+    return `TR-${fySuffix}-${padded}`;
+  };
+}
+
+function serializeTraineeRow(row, headers, wantReveal, tz) {
+  const obj = {};
+  headers.forEach((h, idx) => {
+    if (!h) return;
+    let val = row[idx];
+    if (val instanceof Date) {
+      val = Utilities.formatDate(val, tz, h === "Created_At" ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd");
+    }
+    obj[h] = val === null || val === undefined ? "" : String(val).trim();
+  });
+  const rawCid = obj["Citizen_ID"] || "";
+  const rawPhone = obj["Phone"] || "";
+  return {
+    traineeId: obj["Trainee_ID"] || "",
+    projectId: obj["Project_ID"] || "",
+    prefix: obj["Prefix"] || "",
+    firstName: obj["First_Name"] || "",
+    lastName: obj["Last_Name"] || "",
+    citizenId: wantReveal ? rawCid : maskCitizenId(rawCid),
+    hasCitizenId: Boolean(rawCid),
+    gender: obj["Gender"] || "",
+    roleType: obj["Role_Type"] || "",
+    organization: obj["Organization"] || "",
+    province: obj["Province"] || "",
+    certificateNo: obj["Certificate_No"] || "",
+    resultStatus: obj["Result_Status"] || "ผ่านการอบรม",
+    phone: wantReveal ? rawPhone : maskPhone(rawPhone),
+    createdAt: obj["Created_At"] || "",
+    updatedBy: obj["Updated_By"] || ""
+  };
+}
+
+function backupTraineeRowsToDeleted(tSs, headers, rowsList, actorLabel, reason) {
+  if (!rowsList || rowsList.length === 0) return;
+  const delSheet = getOrCreateDeletedTraineesSheet(tSs);
+  const delHeaders = delSheet.getRange(1, 1, 1, delSheet.getLastColumn()).getValues()[0].map(h => String(h || "").trim());
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const outRows = rowsList.map(row => {
+    const srcMap = {};
+    headers.forEach((h, idx) => { srcMap[h] = row[idx]; });
+    return delHeaders.map(dh => {
+      if (dh === "Deleted_At") return nowStr;
+      if (dh === "Deleted_By") return actorLabel || "";
+      if (dh === "Delete_Reason") return reason || "";
+      return Object.prototype.hasOwnProperty.call(srcMap, dh) ? srcMap[dh] : "";
+    });
+  });
+  const startRow = delSheet.getLastRow() + 1;
+  formatTraineeTextColumns(delSheet, delHeaders, startRow, outRows.length);
+  delSheet.getRange(startRow, 1, outRows.length, delHeaders.length).setValues(outRows);
+}
+
+function cascadeRenameProjectTrainees(oldProjectId, newProjectId, actorLabel) {
+  const oldId = String(oldProjectId || "").trim();
+  const newId = String(newProjectId || "").trim();
+  if (!oldId || !newId || oldId === newId) return 0;
+  const tSs = getTraineesSpreadsheet(false);
+  if (!tSs) return 0;
+  const srcName = getTraineesSheetNameForProjectId(oldId);
+  const dstName = getTraineesSheetNameForProjectId(newId);
+  const srcSheet = tSs.getSheetByName(srcName);
+  if (!srcSheet || srcSheet.getLastRow() <= 1) return 0;
+  const srcValues = srcSheet.getDataRange().getValues();
+  const srcHeaders = srcValues[0].map(h => String(h || "").trim());
+  const pidIdx = srcHeaders.indexOf("Project_ID");
+  const updIdx = srcHeaders.indexOf("Updated_By");
+  if (pidIdx === -1) return 0;
+
+  let movedCount = 0;
+  if (srcName === dstName) {
+    for (let r = 1; r < srcValues.length; r++) {
+      if (String(srcValues[r][pidIdx] || "").trim() === oldId) {
+        srcSheet.getRange(r + 1, pidIdx + 1).setNumberFormat("@").setValue(newId);
+        if (updIdx !== -1 && actorLabel) srcSheet.getRange(r + 1, updIdx + 1).setValue(actorLabel);
+        movedCount++;
+      }
+    }
+  } else {
+    const dstSheet = getOrCreateTraineesSheet(tSs, dstName);
+    const dstHeaders = ensureSheetHeaders(dstSheet, TRAINEES_HEADERS);
+    const matchedRows = [];
+    const deleteRowIndices = [];
+    for (let r = 1; r < srcValues.length; r++) {
+      if (String(srcValues[r][pidIdx] || "").trim() === oldId) {
+        const srcMap = {};
+        srcHeaders.forEach((h, idx) => { srcMap[h] = srcValues[r][idx]; });
+        srcMap["Project_ID"] = newId;
+        if (actorLabel) srcMap["Updated_By"] = actorLabel;
+        matchedRows.push(dstHeaders.map(dh => Object.prototype.hasOwnProperty.call(srcMap, dh) ? srcMap[dh] : ""));
+        deleteRowIndices.push(r + 1);
+      }
+    }
+    if (matchedRows.length > 0) {
+      const startRow = dstSheet.getLastRow() + 1;
+      formatTraineeTextColumns(dstSheet, dstHeaders, startRow, matchedRows.length);
+      dstSheet.getRange(startRow, 1, matchedRows.length, dstHeaders.length).setValues(matchedRows);
+      for (let i = deleteRowIndices.length - 1; i >= 0; i--) {
+        srcSheet.deleteRow(deleteRowIndices[i]);
+      }
+      movedCount = matchedRows.length;
+    }
+  }
+  if (movedCount > 0) {
+    SpreadsheetApp.flush();
+    invalidateTraineeCountsCache();
+  }
+  return movedCount;
+}
+
+function cascadeDeleteProjectTrainees(projectId, actorLabel, reason) {
+  const cleanId = String(projectId || "").trim();
+  if (!cleanId) return 0;
+  const tSs = getTraineesSpreadsheet(false);
+  if (!tSs) return 0;
+  const srcSheet = tSs.getSheetByName(getTraineesSheetNameForProjectId(cleanId));
+  if (!srcSheet || srcSheet.getLastRow() <= 1) return 0;
+  const values = srcSheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const pidIdx = headers.indexOf("Project_ID");
+  if (pidIdx === -1) return 0;
+  const rowsToBackup = [];
+  const rowNumsToDelete = [];
+  for (let r = 1; r < values.length; r++) {
+    if (String(values[r][pidIdx] || "").trim() === cleanId) {
+      rowsToBackup.push(values[r]);
+      rowNumsToDelete.push(r + 1);
+    }
+  }
+  if (rowsToBackup.length === 0) return 0;
+  backupTraineeRowsToDeleted(tSs, headers, rowsToBackup, actorLabel, "ลบพร้อมโครงการ: " + (reason || "ไม่ระบุเหตุผล"));
+  for (let i = rowNumsToDelete.length - 1; i >= 0; i--) {
+    srcSheet.deleteRow(rowNumsToDelete[i]);
+  }
+  SpreadsheetApp.flush();
+  invalidateTraineeCountsCache();
+  return rowsToBackup.length;
+}
+
+function cascadeRestoreProjectTrainees(projectId) {
+  const cleanId = String(projectId || "").trim();
+  if (!cleanId) return 0;
+  const tSs = getTraineesSpreadsheet(false);
+  if (!tSs) return 0;
+  const delSheet = tSs.getSheetByName(DELETED_TRAINEES_SHEET_NAME);
+  if (!delSheet || delSheet.getLastRow() <= 1) return 0;
+  const values = delSheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const pidIdx = headers.indexOf("Project_ID");
+  const reasonIdx = headers.indexOf("Delete_Reason");
+  if (pidIdx === -1 || reasonIdx === -1) return 0;
+
+  const dstSheet = getOrCreateTraineesSheet(tSs, getTraineesSheetNameForProjectId(cleanId));
+  const dstHeaders = ensureSheetHeaders(dstSheet, TRAINEES_HEADERS);
+  const restoredRows = [];
+  const delRowNums = [];
+  for (let r = 1; r < values.length; r++) {
+    const rPid = String(values[r][pidIdx] || "").trim();
+    const rReason = String(values[r][reasonIdx] || "").trim();
+    if (rPid === cleanId && rReason.indexOf("ลบพร้อมโครงการ:") === 0) {
+      const srcMap = {};
+      headers.forEach((h, idx) => { srcMap[h] = values[r][idx]; });
+      restoredRows.push(dstHeaders.map(dh => Object.prototype.hasOwnProperty.call(srcMap, dh) ? srcMap[dh] : ""));
+      delRowNums.push(r + 1);
+    }
+  }
+  if (restoredRows.length === 0) return 0;
+  const startRow = dstSheet.getLastRow() + 1;
+  formatTraineeTextColumns(dstSheet, dstHeaders, startRow, restoredRows.length);
+  dstSheet.getRange(startRow, 1, restoredRows.length, dstHeaders.length).setValues(restoredRows);
+  for (let i = delRowNums.length - 1; i >= 0; i--) {
+    delSheet.deleteRow(delRowNums[i]);
+  }
+  SpreadsheetApp.flush();
+  invalidateTraineeCountsCache();
+  return restoredRows.length;
 }
 
 // ======================== HTTP Endpoints ========================
@@ -852,6 +1309,9 @@ function doPost(e) {
         deletedInfo.sheet.appendRow(backupRow);
         sheet.deleteRow(matchIdx + 1);
 
+        let deletedTraineesCount = 0;
+        try { deletedTraineesCount = cascadeDeleteProjectTrainees(projectId, actorLabel, reason); } catch (err) {}
+
         appendAuditLogs(ss, [{
           timestamp: nowStr,
           username: user.username,
@@ -861,7 +1321,7 @@ function doPost(e) {
           projectId: projectId,
           mainCategory: oldMain,
           subCategory: oldSub,
-          changedFields: `ลบรายการโครงการ (${oldSub || oldMain || '-'}, งบอนุมัติ ${toSafeNumber(rowObj["Approved_Budget"]).toLocaleString()} บาท) | เหตุผล: ${reason} [สำรองไว้ในชีต ${DELETED_SHEET_NAME}]`
+          changedFields: `ลบรายการโครงการ (${oldSub || oldMain || '-'}, งบอนุมัติ ${toSafeNumber(rowObj["Approved_Budget"]).toLocaleString()} บาท) | เหตุผล: ${reason} [สำรองไว้ในชีต ${DELETED_SHEET_NAME}]${deletedTraineesCount > 0 ? ` + สำรองรายชื่อผู้ผ่านอบรม ${deletedTraineesCount} คน` : ''}`
         }]);
         SpreadsheetApp.flush();
         invalidateDataCache();
@@ -1025,6 +1485,9 @@ function doPost(e) {
         dataSheet.appendRow(restoredRow);
         deletedSheet.deleteRow(matchRowIdx + 1);
 
+        let restoredTraineesCount = 0;
+        try { restoredTraineesCount = cascadeRestoreProjectTrainees(projectId); } catch (err) {}
+
         appendAuditLogs(ss, [{
           timestamp: nowStr,
           username: user.username,
@@ -1034,7 +1497,7 @@ function doPost(e) {
           projectId: projectId,
           mainCategory: oldMain,
           subCategory: oldSub,
-          changedFields: `กู้คืนโครงการจากถังขยะ (เคยลบเมื่อ ${rowObj["Deleted_At"] || '-'})`
+          changedFields: `กู้คืนโครงการจากถังขยะ (เคยลบเมื่อ ${rowObj["Deleted_At"] || '-'})${restoredTraineesCount > 0 ? ` + กู้คืนรายชื่อผู้ผ่านอบรม ${restoredTraineesCount} คน` : ''}`
         }]);
 
         SpreadsheetApp.flush();
@@ -1042,8 +1505,581 @@ function doPost(e) {
 
         return createJsonResponse({
           status: 'success',
-          message: `กู้คืนโครงการ "${projectId}" กลับเข้าสู่ตารางหลักเรียบร้อยแล้ว`,
+          message: `กู้คืนโครงการ "${projectId}"${restoredTraineesCount > 0 ? ` พร้อมรายชื่อผู้ผ่านอบรม ${restoredTraineesCount} คน` : ''} กลับเข้าสู่ตารางหลักเรียบร้อยแล้ว`,
           restoredItem: restoredObj
+        });
+      });
+    }
+
+    // 7.8 ดึงยอดจำนวนรายชื่อผู้ผ่านการอบรมต่อโครงการ (getTraineeCounts — Read-Only + แคช 60 วินาที)
+    if (action === "getTraineeCounts") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนดูข้อมูลรายชื่อผู้ผ่านการอบรม' });
+      }
+      const cache = CacheService.getScriptCache();
+      try {
+        const cached = cache.get(TRAINEES_COUNTS_CACHE_KEY);
+        if (cached) {
+          return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+        }
+      } catch (e) {}
+
+      const counts = {};
+      const tSs = getTraineesSpreadsheet(false);
+      if (tSs) {
+        const sheets = tSs.getSheets();
+        sheets.forEach(sh => {
+          const sName = sh.getName();
+          if (sName.indexOf("Trainees_") !== 0 || sh.getLastRow() <= 1) return;
+          const values = sh.getDataRange().getValues();
+          const headers = values[0].map(h => String(h || "").trim());
+          const pidIdx = headers.indexOf("Project_ID");
+          const resIdx = headers.indexOf("Result_Status");
+          if (pidIdx === -1) return;
+          for (let r = 1; r < values.length; r++) {
+            const pid = String(values[r][pidIdx] || "").trim();
+            if (!pid) continue;
+            if (!counts[pid]) counts[pid] = { total: 0, passed: 0 };
+            counts[pid].total++;
+            const st = resIdx !== -1 ? String(values[r][resIdx] || "").trim() : "";
+            if (!st || st === "ผ่านการอบรม") counts[pid].passed++;
+          }
+        });
+      }
+      const outJson = JSON.stringify({ status: 'success', counts: counts });
+      try { if (outJson.length < 95000) cache.put(TRAINEES_COUNTS_CACHE_KEY, outJson, DATA_CACHE_TTL_SEC); } catch (e) {}
+      return ContentService.createTextOutput(outJson).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 7.9 ดึงรายชื่อผู้ผ่านการอบรมของโครงการ (listProjectTrainees — Lazy Load + PDPA Masking)
+    if (action === "listProjectTrainees") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนดูรายชื่อผู้ผ่านการอบรม' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      if (!projectId) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการ' });
+      }
+      const proj = findProjectRecordInDataSheet(ss, projectId);
+      if (!proj) {
+        return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+      }
+      const canView = (user.role === "ADMIN" || user.role === "EXECUTIVE" || canUserAccessScope(user, proj.mainCategory, proj.subCategory));
+      if (!canView) {
+        return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์ดูรายชื่อของ ${proj.subCategory || proj.mainCategory || 'โครงการนี้'}` });
+      }
+      const canEdit = (user.role === "ADMIN" || (user.role === "STAFF" && canUserAccessScope(user, proj.mainCategory, proj.subCategory)));
+      const wantReveal = Boolean(payload && payload.revealSensitive) && canEdit;
+
+      const items = [];
+      let totalCount = 0;
+      let passedCount = 0;
+      const tSs = getTraineesSpreadsheet(false);
+      if (tSs) {
+        const sheet = tSs.getSheetByName(getTraineesSheetNameForProjectId(projectId));
+        if (sheet && sheet.getLastRow() > 1) {
+          const tz = Session.getScriptTimeZone();
+          const values = sheet.getDataRange().getValues();
+          const headers = values[0].map(h => String(h || "").trim());
+          const pidIdx = headers.indexOf("Project_ID");
+          if (pidIdx !== -1) {
+            for (let r = 1; r < values.length; r++) {
+              if (String(values[r][pidIdx] || "").trim() === projectId) {
+                const ser = serializeTraineeRow(values[r], headers, wantReveal, tz);
+                items.push(ser);
+                totalCount++;
+                if (!ser.resultStatus || ser.resultStatus === "ผ่านการอบรม") passedCount++;
+              }
+            }
+          }
+        }
+      }
+
+      if (wantReveal && payload && (payload.auditReason === "EXPORT" || payload.auditReason === "REVEAL")) {
+        const isExport = payload.auditReason === "EXPORT";
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: isExport ? "EXPORT_TRAINEES" : "VIEW_SENSITIVE_TRAINEES",
+          projectId: projectId,
+          mainCategory: proj.mainCategory,
+          subCategory: proj.subCategory,
+          changedFields: isExport
+            ? `Export รายชื่อผู้ผ่านการอบรม ${items.length} คน (รวมข้อมูลเลขบัตร/เบอร์โทร)`
+            : `เปิดดูเลขบัตรประชาชน 13 หลัก/เบอร์โทรแบบไม่ปิดบัง (${items.length} รายชื่อ)`
+        }]);
+        SpreadsheetApp.flush();
+      }
+
+      return createJsonResponse({
+        status: 'success',
+        projectId: projectId,
+        projectPassedPeople: proj.passedPeople,
+        items: items,
+        summary: { total: totalCount, passed: passedCount },
+        canEdit: canEdit,
+        revealed: wantReveal
+      });
+    }
+
+    // 7.10 นำเข้ารายชื่อผู้ผ่านการอบรมแบบกลุ่ม (saveTraineesBatch — Write Lock)
+    if (action === "saveTraineesBatch") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนนำเข้ารายชื่อ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่สามารถนำเข้าหรือแก้ไขรายชื่อได้' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      const rawItems = (payload && Array.isArray(payload.items)) ? payload.items : [];
+      if (!projectId) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการ' });
+      }
+      if (rawItems.length === 0) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรายชื่อที่จะนำเข้า' });
+      }
+
+      return withWriteLock(() => {
+        const proj = findProjectRecordInDataSheet(ss, projectId);
+        if (!proj) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+        }
+        if (!canUserAccessScope(user, proj.mainCategory, proj.subCategory)) {
+          return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์แก้ไขรายชื่อของ ${proj.subCategory || proj.mainCategory}` });
+        }
+
+        const tSs = getTraineesSpreadsheet(true);
+        const sheetName = getTraineesSheetNameForProjectId(projectId);
+        const sheet = getOrCreateTraineesSheet(tSs, sheetName);
+        const headers = ensureSheetHeaders(sheet, TRAINEES_HEADERS);
+        const mode = String(payload.mode || "append").trim().toLowerCase();
+        const skipDuplicates = payload.skipDuplicates !== false;
+        const syncPassedPeople = Boolean(payload.syncPassedPeople);
+        const actorLabel = `${user.displayName} (${user.username})`;
+        const tz = Session.getScriptTimeZone();
+        const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+
+        let replacedCount = 0;
+        if (mode === "replace" && sheet.getLastRow() > 1) {
+          const allVals = sheet.getDataRange().getValues();
+          const pidIdx = headers.indexOf("Project_ID");
+          const rowsToDel = [];
+          const rowNums = [];
+          for (let r = 1; r < allVals.length; r++) {
+            if (String(allVals[r][pidIdx] || "").trim() === projectId) {
+              rowsToDel.push(allVals[r]);
+              rowNums.push(r + 1);
+            }
+          }
+          if (rowsToDel.length > 0) {
+            backupTraineeRowsToDeleted(tSs, headers, rowsToDel, actorLabel, "แทนที่รายชื่อทั้งหมดจากการนำเข้าใหม่");
+            for (let i = rowNums.length - 1; i >= 0; i--) {
+              sheet.deleteRow(rowNums[i]);
+            }
+            replacedCount = rowsToDel.length;
+          }
+        }
+
+        const existingKeys = new Set();
+        if (skipDuplicates && sheet.getLastRow() > 1) {
+          const curVals = sheet.getDataRange().getValues();
+          const pidIdx = headers.indexOf("Project_ID");
+          const hashIdx = headers.indexOf("Citizen_ID_Hash");
+          const fnIdx = headers.indexOf("First_Name");
+          const lnIdx = headers.indexOf("Last_Name");
+          for (let r = 1; r < curVals.length; r++) {
+            if (String(curVals[r][pidIdx] || "").trim() === projectId) {
+              const k = computeTraineeDedupKey(
+                hashIdx !== -1 ? curVals[r][hashIdx] : "",
+                fnIdx !== -1 ? curVals[r][fnIdx] : "",
+                lnIdx !== -1 ? curVals[r][lnIdx] : ""
+              );
+              if (k) existingKeys.add(k);
+            }
+          }
+        }
+
+        const nextTraineeId = generateNextTraineeIdFactory(sheet, getTraineesFySuffix(projectId));
+        const rowsToAppend = [];
+        let skippedDuplicateCount = 0;
+
+        rawItems.forEach(item => {
+          const firstName = sanitizeText(String(item.firstName || "").trim());
+          const lastName = sanitizeText(String(item.lastName || "").trim());
+          if (!firstName && !lastName) return;
+          const cleanCid = isMaskedPlaceholder(item.citizenId) ? "" : normalizeCitizenId(item.citizenId);
+          const cidHash = hashCitizenId(cleanCid);
+          const dedupKey = computeTraineeDedupKey(cidHash, firstName, lastName);
+          if (skipDuplicates && dedupKey && existingKeys.has(dedupKey)) {
+            skippedDuplicateCount++;
+            return;
+          }
+          if (dedupKey) existingKeys.add(dedupKey);
+
+          const cleanPhone = isMaskedPlaceholder(item.phone) ? "" : normalizePhoneText(item.phone);
+          const rowMap = {
+            Trainee_ID: nextTraineeId(),
+            Project_ID: projectId,
+            Prefix: String(item.prefix || "").trim(),
+            First_Name: firstName,
+            Last_Name: lastName,
+            Citizen_ID: cleanCid,
+            Citizen_ID_Hash: cidHash,
+            Gender: String(item.gender || "").trim(),
+            Role_Type: String(item.roleType || "").trim(),
+            Organization: sanitizeText(String(item.organization || "").trim()),
+            Province: sanitizeText(String(item.province || "").trim()),
+            Certificate_No: String(item.certificateNo || "").trim(),
+            Result_Status: String(item.resultStatus || "").trim() || "ผ่านการอบรม",
+            Phone: cleanPhone,
+            Created_At: nowStr,
+            Updated_By: actorLabel
+          };
+          rowsToAppend.push(headers.map(h => Object.prototype.hasOwnProperty.call(rowMap, h) ? rowMap[h] : ""));
+        });
+
+        if (rowsToAppend.length > 0) {
+          const startRow = sheet.getLastRow() + 1;
+          formatTraineeTextColumns(sheet, headers, startRow, rowsToAppend.length);
+          sheet.getRange(startRow, 1, rowsToAppend.length, headers.length).setValues(rowsToAppend);
+        }
+
+        const summary = countProjectTraineesInSheet(sheet, projectId);
+        let syncedLastUpdated = "";
+        if (syncPassedPeople) {
+          const syncRes = updateProjectPassedPeopleInDataSheet(ss, projectId, summary.passed, actorLabel);
+          syncedLastUpdated = syncRes.lastUpdated || "";
+        }
+
+        appendAuditLogs(ss, [{
+          timestamp: nowStr,
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "IMPORT_TRAINEES",
+          projectId: projectId,
+          mainCategory: proj.mainCategory,
+          subCategory: proj.subCategory,
+          changedFields: `นำเข้ารายชื่อสำเร็จ ${rowsToAppend.length} คน (โหมด: ${mode === 'replace' ? `แทนที่ของเดิม ${replacedCount} คน` : 'เพิ่มต่อ'}, ข้ามซ้ำ ${skippedDuplicateCount} คน | รวมในโครงการ ${summary.total} คน, ผ่าน ${summary.passed} คน)${syncPassedPeople ? ` [ซิงก์ Passed_People=${summary.passed}]` : ''}`
+        }]);
+
+        SpreadsheetApp.flush();
+        invalidateTraineeCountsCache();
+
+        return createJsonResponse({
+          status: 'success',
+          message: `นำเข้ารายชื่อสำเร็จ ${rowsToAppend.length} คน${skippedDuplicateCount > 0 ? ` (ข้ามรายการซ้ำ ${skippedDuplicateCount} คน)` : ''}`,
+          insertedCount: rowsToAppend.length,
+          skippedDuplicateCount: skippedDuplicateCount,
+          replacedCount: replacedCount,
+          summary: summary,
+          syncedPassedPeople: syncPassedPeople,
+          passedPeople: syncPassedPeople ? summary.passed : proj.passedPeople,
+          lastUpdated: syncedLastUpdated,
+          updatedBy: actorLabel
+        });
+      });
+    }
+
+    // 7.11 เพิ่ม/แก้ไขรายชื่อรายบุคคล (saveSingleTrainee — Write Lock)
+    if (action === "saveSingleTrainee") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกรายชื่อ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่สามารถแก้ไขรายชื่อได้' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      const tItem = (payload && payload.item && typeof payload.item === "object") ? payload.item : null;
+      if (!projectId || !tItem) {
+        return createJsonResponse({ status: 'error', message: 'ข้อมูลไม่ครบถ้วน' });
+      }
+      const firstName = sanitizeText(String(tItem.firstName || "").trim());
+      const lastName = sanitizeText(String(tItem.lastName || "").trim());
+      if (!firstName && !lastName) {
+        return createJsonResponse({ status: 'error', message: 'กรุณากรอกชื่อหรือนามสกุล' });
+      }
+
+      return withWriteLock(() => {
+        const proj = findProjectRecordInDataSheet(ss, projectId);
+        if (!proj) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+        }
+        if (!canUserAccessScope(user, proj.mainCategory, proj.subCategory)) {
+          return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์แก้ไขรายชื่อของ ${proj.subCategory || proj.mainCategory}` });
+        }
+
+        const tSs = getTraineesSpreadsheet(true);
+        const sheet = getOrCreateTraineesSheet(tSs, getTraineesSheetNameForProjectId(projectId));
+        const headers = ensureSheetHeaders(sheet, TRAINEES_HEADERS);
+        const values = sheet.getDataRange().getValues();
+        const tidIdx = headers.indexOf("Trainee_ID");
+        const pidIdx = headers.indexOf("Project_ID");
+        const cidIdx = headers.indexOf("Citizen_ID");
+        const hashIdx = headers.indexOf("Citizen_ID_Hash");
+        const phoneIdx = headers.indexOf("Phone");
+        const createdIdx = headers.indexOf("Created_At");
+        const fnIdx = headers.indexOf("First_Name");
+        const lnIdx = headers.indexOf("Last_Name");
+
+        const traineeId = String(tItem.traineeId || "").trim();
+        let matchRowIdx = -1;
+        if (traineeId) {
+          for (let r = 1; r < values.length; r++) {
+            if (String(values[r][tidIdx] || "").trim() === traineeId && String(values[r][pidIdx] || "").trim() === projectId) {
+              matchRowIdx = r;
+              break;
+            }
+          }
+          if (matchRowIdx === -1) {
+            return createJsonResponse({ status: 'error', message: `ไม่พบข้อมูลรายชื่อ "${traineeId}" ในโครงการนี้` });
+          }
+        }
+
+        const actorLabel = `${user.displayName} (${user.username})`;
+        const tz = Session.getScriptTimeZone();
+        const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+
+        let cleanCid = "";
+        let cidHash = "";
+        if (matchRowIdx !== -1 && isMaskedPlaceholder(tItem.citizenId)) {
+          cleanCid = String(values[matchRowIdx][cidIdx] || "").trim();
+          cidHash = String(values[matchRowIdx][hashIdx] || "").trim() || hashCitizenId(cleanCid);
+        } else {
+          cleanCid = isMaskedPlaceholder(tItem.citizenId) ? "" : normalizeCitizenId(tItem.citizenId);
+          cidHash = hashCitizenId(cleanCid);
+        }
+
+        let cleanPhone = "";
+        if (matchRowIdx !== -1 && isMaskedPlaceholder(tItem.phone)) {
+          cleanPhone = String(values[matchRowIdx][phoneIdx] || "").trim();
+        } else {
+          cleanPhone = isMaskedPlaceholder(tItem.phone) ? "" : normalizePhoneText(tItem.phone);
+        }
+
+        const dedupKey = computeTraineeDedupKey(cidHash, firstName, lastName);
+        if (dedupKey && !payload.allowDuplicate) {
+          for (let r = 1; r < values.length; r++) {
+            if (r === matchRowIdx) continue;
+            if (String(values[r][pidIdx] || "").trim() !== projectId) continue;
+            const otherKey = computeTraineeDedupKey(
+              hashIdx !== -1 ? values[r][hashIdx] : "",
+              fnIdx !== -1 ? values[r][fnIdx] : "",
+              lnIdx !== -1 ? values[r][lnIdx] : ""
+            );
+            if (otherKey && otherKey === dedupKey) {
+              return createJsonResponse({
+                status: 'error',
+                message: `พบรายชื่อหรือเลขบัตรประชาชนนี้ซ้ำในโครงการ "${projectId}" แล้ว`
+              });
+            }
+          }
+        }
+
+        const finalTraineeId = matchRowIdx !== -1
+          ? traineeId
+          : generateNextTraineeIdFactory(sheet, getTraineesFySuffix(projectId))();
+        const createdAtVal = matchRowIdx !== -1 && createdIdx !== -1
+          ? (values[matchRowIdx][createdIdx] || nowStr)
+          : nowStr;
+
+        const rowMap = {
+          Trainee_ID: finalTraineeId,
+          Project_ID: projectId,
+          Prefix: String(tItem.prefix || "").trim(),
+          First_Name: firstName,
+          Last_Name: lastName,
+          Citizen_ID: cleanCid,
+          Citizen_ID_Hash: cidHash,
+          Gender: String(tItem.gender || "").trim(),
+          Role_Type: String(tItem.roleType || "").trim(),
+          Organization: sanitizeText(String(tItem.organization || "").trim()),
+          Province: sanitizeText(String(tItem.province || "").trim()),
+          Certificate_No: String(tItem.certificateNo || "").trim(),
+          Result_Status: String(tItem.resultStatus || "").trim() || "ผ่านการอบรม",
+          Phone: cleanPhone,
+          Created_At: createdAtVal,
+          Updated_By: actorLabel
+        };
+        const rowArr = headers.map(h => Object.prototype.hasOwnProperty.call(rowMap, h) ? rowMap[h] : "");
+        const targetRowNum = matchRowIdx !== -1 ? (matchRowIdx + 1) : (sheet.getLastRow() + 1);
+        formatTraineeTextColumns(sheet, headers, targetRowNum, 1);
+        sheet.getRange(targetRowNum, 1, 1, headers.length).setValues([rowArr]);
+
+        const summary = countProjectTraineesInSheet(sheet, projectId);
+        let syncedLastUpdated = "";
+        if (payload.syncPassedPeople) {
+          const syncRes = updateProjectPassedPeopleInDataSheet(ss, projectId, summary.passed, actorLabel);
+          syncedLastUpdated = syncRes.lastUpdated || "";
+        }
+
+        appendAuditLogs(ss, [{
+          timestamp: nowStr,
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: matchRowIdx !== -1 ? "UPDATE_TRAINEE" : "CREATE_TRAINEE",
+          projectId: projectId,
+          mainCategory: proj.mainCategory,
+          subCategory: proj.subCategory,
+          changedFields: `${matchRowIdx !== -1 ? 'แก้ไข' : 'เพิ่ม'}รายชื่อ ${rowMap.Prefix}${firstName} ${lastName} (${finalTraineeId}, ผล: ${rowMap.Result_Status})`
+        }]);
+
+        SpreadsheetApp.flush();
+        invalidateTraineeCountsCache();
+
+        return createJsonResponse({
+          status: 'success',
+          message: matchRowIdx !== -1 ? 'แก้ไขข้อมูลรายชื่อเรียบร้อยแล้ว' : 'เพิ่มรายชื่อผู้ผ่านการอบรมเรียบร้อยแล้ว',
+          traineeId: finalTraineeId,
+          summary: summary,
+          passedPeople: payload.syncPassedPeople ? summary.passed : proj.passedPeople,
+          lastUpdated: syncedLastUpdated,
+          updatedBy: actorLabel
+        });
+      });
+    }
+
+    // 7.12 ลบรายชื่อรายบุคคล (deleteTrainee — สำรองไว้ใน Deleted_Trainees)
+    if (action === "deleteTrainee") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนลบรายชื่อ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่สามารถลบรายชื่อได้' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      const traineeId = String((payload && payload.traineeId) || "").trim();
+      const reason = sanitizeText((payload && payload.reason) || "").trim() || "ลบรายชื่อออกจากโครงการ";
+      if (!projectId || !traineeId) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการหรือรหัสรายชื่อ' });
+      }
+
+      return withWriteLock(() => {
+        const proj = findProjectRecordInDataSheet(ss, projectId);
+        if (!proj) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+        }
+        if (!canUserAccessScope(user, proj.mainCategory, proj.subCategory)) {
+          return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์ลบรายชื่อของ ${proj.subCategory || proj.mainCategory}` });
+        }
+        const tSs = getTraineesSpreadsheet(false);
+        if (!tSs) {
+          return createJsonResponse({ status: 'error', message: 'ยังไม่มีฐานข้อมูลรายชื่อในระบบ' });
+        }
+        const sheet = tSs.getSheetByName(getTraineesSheetNameForProjectId(projectId));
+        if (!sheet || sheet.getLastRow() <= 1) {
+          return createJsonResponse({ status: 'error', message: 'ไม่พบรายชื่อในโครงการนี้' });
+        }
+        const values = sheet.getDataRange().getValues();
+        const headers = values[0].map(h => String(h || "").trim());
+        const tidIdx = headers.indexOf("Trainee_ID");
+        const pidIdx = headers.indexOf("Project_ID");
+        const fnIdx = headers.indexOf("First_Name");
+        const lnIdx = headers.indexOf("Last_Name");
+        let matchRowIdx = -1;
+        for (let r = 1; r < values.length; r++) {
+          if (String(values[r][tidIdx] || "").trim() === traineeId && String(values[r][pidIdx] || "").trim() === projectId) {
+            matchRowIdx = r;
+            break;
+          }
+        }
+        if (matchRowIdx === -1) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบรายชื่อ "${traineeId}" ในโครงการนี้` });
+        }
+
+        const actorLabel = `${user.displayName} (${user.username})`;
+        const fullName = `${fnIdx !== -1 ? values[matchRowIdx][fnIdx] : ''} ${lnIdx !== -1 ? values[matchRowIdx][lnIdx] : ''}`.trim();
+        backupTraineeRowsToDeleted(tSs, headers, [values[matchRowIdx]], actorLabel, reason);
+        sheet.deleteRow(matchRowIdx + 1);
+
+        const summary = countProjectTraineesInSheet(sheet, projectId);
+        let syncedLastUpdated = "";
+        if (payload.syncPassedPeople) {
+          const syncRes = updateProjectPassedPeopleInDataSheet(ss, projectId, summary.passed, actorLabel);
+          syncedLastUpdated = syncRes.lastUpdated || "";
+        }
+
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "DELETE_TRAINEE",
+          projectId: projectId,
+          mainCategory: proj.mainCategory,
+          subCategory: proj.subCategory,
+          changedFields: `ลบรายชื่อ ${fullName || traineeId} (${traineeId}) | เหตุผล: ${reason} [สำรองไว้ใน Deleted_Trainees]`
+        }]);
+
+        SpreadsheetApp.flush();
+        invalidateTraineeCountsCache();
+
+        return createJsonResponse({
+          status: 'success',
+          message: `ลบรายชื่อ "${fullName || traineeId}" เรียบร้อยแล้ว`,
+          summary: summary,
+          passedPeople: payload.syncPassedPeople ? summary.passed : proj.passedPeople,
+          lastUpdated: syncedLastUpdated,
+          updatedBy: actorLabel
+        });
+      });
+    }
+
+    // 7.13 ซิงก์จำนวนผู้ผ่านการอบรมจากรายชื่อเข้าชีตหลัก Data (syncProjectPassedPeople — Write Lock)
+    if (action === "syncProjectPassedPeople") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนซิงก์ยอดผู้ผ่านการอบรม' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่สามารถอัปเดตยอดโครงการได้' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      if (!projectId) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการ' });
+      }
+
+      return withWriteLock(() => {
+        const proj = findProjectRecordInDataSheet(ss, projectId);
+        if (!proj) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+        }
+        if (!canUserAccessScope(user, proj.mainCategory, proj.subCategory)) {
+          return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์แก้ไขโครงการของ ${proj.subCategory || proj.mainCategory}` });
+        }
+        const tSs = getTraineesSpreadsheet(false);
+        const sheet = tSs ? tSs.getSheetByName(getTraineesSheetNameForProjectId(projectId)) : null;
+        const summary = countProjectTraineesInSheet(sheet, projectId);
+        const actorLabel = `${user.displayName} (${user.username})`;
+        const syncRes = updateProjectPassedPeopleInDataSheet(ss, projectId, summary.passed, actorLabel);
+
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "UPDATE",
+          projectId: projectId,
+          mainCategory: proj.mainCategory,
+          subCategory: proj.subCategory,
+          changedFields: `ซิงก์ยอดผู้ผ่านอบรมจากทะเบียนรายชื่อ: "${syncRes.oldPassed}" → "${summary.passed}" คน`
+        }]);
+
+        SpreadsheetApp.flush();
+        invalidateTraineeCountsCache();
+
+        return createJsonResponse({
+          status: 'success',
+          message: `อัปเดตจำนวนผู้ผ่านการอบรมของ ${projectId} เป็น ${summary.passed} คนเรียบร้อยแล้ว`,
+          passedPeople: summary.passed,
+          summary: summary,
+          lastUpdated: syncRes.lastUpdated,
+          updatedBy: actorLabel
         });
       });
     }
@@ -1201,6 +2237,7 @@ function doPost(e) {
     const updatedRowIndices = new Set();
     const rowsToAppend = [];
     const auditEntries = [];
+    const renamedPairs = [];
     const actorLabel = `${user.displayName} (${user.username})`;
     let processedCount = 0;
     let lastSavedTimestamp = "";
@@ -1227,7 +2264,11 @@ function doPost(e) {
       }
 
       const origId = String(item.originalProjectId || "").trim();
-      const lookupId = (origId && origId !== cleanId) ? origId : cleanId;
+      const isRename = Boolean(origId && origId !== cleanId);
+      const lookupId = isRename ? origId : cleanId;
+      if (isRename) {
+        renamedPairs.push({ from: origId, to: cleanId });
+      }
       let matchIdx = -1;
       for (let i = 1; i < values.length; i++) {
         if (String(values[i][0] || "").trim() === lookupId) {
@@ -1348,6 +2389,10 @@ function doPost(e) {
     if (rowsToAppend.length > 0) {
       sheet.getRange(initialRowCount + 1, 1, rowsToAppend.length, headers.length).setValues(rowsToAppend);
     }
+
+    renamedPairs.forEach(pair => {
+      try { cascadeRenameProjectTrainees(pair.from, pair.to, actorLabel); } catch (err) {}
+    });
 
     appendAuditLogs(ss, auditEntries);
     SpreadsheetApp.flush();
