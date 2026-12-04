@@ -980,7 +980,7 @@
         <div id="legacyAssocMigrateBanner" class="hidden bg-amber-50 border border-amber-300 text-amber-950 p-3.5 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs sm:text-sm no-print">
             <div class="flex items-center gap-2">
                 <span class="text-lg">🔄</span>
-                <span>พบข้อมูลโครงการใน Google Sheet จำนวน <b id="legacyAssocMigrateCount">0</b> รายการ ที่ยังใช้ชื่อสมาคมกีฬาแบบเดิม (6 สมาคม) — กดเพื่ออัปเดตให้ตรงตามรายชื่อปัจจุบัน (93 สมาคม)</span>
+                <span>พบข้อมูลโครงการใน Google Sheet จำนวน <b id="legacyAssocMigrateCount">0</b> รายการ ที่ยังใช้ชื่อสมาคมกีฬาแบบเดิม — กดเพื่ออัปเดตให้ตรงตามรายชื่อปัจจุบัน (94 สมาคม)</span>
             </div>
             <button type="button" id="btnRunLegacyAssocMigrate" onclick="runLegacyAssocMigrationFromUI()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow-xs transition whitespace-nowrap shrink-0">
                 ✨ อัปเดตชื่อสมาคมใน Google Sheet
@@ -1425,28 +1425,65 @@
 
         <!-- TAB 2: ANALYTICS -->
         <section id="tab-analytics" class="hidden space-y-6">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 print:grid-cols-2">
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center">
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-3">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div>
-                        <p class="text-sm text-gray-500 font-medium">อัตราการเบิกจ่ายงบประมาณรวม (<span class="analytics-year-label">ทุกปีงบประมาณ</span>)</p>
-                        <h3 id="analytics-budget-percent" class="text-3xl font-bold text-blue-600 mt-1">0%</h3>
+                        <h2 class="text-lg sm:text-xl font-bold text-blue-900 flex items-center gap-2">
+                            📈 วิเคราะห์โครงการและเปรียบเทียบงบประมาณ (<span class="analytics-year-label">ทุกปีงบประมาณ</span>)
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-0.5">สรุปประสิทธิผลการเบิกจ่าย ผู้ผ่านการอบรม แนวโน้มข้ามปี และรายการแจ้งเตือนรายโครงการ</p>
                     </div>
-                    <div class="text-4xl opacity-80">💰</div>
-                </div>
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center">
-                    <div>
-                        <p class="text-sm text-gray-500 font-medium">อัตราความสำเร็จผู้ผ่านการอบรม (<span class="analytics-year-label">ทุกปีงบประมาณ</span>)</p>
-                        <h3 id="analytics-people-percent" class="text-3xl font-bold text-green-600 mt-1">0%</h3>
-                    </div>
-                    <div class="text-4xl opacity-80">👥</div>
+                    <div id="analyticsYearPills" class="flex flex-wrap gap-1.5 no-print"></div>
                 </div>
             </div>
 
-            <!-- 🌟 กราฟเปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 – 2571) 🌟 -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 w-full print:break-inside-avoid">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                    <h3 class="font-bold text-blue-900 flex items-center gap-2">📊 เปรียบเทียบงบประมาณรายปีงบประมาณ (พ.ศ. 2569 – 2571)</h3>
-                    <span id="year-compare-summary" class="text-xs text-gray-500">ข้อมูลเปรียบเทียบรวมทั้งระบบ</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:grid-cols-2">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 border-l-4 border-l-blue-600 flex flex-col justify-between">
+                    <div class="flex justify-between items-start gap-2">
+                        <span class="text-xs font-medium text-gray-500">💰 อัตราเบิกจ่ายงบประมาณ</span>
+                        <span class="text-lg opacity-80">💳</span>
+                    </div>
+                    <h3 id="analytics-budget-percent" class="text-2xl sm:text-3xl font-bold text-blue-700 mt-1 tabular-nums">0%</h3>
+                    <p id="analytics-budget-sub" class="text-[11px] text-gray-500 mt-1 tabular-nums">ใช้จริง 0 / 0 ฿</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 border-l-4 border-l-emerald-500 flex flex-col justify-between">
+                    <div class="flex justify-between items-start gap-2">
+                        <span class="text-xs font-medium text-gray-500">👥 อัตราผู้ผ่านการอบรม</span>
+                        <span class="text-lg opacity-80">🎓</span>
+                    </div>
+                    <h3 id="analytics-people-percent" class="text-2xl sm:text-3xl font-bold text-emerald-700 mt-1 tabular-nums">0%</h3>
+                    <p id="analytics-people-sub" class="text-[11px] text-gray-500 mt-1 tabular-nums">ผ่าน 0 / 0 คน</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 border-l-4 border-l-indigo-600 flex flex-col justify-between">
+                    <div class="flex justify-between items-start gap-2">
+                        <span class="text-xs font-medium text-gray-500">📁 โครงการในช่วงที่เลือก</span>
+                        <span class="text-lg opacity-80">📊</span>
+                    </div>
+                    <h3 id="analytics-project-count" class="text-2xl sm:text-3xl font-bold text-indigo-800 mt-1 tabular-nums">0 โครงการ</h3>
+                    <p id="analytics-project-sub" class="text-[11px] text-gray-500 mt-1 tabular-nums">เสร็จสิ้น 0 | ดำเนินงาน 0</p>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 border-l-4 border-l-amber-500 flex flex-col justify-between">
+                    <div class="flex justify-between items-start gap-2">
+                        <span class="text-xs font-medium text-gray-500">⚠️ รายการต้องเฝ้าระวัง</span>
+                        <span class="text-lg opacity-80">🔔</span>
+                    </div>
+                    <h3 id="analytics-alert-count" class="text-2xl sm:text-3xl font-bold text-amber-700 mt-1 tabular-nums">0 รายการ</h3>
+                    <p id="analytics-alert-sub" class="text-[11px] text-gray-500 mt-1 tabular-nums">เลยกำหนด 0 | ส่งกลับ 0 | เกินงบ 0</p>
+                </div>
+            </div>
+
+            <!-- 🌟 กราฟเปรียบเทียบข้ามปีงบประมาณ (พ.ศ. 2569 – 2571) 🌟 -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 w-full print:break-inside-avoid">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 class="font-bold text-blue-900 flex items-center gap-2">📊 เปรียบเทียบข้ามปีงบประมาณ (พ.ศ. 2569 – 2571)</h3>
+                        <span id="year-compare-summary" class="text-xs text-gray-500">ข้อมูลเปรียบเทียบรวมทั้งระบบ</span>
+                    </div>
+                    <div class="inline-flex bg-gray-100 p-1 rounded-lg border border-gray-200 text-xs font-semibold no-print self-start lg:self-auto">
+                        <button type="button" id="btn-ycmp-budget" onclick="setAnalyticsYearCompareMode('budget')" class="px-3 py-1.5 rounded-md bg-white text-blue-900 shadow-xs font-bold transition">💰 งบประมาณ</button>
+                        <button type="button" id="btn-ycmp-people" onclick="setAnalyticsYearCompareMode('people')" class="px-3 py-1.5 rounded-md text-gray-600 hover:text-blue-900 transition">👥 บุคลากร</button>
+                        <button type="button" id="btn-ycmp-projects" onclick="setAnalyticsYearCompareMode('projects')" class="px-3 py-1.5 rounded-md text-gray-600 hover:text-blue-900 transition">📁 โครงการ</button>
+                    </div>
                 </div>
                 <div class="relative h-64 flex justify-center"><canvas id="yearCompareChart"></canvas></div>
             </div>
@@ -1499,23 +1536,32 @@
 
         <!-- 🌟 TAB 4: MAP DASHBOARD (แผนที่งบประมาณ) -->
         <section id="tab-map" class="hidden space-y-6">
-            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row justify-between items-center gap-4">
-                <h2 class="text-lg font-bold text-blue-900 flex items-center gap-2">
-                    🗺️ แผนที่วิเคราะห์การกระจายตัวของงบประมาณระดับประเทศ
-                </h2>
-                <div class="flex items-center gap-3 w-full md:w-auto">
-                    <label class="text-sm font-medium text-gray-600 hidden sm:block">มิติการแสดงผล:</label>
-                    <select id="mapDataSelector" onchange="changeMapMode()" class="w-full md:w-auto border-2 border-blue-200 rounded-lg px-4 py-2 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-blue-50 font-bold text-blue-900 shadow-sm transition hover:bg-blue-100 cursor-pointer">
-                        <option value="count">📊 ความหนาแน่นของโครงการ</option>
-                        <option value="budget">💰 เม็ดเงินงบประมาณอนุมัติ</option>
-                    </select>
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-3">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-lg sm:text-xl font-bold text-blue-900 flex items-center gap-2">
+                                🗺️ แผนที่วิเคราะห์การกระจายตัวของงบประมาณระดับประเทศ
+                            </h2>
+                            <span id="mapScopeBadge" class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold">ทุกปีงบประมาณ</span>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-0.5">ชี้ที่จังหวัดบนแผนที่เพื่อดูจำนวนโครงการและยอดงบประมาณอนุมัติรายพื้นที่</p>
+                    </div>
+                    <div class="flex items-center gap-2.5 w-full lg:w-auto">
+                        <label class="text-xs sm:text-sm font-medium text-gray-600 hidden sm:block whitespace-nowrap">มิติการแสดงผล:</label>
+                        <select id="mapDataSelector" onchange="changeMapMode()" class="w-full lg:w-auto border border-blue-200 rounded-lg px-3.5 py-2 text-xs sm:text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-blue-50 font-bold text-blue-900 shadow-xs transition hover:bg-blue-100 cursor-pointer">
+                            <option value="count">📊 ความหนาแน่นของโครงการ</option>
+                            <option value="budget">💰 เม็ดเงินงบประมาณอนุมัติ</option>
+                        </select>
+                    </div>
                 </div>
+                <div id="mapYearPills" class="flex flex-wrap gap-1.5 pt-2 border-t border-gray-100 no-print"></div>
             </div>
 
             <!-- จัดเรียงลำดับ Grid (Responsive Order) -->
             <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
                 <!-- คอนเทนเนอร์แสดงแผนที่ -->
-                <div class="order-2 lg:order-1 lg:col-span-3 bg-white p-4 rounded-xl shadow-sm border border-gray-100 relative">
+                <div class="order-2 lg:order-1 lg:col-span-3 bg-white p-4 rounded-xl shadow-sm border border-gray-200 relative">
                     <div id="map-container" class="w-full h-[500px] sm:h-[600px] rounded-lg z-0 relative">
                         <div id="map-legend" class="info-legend absolute bottom-5 right-5 z-[400] pointer-events-none"></div>
                     </div>
@@ -1523,17 +1569,20 @@
                 
                 <!-- กล่องข้อความด้านข้าง Summary & Top5 -->
                 <div class="order-1 lg:order-2 space-y-4">
-                    <div class="bg-indigo-50 p-5 rounded-xl border border-indigo-100 shadow-sm">
-                        <h3 class="font-bold text-indigo-900 mb-3 border-b border-indigo-200 pb-2">📍 สรุปพิกัดบนแผนที่</h3>
-                        <div class="space-y-3 text-sm text-gray-700">
+                    <div class="bg-white p-5 rounded-xl border border-gray-200 border-l-4 border-l-indigo-600 shadow-sm">
+                        <div class="flex items-center justify-between gap-2 mb-3 border-b border-gray-100 pb-2">
+                            <h3 class="font-bold text-indigo-900">📍 สรุปพิกัดบนแผนที่</h3>
+                            <span id="map-plot-pct" class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold tabular-nums">0%</span>
+                        </div>
+                        <div class="space-y-2.5 text-sm text-gray-700 tabular-nums">
                             <div class="flex justify-between"><span>พล็อตสำเร็จ:</span> <span id="map-plot-count" class="font-bold text-indigo-700">0 โครงการ</span></div>
                             <div class="flex justify-between"><span>งบที่พล็อตได้:</span> <span id="map-plot-budget" class="font-bold text-indigo-700">0 บาท</span></div>
                         </div>
                     </div>
                     
                     <!-- กล่อง 5 อันดับสูงสุด (Leaderboard) -->
-                    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm mt-4">
-                        <h3 id="top5-title" class="font-bold text-gray-800 mb-3 border-b border-gray-300 pb-2 flex items-center gap-1">
+                    <div class="bg-white p-5 rounded-xl border border-gray-200 border-l-4 border-l-amber-500 shadow-sm">
+                        <h3 id="top5-title" class="font-bold text-gray-800 mb-3 border-b border-gray-100 pb-2 flex items-center gap-1">
                             <span>🏆</span> 5 อันดับสูงสุด
                         </h3>
                         <div id="top5-list" class="space-y-3">
@@ -1541,12 +1590,12 @@
                         </div>
                     </div>
 
-                    <div class="bg-gray-50 p-5 rounded-xl border border-gray-200 shadow-sm">
-                        <h3 class="font-bold text-gray-800 mb-3 border-b border-gray-300 pb-2 flex items-center gap-1">
-                            <span>🌍</span> โครงการต่างประเทศ / ไม่ระบุ
+                    <div class="bg-white p-5 rounded-xl border border-gray-200 border-l-4 border-l-slate-400 shadow-sm">
+                        <h3 class="font-bold text-gray-800 mb-2 border-b border-gray-100 pb-2 flex items-center gap-1">
+                            <span>🌍</span> ต่างประเทศ / ไม่ระบุจังหวัด
                         </h3>
                         <p class="text-xs text-gray-500 mb-3">ข้อมูลที่ไม่สามารถจับคู่พิกัดจังหวัดได้ (เช่น แข่งขันต่างประเทศ, สัมมนาออนไลน์)</p>
-                        <div class="space-y-3 text-sm text-gray-700">
+                        <div class="space-y-2 text-sm text-gray-700 tabular-nums">
                             <div class="flex justify-between"><span>จำนวน:</span> <span id="map-unspec-count" class="font-bold text-gray-900">0 โครงการ</span></div>
                             <div class="flex justify-between"><span>งบประมาณ:</span> <span id="map-unspec-budget" class="font-bold text-gray-900">0 บาท</span></div>
                         </div>
@@ -1563,7 +1612,7 @@
                         <h2 class="text-lg sm:text-xl font-bold text-blue-900 flex items-center gap-2">
                             👥 ติดตามความคืบหน้าผู้ประสานงาน 9 ท่าน (<span id="trackerYearLabel">ทุกปีงบประมาณ</span>)
                         </h2>
-                        <p class="text-xs text-gray-500 mt-0.5">ตรวจสอบรายบุคคลเทียบกับ 87 สมาคมกีฬาฯ ว่าใครกรอกแล้วหรือยังค้างสมาคมใด เพื่อใช้อ้างอิงเทียบกับเอกสารกำกับงานของผู้บริหาร</p>
+                        <p class="text-xs text-gray-500 mt-0.5">ตรวจสอบรายบุคคลเทียบกับ <span id="trackerTotalAssocSubtitle">94</span> สมาคมกีฬาฯ พร้อมติดตามรายการเลยกำหนดและงานส่งกลับ</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 no-print">
                         <button type="button" onclick="copyTrackerLineSummary()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5 whitespace-nowrap">
@@ -1588,23 +1637,23 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div class="bg-gradient-to-br from-blue-900 to-blue-800 text-white p-4 rounded-xl shadow-sm">
                         <div class="text-xs text-blue-200 font-medium">🏅 กรอกข้อมูลแล้วทั้งหมด</div>
-                        <div id="tracker-kpi-coverage" class="text-2xl font-bold mt-1">0 / 87 สมาคม</div>
-                        <div id="tracker-kpi-coverage-sub" class="text-xs text-yellow-300 font-semibold mt-0.5">คิดเป็น 0%</div>
+                        <div id="tracker-kpi-coverage" class="text-2xl font-bold mt-1 tabular-nums">0 / 94 สมาคม</div>
+                        <div id="tracker-kpi-coverage-sub" class="text-xs text-yellow-300 font-semibold mt-0.5 tabular-nums">คิดเป็น 0%</div>
                     </div>
                     <div class="bg-rose-50 border border-rose-200 p-4 rounded-xl shadow-sm">
                         <div class="text-xs text-rose-700 font-semibold">🔴 สมาคมที่ยังไม่กรอก (0 โครงการ)</div>
-                        <div id="tracker-kpi-missing" class="text-2xl font-bold text-rose-700 mt-1">87 สมาคม</div>
+                        <div id="tracker-kpi-missing" class="text-2xl font-bold text-rose-700 mt-1 tabular-nums">94 สมาคม</div>
                         <div id="tracker-kpi-missing-sub" class="text-xs text-rose-600 mt-0.5">ผู้ประสานงานค้าง 9 ท่าน</div>
                     </div>
                     <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl shadow-sm">
                         <div class="text-xs text-emerald-800 font-semibold">📁 โครงการสมาคมกีฬาฯ ทั้งหมด</div>
-                        <div id="tracker-kpi-projects" class="text-2xl font-bold text-emerald-700 mt-1">0 โครงการ</div>
-                        <div id="tracker-kpi-budget-sub" class="text-xs text-emerald-700 mt-0.5">งบอนุมัติรวม: 0 ฿</div>
+                        <div id="tracker-kpi-projects" class="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">0 โครงการ</div>
+                        <div id="tracker-kpi-budget-sub" class="text-xs text-emerald-700 mt-0.5 tabular-nums">งบอนุมัติรวม: 0 ฿</div>
                     </div>
                     <div class="bg-amber-50 border border-amber-200 p-4 rounded-xl shadow-sm">
-                        <div class="text-xs text-amber-800 font-semibold">⚠️ ข้อมูลที่ต้องแก้ไข / ระบุเพิ่ม</div>
-                        <div id="tracker-kpi-alerts" class="text-2xl font-bold text-amber-800 mt-1">0 รายการ</div>
-                        <div id="tracker-kpi-alerts-sub" class="text-xs text-amber-700 mt-0.5">รอระบุ L1–L3: 0 | ส่งกลับ: 0</div>
+                        <div class="text-xs text-amber-800 font-semibold">⚠️ งานค้าง / เลยกำหนด / ส่งกลับ</div>
+                        <div id="tracker-kpi-alerts" class="text-2xl font-bold text-amber-800 mt-1 tabular-nums">0 รายการ</div>
+                        <div id="tracker-kpi-alerts-sub" class="text-xs text-amber-700 mt-0.5 tabular-nums">เลยกำหนด: 0 | ส่งกลับ: 0 | รอ L1–L3: 0</div>
                     </div>
                 </div>
 
@@ -1613,13 +1662,15 @@
                     <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 flex-1">
                         <input type="text" id="trackerSearchInput" oninput="renderCoordinatorTracker()" placeholder="🔍 ค้นหาชื่อผู้ประสานงาน หรือชื่อสมาคมกีฬา..." class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-full sm:w-72 focus:ring-blue-500 focus:border-blue-500 outline-none">
                         <select id="trackerAssocMode" onchange="renderCoordinatorTracker()" class="border border-blue-200 bg-blue-50/70 text-blue-900 font-semibold rounded-lg px-3 py-2 text-sm cursor-pointer">
-                            <option value="all">📋 แสดงสมาคมทั้งหมด (87 สมาคม)</option>
+                            <option value="all">📋 แสดงสมาคมทั้งหมด (94 สมาคม)</option>
                             <option value="missing">🔴 เฉพาะที่ยังไม่กรอก (0 โครงการ)</option>
                             <option value="filled">✅ เฉพาะที่กรอกข้อมูลแล้ว</option>
+                            <option value="alerts">⚠️ เฉพาะสมาคมที่มีงานค้าง/เลยกำหนด/ส่งกลับ</option>
                         </select>
                         <select id="trackerSortMode" onchange="renderCoordinatorTracker()" class="border border-indigo-200 bg-indigo-50/70 text-indigo-900 font-semibold rounded-lg px-3 py-2 text-sm cursor-pointer">
                             <option value="default">เรียงตามลำดับ 1–9</option>
                             <option value="missing_desc">เรียงตามค้างกรอกมากสุดก่อน</option>
+                            <option value="alerts_desc">เรียงตามงานค้าง/แจ้งเตือนมากสุดก่อน</option>
                             <option value="pct_desc">เรียงตาม % ความคืบหน้าสูงสุดก่อน</option>
                             <option value="projects_desc">เรียงตามจำนวนโครงการมากสุดก่อน</option>
                         </select>
@@ -1647,6 +1698,7 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-2 no-print">
                         <button type="button" onclick="loadPersonnelAnalyticsData()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-bold shadow-sm transition whitespace-nowrap">🔄 โหลดข้อมูลล่าสุด</button>
+                        <button type="button" onclick="exportPersonnelExecutivePdf()" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs sm:text-sm font-bold shadow-sm transition whitespace-nowrap">📄 PDF ผู้บริหาร (หน้าใหม่/เดิม)</button>
                         <button type="button" onclick="exportPersonnelByAssocExcel()" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-500 rounded-lg text-xs sm:text-sm font-bold shadow-sm transition whitespace-nowrap">📥 Export สรุปรายสมาคม Excel</button>
                     </div>
                 </div>
@@ -1794,14 +1846,14 @@
 
         <!-- TAB 3: FORM ENTRY -->
         <section id="tab-form" class="hidden">
-            <div class="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-sm border border-gray-100 relative">
-                <div class="flex space-x-4 mb-6 border-b border-gray-200">
+            <div class="max-w-3xl mx-auto bg-white p-4 sm:p-7 rounded-xl shadow-sm border border-gray-200 relative">
+                <div class="flex space-x-4 mb-5 border-b border-gray-200">
                     <button id="btn-mode-single" class="pb-2 border-b-2 border-blue-600 font-bold text-blue-900" onclick="switchFormMode('single')">📝 บันทึกทีละรายการ</button>
                     <button id="btn-mode-batch" class="pb-2 border-b-2 border-transparent text-gray-500 hover:text-blue-600" onclick="switchFormMode('batch')">📁 นำเข้าข้อมูล (Excel)</button>
                 </div>
                 
                 <div id="section-single">
-                    <span id="formStatusBadge" class="absolute top-8 right-8 bg-blue-100 text-blue-700 text-xs font-bold px-3 py-1 rounded-full hidden">ข้อมูลใหม่</span>
+                    <span id="formStatusBadge" class="absolute top-4 sm:top-7 right-4 sm:right-7 bg-blue-100 text-blue-700 text-xs font-bold px-3 py-1 rounded-full hidden">ข้อมูลใหม่</span>
 
                     <div id="formDraftBanner" class="hidden mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div class="text-xs sm:text-sm text-amber-900 font-medium">
@@ -1819,120 +1871,162 @@
                         </div>
                         <button type="button" onclick="document.getElementById('duplicateSourceBanner').classList.add('hidden')" class="text-indigo-500 hover:text-indigo-800 font-bold px-1.5 text-sm leading-none" title="ซ่อนแถบแจ้งเตือน">&times;</button>
                     </div>
+
+                    <!-- ปุ่มทางลัดข้ามหมวด (สะดวกบนมือถือ) -->
+                    <div class="flex flex-wrap gap-1.5 mb-4 pb-3 border-b border-gray-100 text-[11px] font-semibold text-gray-600">
+                        <button type="button" onclick="document.getElementById('form-sec-1')?.scrollIntoView({behavior:'smooth', block:'start'})" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-800 transition">1. ข้อมูลหลัก</button>
+                        <button type="button" onclick="document.getElementById('form-sec-2')?.scrollIntoView({behavior:'smooth', block:'start'})" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-800 transition">2. วัน/สถานที่</button>
+                        <button type="button" onclick="document.getElementById('form-sec-3')?.scrollIntoView({behavior:'smooth', block:'start'})" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-800 transition">3. งบ/เป้าหมาย</button>
+                        <button type="button" onclick="document.getElementById('form-sec-4')?.scrollIntoView({behavior:'smooth', block:'start'})" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-800 transition">4. สถานะ</button>
+                    </div>
                     
-                    <form id="projectForm" class="space-y-6">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">รหัส ID โครงการ <span class="text-red-500">*</span> <span class="text-xs text-gray-500 font-normal">(เลือกปีงบประมาณ และกรอกตัวเลข 5 หลักหลังเครื่องหมาย /)</span></label>
-                            <div class="flex shadow-sm rounded-lg">
-                                <select id="projectIdPrefix" class="inline-flex items-center px-2.5 sm:px-3 rounded-l-lg border border-r-0 border-gray-300 bg-blue-50 text-blue-900 font-mono text-sm sm:text-base font-bold focus:ring-blue-500 focus:border-blue-500 cursor-pointer">
-                                    <option value="NSDF-71-01/">NSDF-71-01/</option>
-                                    <option value="NSDF-70-01/" selected>NSDF-70-01/</option>
-                                    <option value="NSDF-69-01/">NSDF-69-01/</option>
-                                </select>
-                                <input type="text" id="projectIdInput" maxlength="5" minlength="5" pattern="\d{5}" inputmode="numeric" required placeholder="02142" class="flex-1 border border-gray-300 rounded-none rounded-r-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 font-mono text-lg tracking-widest transition-all">
+                    <form id="projectForm" class="space-y-4">
+                        <!-- ส่วนที่ 1: ข้อมูลหลักโครงการ -->
+                        <div id="form-sec-1" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 space-y-4 scroll-mt-24">
+                            <div class="flex items-center gap-2 border-b border-gray-100 pb-2.5">
+                                <span class="w-6 h-6 rounded-full bg-blue-900 text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
+                                <h3 class="font-bold text-blue-950 text-sm sm:text-base">ข้อมูลหลักโครงการและหน่วยงาน</h3>
                             </div>
-                            <p id="idSearchHint" class="text-xs text-emerald-600 mt-1 hidden">✓ พบข้อมูลโครงการเดิมในระบบ (ดึงข้อมูลให้แล้ว)</p>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">รหัส ID โครงการ <span class="text-red-500">*</span> <span class="text-xs text-gray-500 font-normal">(เลือกปีงบประมาณ และกรอกตัวเลข 5 หลักหลังเครื่องหมาย /)</span></label>
+                                <div class="flex shadow-sm rounded-lg">
+                                    <select id="projectIdPrefix" class="inline-flex items-center px-2.5 sm:px-3 rounded-l-lg border border-r-0 border-gray-300 bg-blue-50 text-blue-900 font-mono text-sm sm:text-base font-bold focus:ring-blue-500 focus:border-blue-500 cursor-pointer">
+                                        <option value="NSDF-71-01/">NSDF-71-01/</option>
+                                        <option value="NSDF-70-01/" selected>NSDF-70-01/</option>
+                                        <option value="NSDF-69-01/">NSDF-69-01/</option>
+                                    </select>
+                                    <input type="text" id="projectIdInput" maxlength="5" minlength="5" pattern="\d{5}" inputmode="numeric" required placeholder="02142" class="flex-1 border border-gray-300 rounded-none rounded-r-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 font-mono text-lg tracking-widest transition-all">
+                                </div>
+                                <p id="idSearchHint" class="text-xs text-emerald-600 mt-1 hidden">✓ พบข้อมูลโครงการเดิมในระบบ (ดึงข้อมูลให้แล้ว)</p>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">1. หน่วยงานที่ดำเนินการ (หมวดหมู่หลัก) <span class="text-red-500">*</span></label>
+                                <select id="mainCategory" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all">
+                                    <option value="">-- กรุณาเลือก --</option>
+                                    <option value="การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย">การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย (งบกองทุนฯ)</option>
+                                    <option value="การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย">การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย (งบกองทุนฯ)</option>
+                                </select>
+                            </div>
+                            <div id="subCategoryDiv" class="hidden">
+                                <label id="subCategoryLabel" class="block text-sm font-medium text-gray-700 mb-1">2. หลักสูตร / สมาคม (หมวดหมู่ย่อย) <span class="text-red-500">*</span></label>
+                                <div class="relative">
+                                    <input type="text" id="subCategory" list="subCategoryOptions" required autocomplete="off" class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all" placeholder="คลิกเพื่อเลือก หรือพิมพ์ชื่อหลักสูตรใหม่ได้ทันที...">
+                                    <datalist id="subCategoryOptions"></datalist>
+                                </div>
+                            </div>
+                            <div id="projectLevelsWrapper" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div id="projectLevelDiv">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">3. ระดับโครงการ <span class="text-red-500">*</span></label>
+                                    <select id="projectLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                        <option value="">-- กรุณาเลือกระดับโครงการ --</option>
+                                        <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
+                                        <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
+                                    </select>
+                                </div>
+                                <div id="trainingLevelDiv">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">4. ระดับหลักสูตรการฝึกอบรม <span class="text-red-500">*</span></label>
+                                    <select id="trainingLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                        <option value="">-- กรุณาเลือกระดับหลักสูตร --</option>
+                                        <option value="L1">L1 - ระดับพื้นฐาน (ขั้นต้น / Level 1 / License C / 1 ดาว)</option>
+                                        <option value="L2">L2 - ระดับกลาง (Level 2 / License B / 2 ดาว)</option>
+                                        <option value="L3">L3 - ระดับสูง (Level 3 / License A / 3 ดาว)</option>
+                                        <option value="อื่นๆ">อื่นๆ (ผู้บริหาร / TOECS / World / สัมมนา / เฉพาะทาง)</option>
+                                    </select>
+                                    <p id="trainingLevelHint" class="text-xs mt-1 hidden"></p>
+                                </div>
+                            </div>
+                            <div id="projectActivityDiv" class="hidden">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">5. กิจกรรม</label>
+                                <select id="projectActivity" class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
+                                    <option value="">-- กรุณาเลือกกิจกรรม --</option>
+                                    <option value="อบรมผู้ฝึกสอน">อบรมผู้ฝึกสอน</option>
+                                    <option value="อบรมผู้ตัดสิน">อบรมผู้ตัดสิน</option>
+                                    <option value="ส่งไปต่างประเทศ">ส่งไปต่างประเทศ</option>
+                                    <option value="บุคลากรกีฬาเฉพาะทาง">บุคลากรกีฬาเฉพาะทาง</option>
+                                </select>
+                                <div id="specialistDetailDiv" class="hidden mt-3">
+                                    <label class="block text-sm font-medium text-purple-800 mb-1">ระบุประเภทบุคลากรกีฬาเฉพาะทาง <span class="text-red-500">*</span></label>
+                                    <input type="text" id="specialistDetail" placeholder="เช่น นักวิทยาศาสตร์การกีฬา, นักจัดระดับความพิการ, ผู้บริหารจัดการกีฬา..." class="w-full border border-purple-300 bg-purple-50/40 rounded-lg p-2.5 focus:ring-purple-500 focus:border-purple-500">
+                                </div>
+                            </div>
+                            <div id="projectNameDiv" class="hidden">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">6. ชื่อรายการโครงการย่อย</label>
+                                <input type="text" id="projectName" placeholder="เช่น อบรมผู้ฝึกสอน..." class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
+                            </div>
                         </div>
 
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">1. หน่วยงานที่ดำเนินการ (หมวดหมู่หลัก) <span class="text-red-500">*</span></label>
-                            <select id="mainCategory" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all">
-                                <option value="">-- กรุณาเลือก --</option>
-                                <option value="การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย">การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย (งบกองทุนฯ)</option>
-                                <option value="การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย">การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย (งบกองทุนฯ)</option>
-                            </select>
-                        </div>
-                        <div id="subCategoryDiv" class="hidden">
-                            <label id="subCategoryLabel" class="block text-sm font-medium text-gray-700 mb-1">2. หลักสูตร / สมาคม (หมวดหมู่ย่อย) <span class="text-red-500">*</span></label>
-                            <div class="relative">
-                                <input type="text" id="subCategory" list="subCategoryOptions" required autocomplete="off" class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all" placeholder="คลิกเพื่อเลือก หรือพิมพ์ชื่อหลักสูตรใหม่ได้ทันที...">
-                                <datalist id="subCategoryOptions"></datalist>
-                            </div>
-                        </div>
-                        <div id="projectLevelsWrapper" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div id="projectLevelDiv">
-                                <label class="block text-sm font-medium text-gray-700 mb-1">3. ระดับโครงการ <span class="text-red-500">*</span></label>
-                                <select id="projectLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
-                                    <option value="">-- กรุณาเลือกระดับโครงการ --</option>
-                                    <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
-                                    <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
-                                </select>
-                            </div>
-                            <div id="trainingLevelDiv">
-                                <label class="block text-sm font-medium text-gray-700 mb-1">4. ระดับหลักสูตรการฝึกอบรม <span class="text-red-500">*</span></label>
-                                <select id="trainingLevel" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
-                                    <option value="">-- กรุณาเลือกระดับหลักสูตร --</option>
-                                    <option value="L1">L1 - ระดับพื้นฐาน (ขั้นต้น / Level 1 / License C / 1 ดาว)</option>
-                                    <option value="L2">L2 - ระดับกลาง (Level 2 / License B / 2 ดาว)</option>
-                                    <option value="L3">L3 - ระดับสูง (Level 3 / License A / 3 ดาว)</option>
-                                    <option value="อื่นๆ">อื่นๆ (ผู้บริหาร / TOECS / World / สัมมนา / เฉพาะทาง)</option>
-                                </select>
-                                <p id="trainingLevelHint" class="text-xs mt-1 hidden"></p>
-                            </div>
-                        </div>
-                        <div id="projectActivityDiv" class="hidden">
-                            <label class="block text-sm font-medium text-gray-700 mb-1">5. กิจกรรม</label>
-                            <select id="projectActivity" class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
-                                <option value="">-- กรุณาเลือกกิจกรรม --</option>
-                                <option value="อบรมผู้ฝึกสอน">อบรมผู้ฝึกสอน</option>
-                                <option value="อบรมผู้ตัดสิน">อบรมผู้ตัดสิน</option>
-                                <option value="ส่งไปต่างประเทศ">ส่งไปต่างประเทศ</option>
-                                <option value="บุคลากรกีฬาเฉพาะทาง">บุคลากรกีฬาเฉพาะทาง</option>
-                            </select>
-                            <div id="specialistDetailDiv" class="hidden mt-3">
-                                <label class="block text-sm font-medium text-purple-800 mb-1">ระบุประเภทบุคลากรกีฬาเฉพาะทาง <span class="text-red-500">*</span></label>
-                                <input type="text" id="specialistDetail" placeholder="เช่น นักวิทยาศาสตร์การกีฬา, นักจัดระดับความพิการ, ผู้บริหารจัดการกีฬา..." class="w-full border border-purple-300 bg-purple-50/40 rounded-lg p-2.5 focus:ring-purple-500 focus:border-purple-500">
-                            </div>
-                        </div>
-                        <div id="projectNameDiv" class="hidden">
-                            <label class="block text-sm font-medium text-gray-700 mb-1">6. ชื่อรายการโครงการย่อย</label>
-                            <input type="text" id="projectName" placeholder="เช่น อบรมผู้ฝึกสอน..." class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">สถานที่จัดอบรม</label>
-                            <input type="text" id="location" placeholder="เช่น โรงแรม... หรือ จังหวัด..." class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 bg-blue-50 p-4 rounded-lg border border-blue-100">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เริ่มต้น <span class="text-red-500">*</span></label>
-                                <input type="date" id="startDate" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all">
+                        <!-- ส่วนที่ 2: สถานที่และกำหนดการอบรม -->
+                        <div id="form-sec-2" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 space-y-4 scroll-mt-24">
+                            <div class="flex items-center gap-2 border-b border-gray-100 pb-2.5">
+                                <span class="w-6 h-6 rounded-full bg-indigo-700 text-white text-xs font-bold flex items-center justify-center shrink-0">2</span>
+                                <h3 class="font-bold text-blue-950 text-sm sm:text-base">สถานที่และกำหนดการอบรม</h3>
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">วันที่สิ้นสุด <span class="text-red-500">*</span></label>
-                                <input type="date" id="endDate" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">สถานที่จัดอบรม</label>
+                                <input type="text" id="location" placeholder="เช่น โรงแรม... หรือ จังหวัด..." class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500">
                             </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-blue-50/70 p-4 rounded-lg border border-blue-100">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เริ่มต้น <span class="text-red-500">*</span></label>
+                                    <input type="date" id="startDate" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">วันที่สิ้นสุด <span class="text-red-500">*</span></label>
+                                    <input type="date" id="endDate" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                </div>
+                            </div>
+                            <p id="formFyMismatchHint" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium"></p>
                         </div>
-                        <p id="formFyMismatchHint" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium -mt-3"></p>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">ค่าเป้าหมาย (จำนวนคน) <span class="text-red-500">*</span></label>
-                                <input type="text" inputmode="numeric" id="targetPeople" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input">
+                        <!-- ส่วนที่ 3: เป้าหมายผู้เข้าอบรมและงบประมาณ -->
+                        <div id="form-sec-3" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 space-y-4 scroll-mt-24">
+                            <div class="flex items-center gap-2 border-b border-gray-100 pb-2.5">
+                                <span class="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">3</span>
+                                <h3 class="font-bold text-blue-950 text-sm sm:text-base">เป้าหมายผู้เข้าอบรมและงบประมาณ</h3>
                             </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">จำนวนคนผ่านการอบรม <span class="text-red-500">*</span></label>
-                                <input type="text" inputmode="numeric" id="passedPeople" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">ค่าเป้าหมาย (จำนวนคน) <span class="text-red-500">*</span></label>
+                                    <input type="text" inputmode="numeric" id="targetPeople" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input tabular-nums">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">จำนวนคนผ่านการอบรม <span class="text-red-500">*</span></label>
+                                    <input type="text" inputmode="numeric" id="passedPeople" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input tabular-nums">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">งบประมาณที่อนุมัติ (บาท) <span class="text-red-500">*</span></label>
+                                    <input type="text" inputmode="decimal" id="approvedBudget" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input text-blue-700 font-bold bg-blue-50 tabular-nums">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">งบประมาณที่ใช้จริง (บาท) <span class="text-red-500">*</span></label>
+                                    <input type="text" inputmode="decimal" id="usedBudget" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input text-orange-600 font-bold bg-orange-50 tabular-nums">
+                                </div>
                             </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">งบประมาณที่อนุมัติ (บาท) <span class="text-red-500">*</span></label>
-                                <input type="text" inputmode="decimal" id="approvedBudget" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input text-blue-700 font-bold bg-blue-50">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">งบประมาณที่ใช้จริง (บาท) <span class="text-red-500">*</span></label>
-                                <input type="text" inputmode="decimal" id="usedBudget" value="0" required class="w-full border border-gray-300 rounded-lg p-2.5 transition-all comma-input text-orange-600 font-bold bg-orange-50">
+                            <div id="formLiveRatioPreview" class="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 tabular-nums">
+                                <span>📊 ผ่านการอบรม: <b class="text-emerald-700">0.0%</b> (0 / 0 คน)</span>
+                                <span>💰 เบิกจ่าย: <b class="text-blue-700">0.0%</b> (คงเหลือ 0 ฿)</span>
                             </div>
                         </div>
-                        
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-50 p-4 rounded-lg border border-gray-100">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">สถานะการดำเนินงาน</label>
-                                <select id="operationStatus" class="w-full border border-gray-300 rounded-lg p-2.5 text-gray-800 font-medium focus:ring-blue-500 focus:border-blue-500"></select>
+
+                        <!-- ส่วนที่ 4: สถานะการดำเนินงานและการเบิกจ่าย -->
+                        <div id="form-sec-4" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 space-y-4 scroll-mt-24">
+                            <div class="flex items-center gap-2 border-b border-gray-100 pb-2.5">
+                                <span class="w-6 h-6 rounded-full bg-amber-600 text-white text-xs font-bold flex items-center justify-center shrink-0">4</span>
+                                <h3 class="font-bold text-blue-950 text-sm sm:text-base">สถานะการดำเนินงานและการเบิกจ่าย</h3>
                             </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">สถานะการเบิกจ่าย</label>
-                                <select id="paymentStatus" class="w-full border border-gray-300 rounded-lg p-2.5 text-gray-800 font-medium focus:ring-blue-500 focus:border-blue-500"></select>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg border border-gray-100">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">สถานะการดำเนินงาน</label>
+                                    <select id="operationStatus" class="w-full border border-gray-300 rounded-lg p-2.5 text-gray-800 font-medium focus:ring-blue-500 focus:border-blue-500 bg-white"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">สถานะการเบิกจ่าย</label>
+                                    <select id="paymentStatus" class="w-full border border-gray-300 rounded-lg p-2.5 text-gray-800 font-medium focus:ring-blue-500 focus:border-blue-500 bg-white"></select>
+                                </div>
                             </div>
                         </div>
+
                         <button type="submit" id="submitBtn" class="w-full bg-blue-900 hover:bg-yellow-500 hover:text-blue-900 text-white font-bold py-3 px-4 rounded-lg transition duration-300 shadow-md">
                             บันทึกโครงการใหม่
                         </button>
@@ -2226,7 +2320,8 @@
         const LEGACY_ASSOC_NAME_MAP = {
             "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์ สมาคมกีฬา": "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
             "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร": "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร",
-            "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์": "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร",
+            "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์": "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระราชูปถัมภ์",
+            "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร": "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระราชูปถัมภ์",
             "สมาคมคนพิการทางปัญญาแห่งประเทศไทย": "สมาคมกีฬาคนพิการทางปัญญาแห่งประเทศไทย",
             "สมาคมกีฬาสเปเชียลโอลิมปิคไทยแห่งประเทศไทย": "สมาคมกีฬาสเปเชียลโอลิมปิคแห่งประเทศไทย",
             "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชุปถัมภ์": "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชูปถัมภ์"
@@ -2604,7 +2699,8 @@
             const coordFilter = (document.getElementById('globalFilterCoordinator') || {}).value || '';
             const yearText = yearFilter ? `ประจำปีงบประมาณ พ.ศ. ${yearFilter}` : '(ทุกปีงบประมาณ)';
             const agencyText = categoryFilter === 'กกท.' ? ' (กกท.)' : categoryFilter === 'สมาคมกีฬา' ? ' (สมาคมกีฬาฯ)' : '';
-            const coordText = coordFilter ? ` • ${coordFilter}` : '';
+            const coordDisplay = coordFilter === UNASSIGNED_COORD_KEY ? 'ยังไม่ระบุผู้ประสานงาน' : coordFilter;
+            const coordText = coordDisplay ? ` • ${coordDisplay}` : '';
             document.getElementById('dashboard-title').innerHTML = `📊 สรุปภาพรวม SRTD${agencyText}${coordText} ${yearText}`;
 
             const shortYearText = yearFilter ? `ปีงบประมาณ พ.ศ. ${yearFilter}` : 'ทุกปีงบประมาณ';
@@ -3321,6 +3417,11 @@
 
         // 🌟 Export PDF สรุปภาพรวมผู้บริหาร (A4 แนวนอน ระดับกอง) 🌟
         function exportExecutiveOverviewPdf() {
+            if (!isLoggedIn()) {
+                showToast('กรุณาเข้าสู่ระบบก่อนใช้งานรายงาน PDF ผู้บริหาร', true);
+                openLoginModal();
+                return;
+            }
             const data = Array.isArray(currentFilteredData) ? currentFilteredData : [];
             if (data.length === 0) {
                 showToast('ไม่มีข้อมูลโครงการสำหรับสร้างรายงาน PDF ผู้บริหาร', true);
@@ -3334,7 +3435,8 @@
             if (categoryFilter === 'กกท.') scopeParts.push('กกท. เท่านั้น');
             else if (categoryFilter === 'สมาคมกีฬา') scopeParts.push('สมาคมกีฬาฯ เท่านั้น');
             else scopeParts.push('กกท. และ สมาคมกีฬาฯ');
-            if (coordFilter) scopeParts.push(`ผู้ประสานงาน: ${coordFilter}`);
+            if (coordFilter === UNASSIGNED_COORD_KEY) scopeParts.push('ผู้ประสานงาน: ยังไม่ระบุผู้ประสานงาน');
+            else if (coordFilter) scopeParts.push(`ผู้ประสานงาน: ${coordFilter}`);
             else if (isStaff()) scopeParts.push(`ขอบเขตสิทธิ์: ${currentUser.displayName}`);
             const scopeLabel = scopeParts.join(' • ');
             const printedAt = new Date().toLocaleString('th-TH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.';
@@ -4675,6 +4777,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if(tabName === 'users') loadUsersList();
             
             if(tabName === 'map') {
+                if (typeof renderQuickYearPills === 'function') renderQuickYearPills('mapYearPills');
+                if (typeof updateMapHeaderMeta === 'function') updateMapHeaderMeta(currentFilteredData, null, null);
                 if(!mapInstance) initMap();
                 setTimeout(() => { if(mapInstance) mapInstance.invalidateSize(); }, 200);
             }
@@ -4735,7 +4839,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             return satCoursesByYear[fy] || satCoursesDefault;
         }
 
-        const associations = ["ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากระดานโต้คลื่นแห่งประเทศไทย","สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากอล์ฟแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากาบัดดี้แห่งประเทศไทย","สมาคมกีฬากีฬาไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาขี่ม้าโปโลแห่งประเทศไทย","สมาคมกีฬาขี่ม้าแห่งประเทศไทย","สมาคมกีฬาแข่งรถจักรยานยนต์แห่งประเทศไทย","สมาคมกีฬาแข่งเรือใบแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาคนตาบอดแห่งประเทศไทย","สมาคมกีฬาคนพิการทางปัญญาแห่งประเทศไทย","สมาคมกีฬาคนพิการทางสมองแห่งประเทศไทย","สมาคมกีฬาคนพิการแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาคนหูหนวกแห่งประเทศไทย","สมาคมกีฬาคริกเก็ตแห่งประเทศไทย","สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย","สมาคมกีฬาคาราเต้แห่งประเทศไทย","สมาคมกีฬาคิกบ็อกซิ่งแห่งประเทศไทย","สมาคมกีฬาคูราชแห่งประเทศไทย","สมาคมกีฬาเคอร์ลิงแห่งประเทศไทย","สมาคมกีฬางัดข้อแห่งประเทศไทย","สมาคมกีฬาจักรยานแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาจานร่อนแห่งประเทศไทย","สมาคมกีฬาเจ็ตสกีแห่งประเทศไทย ในพระอุปถัมภ์ของทูลกระหม่อมหญิงอุบลรัตนราชกัญญาสิริวัฒนาพรรณวดี","สมาคมกีฬาชักกะเย่อแห่งประเทศไทย","สมาคมกีฬาเชียร์แห่งประเทศไทย","สมาคมกีฬาซอฟท์เทนนิสแห่งประเทศไทย","สมาคมกีฬาซอฟท์บอลแห่งประเทศไทย","สมาคมกีฬาซูโม่แห่งประเทศไทย","สมาคมกีฬาดาร์ทแห่งประเทศไทย","สมาคมกีฬาดำน้ำแห่งประเทศไทย","สมาคมกีฬาตะกร้อแห่งประเทศไทย","สมาคมกีฬาไตรกีฬาแห่งประเทศไทย","สมาคมกีฬาทางน้ำแห่งประเทศไทย","สมาคมกีฬาทางอากาศและการบินแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาเทคบอลแห่งประเทศไทย","สมาคมกีฬาเทควันโดแห่งประเทศไทย","สมาคมกีฬาเทเบิลเทนนิสแห่งประเทศไทย","สมาคมกีฬาเนตบอลแห่งประเทศไทย","สมาคมกีฬาบริดจ์แห่งประเทศไทย","สมาคมกีฬาบาสเกตบอลแห่งประเทศไทย","สมาคมกีฬาบิลเลียดแห่งประเทศไทย","สมาคมกีฬาเบสบอลแห่งประเทศไทย","สมาคมกีฬาแบดมินตันแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาโบว์ลิ่งแห่งประเทศไทย","สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย","สมาคมกีฬาปันจักสีลัตแห่งประเทศไทย","สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย","สมาคมกีฬาเปตองแห่งประเทศไทย ในพระราชูปถัมภ์สมเด็จพระศรีนครินทราบรมราชชนนี","สมาคมกีฬาผู้เปลี่ยนอวัยวะแห่งประเทศไทย","สมาคมกีฬาพาวเวอร์ลิฟติ้งแห่งประเทศไทย","สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย","สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร","สมาคมกีฬาฟิกเกอร์และสปีดสเก็ตติ้งแห่งประเทศไทย","สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาฟุตวอลเลย์แห่งประเทศไทย","สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร","สมาคมกีฬามวยปล้ำแห่งประเทศไทย","สมาคมกีฬามวยสากลแห่งประเทศไทย","สมาคมกีฬาม้าแข่งแห่งประเทศไทย","สมาคมกีฬามิกซ์มาเชียลอาร์ตแห่งประเทศไทย","สมาคมกีฬายกน้ำหนักสมัครเล่นแห่งประเทศไทย","สมาคมกีฬายิงธนูแห่งประเทศไทย","สมาคมกีฬายิงปืนรณยุทธแห่งประเทศไทย","สมาคมกีฬายิงปืนแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬายิงเป้าบินแห่งประเทศไทย","สมาคมกีฬายิมนาสติกแห่งประเทศไทย","สมาคมกีฬายูโดแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬายูยิตสูแห่งประเทศไทย","สมาคมกีฬารักบี้ฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาเรือพายแห่งประเทศไทย","สมาคมกีฬาเรือเร็วแห่งประเทศไทย","สมาคมกีฬาลอนเทนนิสแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาลอนโบวล์สแห่งประเทศไทย","สมาคมกีฬาลีลาศแห่งประเทศไทย","สมาคมกีฬาวอลเลย์บอลแห่งประเทศไทย","สมาคมกีฬาวินด์เซิร์ฟแห่งประเทศไทย","สมาคมกีฬาวูซูแห่งประเทศไทย","สมาคมกีฬาวู้ดบอลแห่งประเทศไทย","สมาคมกีฬาโววีนัมแห่งประเทศไทย","สมาคมกีฬาสกีและสโนว์บอร์ดแห่งประเทศไทย","สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาสเปเชียลโอลิมปิคแห่งประเทศไทย","สมาคมกีฬาหมากรุกเซี่ยงฉีแห่งประเทศไทย","สมาคมกีฬาหมากรุกสากลแห่งประเทศไทย","สมาคมกีฬาหมากล้อมแห่งประเทศไทย","สมาคมกีฬาอเมริกันฟุตบอลแห่งประเทศไทย","สมาคมกีฬาอีสปอร์ตแห่งประเทศไทย","สมาคมกีฬาเอ็กซ์ตรีมแห่งประเทศไทย","สมาคมกีฬาโอเรียนเทียริ่งแห่งประเทศไทย","สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย","สมาคมกีฬาฮอกกี้แห่งประเทศไทย","สมาคมกีฬาแฮนด์บอลแห่งประเทศไทย"];
+        const associations = ["ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากระดานโต้คลื่นแห่งประเทศไทย","สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากอล์ฟแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากาบัดดี้แห่งประเทศไทย","สมาคมกีฬากีฬาไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาขี่ม้าโปโลแห่งประเทศไทย","สมาคมกีฬาขี่ม้าแห่งประเทศไทย","สมาคมกีฬาแข่งรถจักรยานยนต์แห่งประเทศไทย","สมาคมกีฬาแข่งเรือใบแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาคนตาบอดแห่งประเทศไทย","สมาคมกีฬาคนพิการทางปัญญาแห่งประเทศไทย","สมาคมกีฬาคนพิการทางสมองแห่งประเทศไทย","สมาคมกีฬาคนพิการแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาคนหูหนวกแห่งประเทศไทย","สมาคมกีฬาคริกเก็ตแห่งประเทศไทย","สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย","สมาคมกีฬาคาราเต้แห่งประเทศไทย","สมาคมกีฬาคิกบ็อกซิ่งแห่งประเทศไทย","สมาคมกีฬาคูราชแห่งประเทศไทย","สมาคมกีฬาเคอร์ลิงแห่งประเทศไทย","สมาคมกีฬางัดข้อแห่งประเทศไทย","สมาคมกีฬาจักรยานแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาจานร่อนแห่งประเทศไทย","สมาคมกีฬาเจ็ตสกีแห่งประเทศไทย ในพระอุปถัมภ์ของทูลกระหม่อมหญิงอุบลรัตนราชกัญญาสิริวัฒนาพรรณวดี","สมาคมกีฬาชักกะเย่อแห่งประเทศไทย","สมาคมกีฬาเชียร์แห่งประเทศไทย","สมาคมกีฬาซอฟท์เทนนิสแห่งประเทศไทย","สมาคมกีฬาซอฟท์บอลแห่งประเทศไทย","สมาคมกีฬาซูโม่แห่งประเทศไทย","สมาคมกีฬาดาร์ทแห่งประเทศไทย","สมาคมกีฬาดำน้ำแห่งประเทศไทย","สมาคมกีฬาตะกร้อแห่งประเทศไทย","สมาคมกีฬาไตรกีฬาแห่งประเทศไทย","สมาคมกีฬาทางน้ำแห่งประเทศไทย","สมาคมกีฬาทางอากาศและการบินแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาเทคบอลแห่งประเทศไทย","สมาคมกีฬาเทควันโดแห่งประเทศไทย","สมาคมกีฬาเทเบิลเทนนิสแห่งประเทศไทย","สมาคมกีฬาเนตบอลแห่งประเทศไทย","สมาคมกีฬาบริดจ์แห่งประเทศไทย","สมาคมกีฬาบาสเกตบอลแห่งประเทศไทย","สมาคมกีฬาบิลเลียดแห่งประเทศไทย","สมาคมกีฬาเบสบอลแห่งประเทศไทย","สมาคมกีฬาแบดมินตันแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาโบว์ลิ่งแห่งประเทศไทย","สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย","สมาคมกีฬาปันจักสีลัตแห่งประเทศไทย","สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย","สมาคมกีฬาเปตองแห่งประเทศไทย ในพระราชูปถัมภ์สมเด็จพระศรีนครินทราบรมราชชนนี","สมาคมกีฬาผู้เปลี่ยนอวัยวะแห่งประเทศไทย","สมาคมกีฬาพาวเวอร์ลิฟติ้งแห่งประเทศไทย","สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย","สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร","สมาคมกีฬาฟิกเกอร์และสปีดสเก็ตติ้งแห่งประเทศไทย","สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาฟุตวอลเลย์แห่งประเทศไทย","สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระราชูปถัมภ์","สมาคมกีฬามวยปล้ำแห่งประเทศไทย","สมาคมกีฬามวยสากลแห่งประเทศไทย","สมาคมกีฬาม้าแข่งแห่งประเทศไทย","สมาคมกีฬามิกซ์มาเชียลอาร์ตแห่งประเทศไทย","สมาคมกีฬายกน้ำหนักสมัครเล่นแห่งประเทศไทย","สมาคมกีฬายิงธนูแห่งประเทศไทย","สมาคมกีฬายิงปืนรณยุทธแห่งประเทศไทย","สมาคมกีฬายิงปืนแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬายิงเป้าบินแห่งประเทศไทย","สมาคมกีฬายิมนาสติกแห่งประเทศไทย","สมาคมกีฬายูโดแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬายูยิตสูแห่งประเทศไทย","สมาคมกีฬารักบี้ฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาเรือพายแห่งประเทศไทย","สมาคมกีฬาเรือเร็วแห่งประเทศไทย","สมาคมกีฬาลอนเทนนิสแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาลอนโบวล์สแห่งประเทศไทย","สมาคมกีฬาลีลาศแห่งประเทศไทย","สมาคมกีฬาวอลเลย์บอลแห่งประเทศไทย","สมาคมกีฬาวินด์เซิร์ฟแห่งประเทศไทย","สมาคมกีฬาวูซูแห่งประเทศไทย","สมาคมกีฬาวู้ดบอลแห่งประเทศไทย","สมาคมกีฬาโววีนัมแห่งประเทศไทย","สมาคมกีฬาสกีและสโนว์บอร์ดแห่งประเทศไทย","สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาสเปเชียลโอลิมปิคแห่งประเทศไทย","สมาคมกีฬาหมากรุกเซี่ยงฉีแห่งประเทศไทย","สมาคมกีฬาหมากรุกสากลแห่งประเทศไทย","สมาคมกีฬาหมากล้อมแห่งประเทศไทย","สมาคมกีฬาอเมริกันฟุตบอลแห่งประเทศไทย","สมาคมกีฬาอีสปอร์ตแห่งประเทศไทย","สมาคมกีฬาเอ็กซ์ตรีมแห่งประเทศไทย","สมาคมกีฬาโอเรียนเทียริ่งแห่งประเทศไทย","สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย","สมาคมกีฬาฮอกกี้แห่งประเทศไทย","สมาคมกีฬาแฮนด์บอลแห่งประเทศไทย"];
 
         const COORDINATORS_MAP = {
             "นายวีรเทพ ศุภศิลป์ (พี่ก้อย)": [
@@ -4757,7 +4861,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 "สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย",
                 "สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย",
                 "สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย",
-                "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร",
+                "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระราชูปถัมภ์",
                 "สมาคมกีฬามวยปล้ำแห่งประเทศไทย",
                 "สมาคมกีฬาเรือพายแห่งประเทศไทย",
                 "สมาคมกีฬาเทคบอลแห่งประเทศไทย"
@@ -4856,6 +4960,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             return ASSOC_TO_COORDINATOR[String(assocName || '').trim()] || '-';
         }
 
+        const UNASSIGNED_COORD_KEY = '__UNASSIGNED__';
+        function getUnassignedAssociations() {
+            return associations.filter(a => !ASSOC_TO_COORDINATOR[a]);
+        }
+
         function populateCoordinatorFilter() {
             const sel = document.getElementById('globalFilterCoordinator');
             if (!sel) return;
@@ -4865,8 +4974,14 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 const cnt = COORDINATORS_MAP[name].length;
                 html += `<option value="${escapeHtml(name)}">👤 ${escapeHtml(name)} (${cnt} สมาคม)</option>`;
             });
+            const unassigned = getUnassignedAssociations();
+            if (unassigned.length > 0) {
+                html += `<option value="${UNASSIGNED_COORD_KEY}">📌 ยังไม่ระบุผู้ประสานงาน (${unassigned.length} สมาคม)</option>`;
+            }
             sel.innerHTML = html;
-            if (prev && Object.prototype.hasOwnProperty.call(COORDINATORS_MAP, prev)) sel.value = prev;
+            if (prev && (prev === UNASSIGNED_COORD_KEY || Object.prototype.hasOwnProperty.call(COORDINATORS_MAP, prev))) {
+                sel.value = prev;
+            }
         }
 
         function toggleStaffAssocList() {
@@ -5070,6 +5185,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             let scopedAssociations = [];
             if (currentUser && currentUser.role === 'STAFF') {
                 scopedAssociations = Array.isArray(currentUser.allowedAssociations) ? [...currentUser.allowedAssociations] : [];
+            } else if (coordFilter === UNASSIGNED_COORD_KEY) {
+                scopedAssociations = getUnassignedAssociations();
             } else if (coordFilter && COORDINATORS_MAP[coordFilter]) {
                 scopedAssociations = [...COORDINATORS_MAP[coordFilter]];
             } else {
@@ -5301,7 +5418,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 catEl.value = cat; changed = true;
             }
             const coordEl = document.getElementById('globalFilterCoordinator');
-            if (coord && coordEl && !coordEl.classList.contains('hidden') && Object.prototype.hasOwnProperty.call(COORDINATORS_MAP, coord)) {
+            if (coord && coordEl && !coordEl.classList.contains('hidden') && (coord === UNASSIGNED_COORD_KEY || Object.prototype.hasOwnProperty.call(COORDINATORS_MAP, coord))) {
                 coordEl.value = coord; changed = true;
             }
             if (changed) applyGlobalFilter();
@@ -5483,6 +5600,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         const trackerExpandedSet = new Set();
 
         function computeCoordinatorTrackerStats() {
+            const todayIso = getLocalTodayIso();
             const yearData = getYearFilteredData(globalData).filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
             const byAssoc = {};
             yearData.forEach(item => {
@@ -5495,6 +5613,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         usedBudget: 0,
                         target: 0,
                         passed: 0,
+                        overdueCount: 0,
                         unassignedCount: 0,
                         returnedCount: 0,
                         latestUpdated: ''
@@ -5502,8 +5621,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 }
                 const bucket = byAssoc[sub];
                 bucket.items.push(item);
-                const isNotSub = isNotSubmittedOp(item.Operation_Status);
-                const isInactive = item.Operation_Status === 'ยกเลิก' || isNotSub;
+                const op = String(item.Operation_Status || '').trim();
+                const isNotSub = isNotSubmittedOp(op);
+                const isInactive = op === 'ยกเลิก' || isNotSub;
+                const endStr = formatDateForInput(item.End_Date);
                 if (!isNotSub) {
                     bucket.budget += parseSafeNumber(item.Approved_Budget);
                     bucket.usedBudget += parseSafeNumber(item.Used_Budget);
@@ -5512,18 +5633,19 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     bucket.target += parseSafeNumber(item.Target_People);
                     bucket.passed += parseSafeNumber(item.Passed_People);
                     if (getEffectiveTrainingLevel(item).level === 'unassigned') bucket.unassignedCount++;
+                    if (op !== 'ดำเนินงานเสร็จสิ้น' && endStr && endStr < todayIso) bucket.overdueCount++;
                 }
-                if (item.Operation_Status === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)') bucket.returnedCount++;
+                if (op === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)') bucket.returnedCount++;
                 const upd = String(item.Last_Updated || '').trim();
                 if (upd && upd > bucket.latestUpdated) bucket.latestUpdated = upd;
             });
 
-            const coords = Object.keys(COORDINATORS_MAP).map((coordName, idx) => {
-                const assocs = COORDINATORS_MAP[coordName] || [];
+            function buildCoordGroup(coordName, assocs, idx, isUnassignedGroup = false) {
                 let filledCount = 0;
                 let missingCount = 0;
                 let totalProjects = 0;
                 let totalBudget = 0;
+                let overdueCount = 0;
                 let unassignedCount = 0;
                 let returnedCount = 0;
                 let latestUpdated = '';
@@ -5535,6 +5657,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         filledCount++;
                         totalProjects += count;
                         totalBudget += b.budget;
+                        overdueCount += b.overdueCount;
                         unassignedCount += b.unassignedCount;
                         returnedCount += b.returnedCount;
                         if (b.latestUpdated && b.latestUpdated > latestUpdated) latestUpdated = b.latestUpdated;
@@ -5548,6 +5671,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         usedBudget: b ? b.usedBudget : 0,
                         target: b ? b.target : 0,
                         passed: b ? b.passed : 0,
+                        overdueCount: b ? b.overdueCount : 0,
                         unassignedCount: b ? b.unassignedCount : 0,
                         returnedCount: b ? b.returnedCount : 0,
                         latestUpdated: b ? b.latestUpdated : ''
@@ -5558,6 +5682,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 const pct = totalAssocs > 0 ? Math.round((filledCount / totalAssocs) * 100) : 0;
                 return {
                     idx,
+                    isUnassignedGroup,
                     name: coordName,
                     totalAssocs,
                     filledCount,
@@ -5565,20 +5690,32 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     pct,
                     totalProjects,
                     totalBudget,
+                    overdueCount,
                     unassignedCount,
                     returnedCount,
                     latestUpdated,
                     assocDetails
                 };
-            });
+            }
+
+            const coordKeys = Object.keys(COORDINATORS_MAP);
+            const coords = coordKeys.map((coordName, idx) =>
+                buildCoordGroup(coordName, COORDINATORS_MAP[coordName] || [], idx, false)
+            );
+            const unassignedAssocs = getUnassignedAssociations();
+            if (unassignedAssocs.length > 0) {
+                coords.push(buildCoordGroup('ยังไม่ระบุผู้ประสานงาน (รอจัดสรร)', unassignedAssocs, coordKeys.length, true));
+            }
 
             const totals = {
                 totalAssocs: coords.reduce((s, c) => s + c.totalAssocs, 0),
                 filledAssocs: coords.reduce((s, c) => s + c.filledCount, 0),
                 missingAssocs: coords.reduce((s, c) => s + c.missingCount, 0),
-                coordsWithMissing: coords.filter(c => c.missingCount > 0).length,
+                coordsWithMissing: coords.filter(c => !c.isUnassignedGroup && c.missingCount > 0).length,
+                unassignedMissing: unassignedAssocs.filter(a => !byAssoc[a] || byAssoc[a].items.length === 0).length,
                 totalProjects: coords.reduce((s, c) => s + c.totalProjects, 0),
                 totalBudget: coords.reduce((s, c) => s + c.totalBudget, 0),
+                overdueCount: coords.reduce((s, c) => s + c.overdueCount, 0),
                 unassignedCount: coords.reduce((s, c) => s + c.unassignedCount, 0),
                 returnedCount: coords.reduce((s, c) => s + c.returnedCount, 0)
             };
@@ -5592,10 +5729,27 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             applyGlobalFilter();
         }
 
-        function renderTrackerYearPills() {
-            const container = document.getElementById('trackerYearPills');
+        function renderQuickYearPills(containerId, countMap = null, suffixBuilder = null) {
+            const container = document.getElementById(containerId);
             if (!container) return;
             const currentYear = (document.getElementById('globalFilterYear') || {}).value || '';
+            const pillItems = [{ val: '', label: 'รวมทุกปี' }].concat(
+                SUPPORTED_FISCAL_YEARS.map(yr => ({ val: yr, label: `ปี ${yr}` }))
+            );
+            container.innerHTML = pillItems.map(p => {
+                const isActive = currentYear === p.val;
+                const cls = isActive
+                    ? 'bg-indigo-700 text-white shadow-sm border border-indigo-700'
+                    : 'bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-200';
+                const countCls = isActive ? 'text-yellow-300' : 'text-indigo-600';
+                const suffix = suffixBuilder ? suffixBuilder(p, countMap, countCls) : (countMap && countMap[p.val] !== undefined ? ` <span class="${countCls}">(${countMap[p.val]})</span>` : '');
+                return `<button type="button" onclick="setTrackerFiscalYear('${escapeJsString(p.val)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${cls}">
+                    ${escapeHtml(p.label)}${suffix}
+                </button>`;
+            }).join('');
+        }
+
+        function renderTrackerYearPills() {
             const officialSet = new Set(associations);
             const totalAssocs = officialSet.size;
             const yearCoverage = { '': new Set() };
@@ -5610,21 +5764,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (yearCoverage[fy]) yearCoverage[fy].add(sub);
             });
 
-            const pillItems = [{ val: '', label: 'รวมทุกปี' }].concat(
-                SUPPORTED_FISCAL_YEARS.map(yr => ({ val: yr, label: `ปี ${yr}` }))
-            );
-
-            container.innerHTML = pillItems.map(p => {
-                const isActive = currentYear === p.val;
-                const filled = yearCoverage[p.val] ? yearCoverage[p.val].size : 0;
-                const cls = isActive
-                    ? 'bg-indigo-700 text-white shadow-sm border border-indigo-700'
-                    : 'bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-200';
-                const countCls = isActive ? 'text-yellow-300' : 'text-indigo-600';
-                return `<button type="button" onclick="setTrackerFiscalYear('${escapeJsString(p.val)}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${cls}">
-                    ${escapeHtml(p.label)} <span class="${countCls}">(${filled}/${totalAssocs})</span>
-                </button>`;
-            }).join('');
+            renderQuickYearPills('trackerYearPills', yearCoverage, (p, map, countCls) => {
+                const filled = map[p.val] ? map[p.val].size : 0;
+                return ` <span class="${countCls}">(${filled}/${totalAssocs})</span>`;
+            });
         }
 
         function renderCoordinatorTracker() {
@@ -5640,6 +5783,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const { coords, totals } = computeCoordinatorTrackerStats();
             const covPct = totals.totalAssocs > 0 ? ((totals.filledAssocs / totals.totalAssocs) * 100).toFixed(1) : '0.0';
 
+            const subTotalEl = document.getElementById('trackerTotalAssocSubtitle');
+            if (subTotalEl) subTotalEl.innerText = String(totals.totalAssocs);
+            const modeAllOpt = document.querySelector('#trackerAssocMode option[value="all"]');
+            if (modeAllOpt) modeAllOpt.innerText = `📋 แสดงสมาคมทั้งหมด (${totals.totalAssocs} สมาคม)`;
+
             const kpiCov = document.getElementById('tracker-kpi-coverage');
             const kpiCovSub = document.getElementById('tracker-kpi-coverage-sub');
             const kpiMiss = document.getElementById('tracker-kpi-missing');
@@ -5652,11 +5800,17 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (kpiCov) kpiCov.innerText = `${totals.filledAssocs} / ${totals.totalAssocs} สมาคม`;
             if (kpiCovSub) kpiCovSub.innerText = `คิดเป็น ${covPct}%`;
             if (kpiMiss) kpiMiss.innerText = `${totals.missingAssocs} สมาคม`;
-            if (kpiMissSub) kpiMissSub.innerText = totals.coordsWithMissing > 0 ? `ผู้ประสานงานที่ยังค้าง ${totals.coordsWithMissing} ท่าน` : '✅ ครบทุกท่านแล้ว';
+            if (kpiMissSub) {
+                const unText = totals.unassignedMissing > 0 ? ` (+รอจัดสรร ${totals.unassignedMissing} สมาคม)` : '';
+                kpiMissSub.innerText = totals.coordsWithMissing > 0
+                    ? `ผู้ประสานงานที่ยังค้าง ${totals.coordsWithMissing} ท่าน${unText}`
+                    : (totals.unassignedMissing > 0 ? `ผู้ประสานงาน 9 ท่านครบแล้ว${unText}` : '✅ ครบทุกท่านแล้ว');
+            }
             if (kpiProj) kpiProj.innerText = `${totals.totalProjects.toLocaleString()} โครงการ`;
             if (kpiBudSub) kpiBudSub.innerText = `งบอนุมัติรวม: ${totals.totalBudget.toLocaleString()} ฿`;
-            if (kpiAlert) kpiAlert.innerText = `${(totals.unassignedCount + totals.returnedCount).toLocaleString()} รายการ`;
-            if (kpiAlertSub) kpiAlertSub.innerText = `รอระบุ L1–L3: ${totals.unassignedCount} | ส่งกลับ: ${totals.returnedCount}`;
+            const totalAlertItems = totals.overdueCount + totals.returnedCount + totals.unassignedCount;
+            if (kpiAlert) kpiAlert.innerText = `${totalAlertItems.toLocaleString()} รายการ`;
+            if (kpiAlertSub) kpiAlertSub.innerText = `เลยกำหนด: ${totals.overdueCount} | ส่งกลับ: ${totals.returnedCount} | รอ L1–L3: ${totals.unassignedCount}`;
 
             const query = String((document.getElementById('trackerSearchInput') || {}).value || '').trim().toLowerCase();
             const mode = (document.getElementById('trackerAssocMode') || {}).value || 'all';
@@ -5665,6 +5819,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             let sorted = [...coords];
             if (sortMode === 'missing_desc') {
                 sorted.sort((a, b) => (b.missingCount - a.missingCount) || (a.pct - b.pct) || (a.idx - b.idx));
+            } else if (sortMode === 'alerts_desc') {
+                const alertSum = c => c.overdueCount + c.returnedCount + c.unassignedCount;
+                sorted.sort((a, b) => (alertSum(b) - alertSum(a)) || (b.overdueCount - a.overdueCount) || (a.idx - b.idx));
             } else if (sortMode === 'pct_desc') {
                 sorted.sort((a, b) => (b.pct - a.pct) || (b.totalProjects - a.totalProjects) || (a.idx - b.idx));
             } else if (sortMode === 'projects_desc') {
@@ -5676,6 +5833,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 const visibleAssocs = coord.assocDetails.filter(a => {
                     if (mode === 'missing' && a.count > 0) return false;
                     if (mode === 'filled' && a.count === 0) return false;
+                    if (mode === 'alerts' && (a.overdueCount + a.returnedCount + a.unassignedCount) === 0) return false;
                     if (query && !coordNameMatches && !a.name.toLowerCase().includes(query)) return false;
                     return true;
                 });
@@ -5688,6 +5846,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 const statusBadge = coord.missingCount === 0
                     ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✅ ครบทุกสมาคม</span>`
                     : `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">🔴 ยังไม่กรอก ${coord.missingCount} สมาคม</span>`;
+                const avatarHtml = coord.isUnassignedGroup
+                    ? `<span class="w-8 h-8 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-sm font-bold flex items-center justify-center shrink-0">📌</span>`
+                    : `<span class="w-8 h-8 rounded-full bg-blue-900 text-white text-sm font-bold flex items-center justify-center shrink-0">${coord.idx + 1}</span>`;
 
                 const rowsHtml = visibleAssocs.length === 0
                     ? `<tr><td colspan="6" class="p-4 text-center text-xs text-gray-400">ไม่มีสมาคมที่ตรงกับตัวกรองในขณะนี้</td></tr>`
@@ -5697,6 +5858,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                             ? `<span class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">🔴 ยังไม่กรอก</span>`
                             : `<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">✅ กรอกแล้ว (${a.count} โครงการ)</span>`;
                         const qualityTag = [
+                            a.overdueCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">⏰ เลยกำหนด ${a.overdueCount}</span>` : '',
                             a.returnedCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">ส่งกลับ ${a.returnedCount}</span>` : '',
                             a.unassignedCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">รอ L1-L3: ${a.unassignedCount}</span>` : ''
                         ].join('');
@@ -5707,24 +5869,25 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                             <td class="p-2.5 text-center text-xs text-gray-500">${rIdx + 1}</td>
                             <td class="p-2.5 text-xs sm:text-sm font-medium text-gray-800">${escapeHtml(a.name)}${qualityTag}</td>
                             <td class="p-2.5 text-center">${stCell}</td>
-                            <td class="p-2.5 text-right text-xs sm:text-sm font-semibold ${a.budget > 0 ? 'text-blue-700' : 'text-gray-400'}">${a.budget > 0 ? a.budget.toLocaleString() + ' ฿' : '-'}</td>
+                            <td class="p-2.5 text-right text-xs sm:text-sm font-semibold tabular-nums ${a.budget > 0 ? 'text-blue-700' : 'text-gray-400'}">${a.budget > 0 ? a.budget.toLocaleString() + ' ฿' : '-'}</td>
                             <td class="p-2.5 text-center font-mono text-xs text-gray-500">${escapeHtml(a.latestUpdated || '-')}</td>
                             <td class="p-2.5 text-center">${actionBtn}</td>
                         </tr>`;
                     }).join('');
 
-                return `<div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                return `<div class="bg-white rounded-xl shadow-sm border ${coord.isUnassignedGroup ? 'border-amber-300 bg-amber-50/20' : 'border-gray-200'} overflow-hidden">
                     <div onclick="toggleTrackerCard(${coord.idx})" class="p-4 hover:bg-gray-50/80 cursor-pointer transition flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                         <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0">
-                            <span class="w-8 h-8 rounded-full bg-blue-900 text-white text-sm font-bold flex items-center justify-center shrink-0">${coord.idx + 1}</span>
+                            ${avatarHtml}
                             <div class="flex-1 min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <h3 class="font-bold text-gray-900 text-sm sm:text-base">${escapeHtml(coord.name)}</h3>
                                     ${statusBadge}
+                                    ${coord.overdueCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-bold">⏰ เลยกำหนด ${coord.overdueCount}</span>` : ''}
                                     ${coord.returnedCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">ส่งกลับ ${coord.returnedCount}</span>` : ''}
                                     ${coord.unassignedCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">⚠️ รอ L1–L3: ${coord.unassignedCount}</span>` : ''}
                                 </div>
-                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mt-1">
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mt-1 tabular-nums">
                                     <span>กรอกแล้ว: <b class="text-blue-800">${coord.filledCount}/${coord.totalAssocs} สมาคม</b></span>
                                     <span>โครงการรวม: <b class="text-gray-800">${coord.totalProjects.toLocaleString()}</b></span>
                                     <span>งบอนุมัติรวม: <b class="text-emerald-700">${coord.totalBudget.toLocaleString()} ฿</b></span>
@@ -5777,7 +5940,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         function toggleAllTrackerCards(expandAll) {
             trackerExpandedSet.clear();
             if (expandAll) {
-                Object.keys(COORDINATORS_MAP).forEach((_, idx) => trackerExpandedSet.add(idx));
+                computeCoordinatorTrackerStats().coords.forEach(c => trackerExpandedSet.add(c.idx));
             }
             renderCoordinatorTracker();
         }
@@ -5805,17 +5968,19 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const covPct = totals.totalAssocs > 0 ? Math.round((totals.filledAssocs / totals.totalAssocs) * 100) : 0;
 
             const lines = [
-                `📊 สรุปความคืบหน้าการกรอกข้อมูล 9 ผู้ประสานงาน (${yrLabel})`,
-                `• ภาพรวม: กรอกแล้ว ${totals.filledAssocs}/${totals.totalAssocs} สมาคม (${covPct}%) | ยังไม่กรอก ${totals.missingAssocs} สมาคม`,
+                `📊 สรุปความคืบหน้าการกรอกข้อมูลผู้ประสานงาน 9 ท่าน (${yrLabel})`,
+                `• ภาพรวม: กรอกแล้ว ${totals.filledAssocs}/${totals.totalAssocs} สมาคม (${covPct}%) | ยังไม่กรอก ${totals.missingAssocs} สมาคม${totals.overdueCount > 0 ? ` | ⏰ เลยกำหนด ${totals.overdueCount} รายการ` : ''}`,
                 ``
             ];
 
             coords.forEach((c, i) => {
+                const labelPrefix = c.isUnassignedGroup ? '📌 ' : `${i + 1}. `;
+                const overdueNote = c.overdueCount > 0 ? ` [เลยกำหนด ${c.overdueCount}]` : '';
                 const missingNames = c.assocDetails.filter(a => a.count === 0).map(a => a.name);
                 if (missingNames.length === 0) {
-                    lines.push(`${i + 1}. ${c.name}: ✅ ครบ ${c.filledCount}/${c.totalAssocs} สมาคม (${c.totalProjects} โครงการ)`);
+                    lines.push(`${labelPrefix}${c.name}: ✅ ครบ ${c.filledCount}/${c.totalAssocs} สมาคม (${c.totalProjects} โครงการ)${overdueNote}`);
                 } else {
-                    lines.push(`${i + 1}. ${c.name}: ${c.filledCount}/${c.totalAssocs} สมาคม (ค้าง ${missingNames.length}): ${missingNames.join(', ')}`);
+                    lines.push(`${labelPrefix}${c.name}: ${c.filledCount}/${c.totalAssocs} สมาคม (ค้าง ${missingNames.length}): ${missingNames.join(', ')}${overdueNote}`);
                 }
             });
 
@@ -5832,11 +5997,12 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const summaryRows = coords.map((c, i) => {
                 const missingNames = c.assocDetails.filter(a => a.count === 0).map(a => a.name);
                 return `<tr>
-                    <td class="text-center">${i + 1}</td>
+                    <td class="text-center">${c.isUnassignedGroup ? '📌' : (i + 1)}</td>
                     <td><b>${escapeHtml(c.name)}</b></td>
                     <td class="text-center">${c.filledCount} / ${c.totalAssocs} (${c.pct}%)</td>
                     <td class="text-center" style="color:${c.missingCount > 0 ? '#dc2626' : '#059669'};font-weight:700">${c.missingCount}</td>
                     <td class="text-center">${c.totalProjects}</td>
+                    <td class="text-center" style="color:${c.overdueCount > 0 ? '#c2410c' : '#64748b'};font-weight:700">${c.overdueCount}</td>
                     <td class="text-right">${c.totalBudget.toLocaleString()}</td>
                     <td class="text-center">${escapeHtml(c.latestUpdated || '-')}</td>
                     <td style="font-size:9.5px">${missingNames.length > 0 ? escapeHtml(missingNames.join(', ')) : '<span style="color:#059669;font-weight:700">✅ ครบทุกสมาคม</span>'}</td>
@@ -5882,7 +6048,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 <div class="wrap">
     <div class="hdr">
         <div>
-            <h1>👥 รายงานติดตามความคืบหน้าผู้ประสานงาน 9 ท่าน (87 สมาคมกีฬาฯ)</h1>
+            <h1>👥 รายงานติดตามความคืบหน้าผู้ประสานงาน 9 ท่าน (${totals.totalAssocs} สมาคมกีฬาฯ)</h1>
             <div style="font-size:11px;opacity:.92">ขอบเขต: ${escapeHtml(yrLabel)}</div>
         </div>
         <div style="text-align:right;font-size:10.5px"><div><b>พิมพ์เมื่อ:</b> ${escapeHtml(printedAt)}</div></div>
@@ -5891,18 +6057,19 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         <div class="card"><div class="lbl">กรอกแล้วทั้งหมด</div><div class="val">${totals.filledAssocs} / ${totals.totalAssocs} สมาคม (${covPct}%)</div></div>
         <div class="card"><div class="lbl">ยังไม่กรอกข้อมูล</div><div class="val" style="color:#dc2626">${totals.missingAssocs} สมาคม</div></div>
         <div class="card"><div class="lbl">โครงการรวม (สมาคมฯ)</div><div class="val">${totals.totalProjects.toLocaleString()} โครงการ</div></div>
-        <div class="card"><div class="lbl">งบอนุมัติรวม (สมาคมฯ)</div><div class="val" style="color:#047857">${totals.totalBudget.toLocaleString()} ฿</div></div>
+        <div class="card"><div class="lbl">เลยกำหนด / ส่งกลับ / งบรวม</div><div class="val" style="color:#b45309;font-size:13px">${totals.overdueCount} / ${totals.returnedCount} | ${totals.totalBudget.toLocaleString()} ฿</div></div>
     </div>
     <table>
         <thead>
             <tr>
                 <th class="text-center" style="width:28px">#</th>
-                <th style="width:175px">ผู้ประสานงาน</th>
-                <th class="text-center" style="width:85px">กรอกแล้ว (%)</th>
-                <th class="text-center" style="width:60px">ยังไม่กรอก</th>
-                <th class="text-center" style="width:60px">โครงการ</th>
-                <th class="text-right" style="width:85px">งบอนุมัติ (฿)</th>
-                <th class="text-center" style="width:105px">อัปเดตล่าสุด</th>
+                <th style="width:170px">ผู้ประสานงาน</th>
+                <th class="text-center" style="width:82px">กรอกแล้ว (%)</th>
+                <th class="text-center" style="width:55px">ยังไม่กรอก</th>
+                <th class="text-center" style="width:52px">โครงการ</th>
+                <th class="text-center" style="width:55px">เลยกำหนด</th>
+                <th class="text-right" style="width:80px">งบอนุมัติ (฿)</th>
+                <th class="text-center" style="width:100px">อัปเดตล่าสุด</th>
                 <th>รายชื่อสมาคมที่ยังไม่กรอก (0 โครงการ)</th>
             </tr>
         </thead>
@@ -5930,37 +6097,37 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             const summaryHeaders = [
                 'ลำดับ', 'ผู้ประสานงาน', 'สมาคมที่รับผิดชอบ', 'กรอกแล้ว (สมาคม)', 'ยังไม่กรอก (สมาคม)',
-                '% ความคืบหน้า', 'จำนวนโครงการ', 'งบอนุมัติรวม (บาท)', 'รอระบุระดับ (L1-L3)', 'ส่งกลับปรับปรุง',
+                '% ความคืบหน้า', 'จำนวนโครงการ', 'งบอนุมัติรวม (บาท)', 'เลยกำหนดปิดงาน', 'รอระบุระดับ (L1-L3)', 'ส่งกลับปรับปรุง',
                 'อัปเดตล่าสุด', 'รายชื่อสมาคมที่ยังไม่กรอก'
             ];
             const summaryRows = coords.map((c, i) => [
-                i + 1, c.name, c.totalAssocs, c.filledCount, c.missingCount,
-                c.pct + '%', c.totalProjects, c.totalBudget, c.unassignedCount, c.returnedCount,
+                c.isUnassignedGroup ? 'รอจัดสรร' : (i + 1), c.name, c.totalAssocs, c.filledCount, c.missingCount,
+                c.pct + '%', c.totalProjects, c.totalBudget, c.overdueCount, c.unassignedCount, c.returnedCount,
                 c.latestUpdated || '-', c.assocDetails.filter(a => a.count === 0).map(a => a.name).join(', ') || 'ครบทุกสมาคม'
             ]);
 
             const detailHeaders = [
                 'ลำดับผู้ประสานงาน', 'ผู้ประสานงาน', 'สมาคมกีฬา', 'สถานะ', 'จำนวนโครงการ',
-                'งบอนุมัติรวม (บาท)', 'งบใช้จริงรวม (บาท)', 'ผ่านอบรม (คน)', 'เป้าหมาย (คน)', 'อัปเดตล่าสุด'
+                'งบอนุมัติรวม (บาท)', 'งบใช้จริงรวม (บาท)', 'ผ่านอบรม (คน)', 'เป้าหมาย (คน)', 'เลยกำหนดปิดงาน', 'อัปเดตล่าสุด'
             ];
             const detailRows = [];
             coords.forEach((c, i) => {
                 c.assocDetails.forEach(a => {
                     detailRows.push([
-                        i + 1, c.name, a.name, a.count > 0 ? 'กรอกแล้ว' : 'ยังไม่กรอก', a.count,
-                        a.budget, a.usedBudget, a.passed, a.target, a.latestUpdated || '-'
+                        c.isUnassignedGroup ? 'รอจัดสรร' : (i + 1), c.name, a.name, a.count > 0 ? 'กรอกแล้ว' : 'ยังไม่กรอก', a.count,
+                        a.budget, a.usedBudget, a.passed, a.target, a.overdueCount, a.latestUpdated || '-'
                     ]);
                 });
             });
 
             const wb = XLSX.utils.book_new();
             const ws1 = XLSX.utils.aoa_to_sheet([summaryHeaders, ...summaryRows]);
-            ws1['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 20 }, { wch: 55 }];
+            ws1['!cols'] = [{ wch: 10 }, { wch: 30 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 15 }, { wch: 18 }, { wch: 16 }, { wch: 20 }, { wch: 55 }];
             XLSX.utils.book_append_sheet(wb, ws1, 'สรุปผู้ประสานงาน_9_ท่าน');
 
             const ws2 = XLSX.utils.aoa_to_sheet([detailHeaders, ...detailRows]);
-            ws2['!cols'] = [{ wch: 16 }, { wch: 30 }, { wch: 48 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 20 }];
-            XLSX.utils.book_append_sheet(wb, ws2, 'รายละเอียด_87_สมาคม');
+            ws2['!cols'] = [{ wch: 16 }, { wch: 30 }, { wch: 48 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 15 }, { wch: 20 }];
+            XLSX.utils.book_append_sheet(wb, ws2, 'รายละเอียด_สมาคมกีฬา');
 
             XLSX.writeFile(wb, `SRTD_ติดตามงาน9ผู้ประสานงาน_${yrTag}.xlsx`);
             showToast('Export ไฟล์ Excel ติดตามงาน 9 ท่านสำเร็จ');
@@ -6817,6 +6984,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             opStatusSelect.innerHTML = buildOpStatusOptionsHtml(isAssocForm, DEFAULT_OP_STATUS, false);
             opStatusSelect.value = DEFAULT_OP_STATUS;
             syncPaySelectForOp(payStatusSelect, DEFAULT_OP_STATUS, isAssocForm, DEFAULT_PAY_STATUS);
+            if (typeof updateFormLiveRatioPreview === 'function') updateFormLiveRatioPreview();
         }
 
         function lookupExistingProjectById() {
@@ -6886,6 +7054,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         document.getElementById('idSearchHint').classList.remove('hidden');
                         const badge = document.getElementById('formStatusBadge'); badge.classList.remove('hidden', 'bg-blue-100', 'text-blue-700'); badge.classList.add('bg-emerald-100', 'text-emerald-700'); badge.innerText = 'โหมดแก้ไขข้อมูล';
                         const submitBtn = document.getElementById('submitBtn'); submitBtn.innerText = 'อัปเดตข้อมูลทับของเดิม'; submitBtn.className = "w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300 shadow-md";
+                        if (typeof updateFormLiveRatioPreview === 'function') updateFormLiveRatioPreview();
                     }, 100);
                 } else {
                     resetFormToNewMode();
@@ -6976,7 +7145,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 scoped = yearData.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
             }
 
-            if (coordFilter && COORDINATORS_MAP[coordFilter] && categoryFilter !== 'กกท.') {
+            if (coordFilter === UNASSIGNED_COORD_KEY && categoryFilter !== 'กกท.') {
+                const unassignedSet = new Set(getUnassignedAssociations());
+                scoped = scoped.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา') && unassignedSet.has(String(i.Sub_Category || '').trim()));
+            } else if (coordFilter && COORDINATORS_MAP[coordFilter] && categoryFilter !== 'กกท.') {
                 const coordAssocs = new Set(COORDINATORS_MAP[coordFilter]);
                 scoped = scoped.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา') && coordAssocs.has(String(i.Sub_Category || '').trim()));
             }
@@ -7754,22 +7926,65 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             XLSX.utils.book_append_sheet(wb, ws, "รายงานเจาะลึกสมาคม"); XLSX.writeFile(wb, `${sanitizeFileName(filterText)}_${yearSuffix}.xlsx`);
         }
 
-        // วาดกราฟเปรียบเทียบงบประมาณ พ.ศ. 2569 – 2571 จากข้อมูลรวมทั้งระบบ
+        // วาดกราฟเปรียบเทียบข้ามปีงบประมาณ พ.ศ. 2569 – 2571 (งบประมาณ / บุคลากร / โครงการ)
+        let analyticsYearCompareMode = 'budget';
+
+        function setAnalyticsYearCompareMode(mode) {
+            if (!['budget', 'people', 'projects'].includes(mode)) return;
+            analyticsYearCompareMode = mode;
+            ['budget', 'people', 'projects'].forEach(k => {
+                const btn = document.getElementById(`btn-ycmp-${k}`);
+                if (!btn) return;
+                btn.className = k === mode
+                    ? 'px-3 py-1.5 rounded-md bg-white text-blue-900 shadow-xs font-bold transition'
+                    : 'px-3 py-1.5 rounded-md text-gray-600 hover:text-blue-900 transition';
+            });
+            renderYearComparisonChart(getAccessibleData(globalData));
+        }
+
         function renderYearComparisonChart(allData) {
             const yearStats = SUPPORTED_FISCAL_YEARS.map(yr => {
-                const list = allData.filter(i => getFiscalYear(i) === yr);
-                const activeYearList = list.filter(i => !isNotSubmittedOp(i.Operation_Status));
+                const list = (Array.isArray(allData) ? allData : []).filter(i => getFiscalYear(i) === yr);
+                const activeYearList = list.filter(i => !isInactiveOp(i.Operation_Status));
+                const budgetList = list.filter(i => !isNotSubmittedOp(i.Operation_Status));
                 return {
                     year: yr,
                     count: list.length,
-                    approved: activeYearList.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0),
-                    used: activeYearList.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0)
+                    completed: list.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น').length,
+                    approved: budgetList.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0),
+                    used: budgetList.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0),
+                    targetPeople: activeYearList.reduce((s, i) => s + parseSafeNumber(i.Target_People), 0),
+                    passedPeople: activeYearList.reduce((s, i) => s + parseSafeNumber(i.Passed_People), 0)
                 };
             });
 
             const summaryEl = document.getElementById('year-compare-summary');
             if (summaryEl) {
-                summaryEl.innerText = yearStats.map(s => `ปี ${s.year}: ${s.count.toLocaleString()} โครงการ`).join(' | ');
+                if (analyticsYearCompareMode === 'people') {
+                    summaryEl.innerText = yearStats.map(s => `ปี ${s.year}: ผ่าน ${s.passedPeople.toLocaleString()}/${s.targetPeople.toLocaleString()} คน`).join(' | ');
+                } else if (analyticsYearCompareMode === 'projects') {
+                    summaryEl.innerText = yearStats.map(s => `ปี ${s.year}: ${s.completed}/${s.count} โครงการเสร็จ`).join(' | ');
+                } else {
+                    summaryEl.innerText = yearStats.map(s => `ปี ${s.year}: ${s.count.toLocaleString()} โครงการ`).join(' | ');
+                }
+            }
+
+            let datasets;
+            if (analyticsYearCompareMode === 'people') {
+                datasets = [
+                    { label: '🎯 เป้าหมาย (คน)', data: yearStats.map(s => s.targetPeople), backgroundColor: '#6366f1', borderRadius: 6 },
+                    { label: '🎓 ผ่านการอบรม (คน)', data: yearStats.map(s => s.passedPeople), backgroundColor: '#10b981', borderRadius: 6 }
+                ];
+            } else if (analyticsYearCompareMode === 'projects') {
+                datasets = [
+                    { label: '📁 โครงการทั้งหมด', data: yearStats.map(s => s.count), backgroundColor: '#2563eb', borderRadius: 6 },
+                    { label: '✅ ดำเนินงานเสร็จสิ้น', data: yearStats.map(s => s.completed), backgroundColor: '#10b981', borderRadius: 6 }
+                ];
+            } else {
+                datasets = [
+                    { label: 'งบอนุมัติ (บาท)', data: yearStats.map(s => s.approved), backgroundColor: '#2563eb', borderRadius: 6 },
+                    { label: 'งบใช้จริง (บาท)', data: yearStats.map(s => s.used), backgroundColor: '#10b981', borderRadius: 6 }
+                ];
             }
 
             if (yearCompareChartInstance) yearCompareChartInstance.destroy();
@@ -7777,10 +7992,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 type: 'bar',
                 data: {
                     labels: yearStats.map(s => `ปีงบประมาณ พ.ศ. ${s.year}`),
-                    datasets: [
-                        { label: 'งบอนุมัติ (บาท)', data: yearStats.map(s => s.approved), backgroundColor: '#2563eb', borderRadius: 6 },
-                        { label: 'งบใช้จริง (บาท)', data: yearStats.map(s => s.used), backgroundColor: '#10b981', borderRadius: 6 }
-                    ]
+                    datasets
                 },
                 options: {
                     responsive: true,
@@ -7795,17 +8007,48 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         }
 
         function renderAnalytics(data) {
-            renderYearComparisonChart(getAccessibleData(globalData));
+            const accessibleAll = getAccessibleData(globalData);
+            const yearCounts = { '': accessibleAll.length };
+            SUPPORTED_FISCAL_YEARS.forEach(yr => {
+                yearCounts[yr] = accessibleAll.filter(i => getFiscalYear(i) === yr).length;
+            });
+            renderQuickYearPills('analyticsYearPills', yearCounts);
+            renderYearComparisonChart(accessibleAll);
 
             const datasetSafe = Array.isArray(data) ? data : [];
             const activeAnalyticsList = datasetSafe.filter(i => !isNotSubmittedOp(i.Operation_Status));
+            const peopleActiveList = datasetSafe.filter(i => !isInactiveOp(i.Operation_Status));
             let totalAppBudget = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Approved_Budget), 0);
             let totalUsedBudget = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Used_Budget), 0);
-            let totalTarget = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Target_People), 0);
-            let totalPassed = activeAnalyticsList.reduce((sum, item) => sum + parseSafeNumber(item.Passed_People), 0);
+            let totalTarget = peopleActiveList.reduce((sum, item) => sum + parseSafeNumber(item.Target_People), 0);
+            let totalPassed = peopleActiveList.reduce((sum, item) => sum + parseSafeNumber(item.Passed_People), 0);
+
+            const completedCnt = datasetSafe.filter(i => i.Operation_Status === 'ดำเนินงานเสร็จสิ้น').length;
+            const cancelCnt = datasetSafe.filter(i => i.Operation_Status === 'ยกเลิก').length;
+            const notSubCnt = datasetSafe.filter(i => isNotSubmittedOp(i.Operation_Status)).length;
+            const ongoingCnt = datasetSafe.length - completedCnt - cancelCnt - notSubCnt;
+
+            const bottlenecks = getBottleneckCountsAndLists(datasetSafe);
+            const overBudgetCnt = activeAnalyticsList.filter(i => parseSafeNumber(i.Used_Budget) > parseSafeNumber(i.Approved_Budget)).length;
+            const totalAlerts = bottlenecks.overdueItems.length + bottlenecks.returnedItems.length + overBudgetCnt;
 
             document.getElementById('analytics-budget-percent').innerText = (totalAppBudget > 0 ? ((totalUsedBudget / totalAppBudget) * 100).toFixed(2) : 0) + '%';
+            const budSubEl = document.getElementById('analytics-budget-sub');
+            if (budSubEl) budSubEl.innerText = `ใช้จริง ${totalUsedBudget.toLocaleString()} / ${totalAppBudget.toLocaleString()} ฿`;
+
             document.getElementById('analytics-people-percent').innerText = (totalTarget > 0 ? ((totalPassed / totalTarget) * 100).toFixed(2) : 0) + '%';
+            const pplSubEl = document.getElementById('analytics-people-sub');
+            if (pplSubEl) pplSubEl.innerText = `ผ่าน ${totalPassed.toLocaleString()} / เป้าหมาย ${totalTarget.toLocaleString()} คน`;
+
+            const projCntEl = document.getElementById('analytics-project-count');
+            const projSubEl = document.getElementById('analytics-project-sub');
+            if (projCntEl) projCntEl.innerText = `${datasetSafe.length.toLocaleString()} โครงการ`;
+            if (projSubEl) projSubEl.innerText = `เสร็จสิ้น ${completedCnt} | ดำเนินงาน ${ongoingCnt}`;
+
+            const alertCntEl = document.getElementById('analytics-alert-count');
+            const alertSubEl = document.getElementById('analytics-alert-sub');
+            if (alertCntEl) alertCntEl.innerText = `${totalAlerts.toLocaleString()} รายการ`;
+            if (alertSubEl) alertSubEl.innerText = `เลยกำหนด ${bottlenecks.overdueItems.length} | ส่งกลับ ${bottlenecks.returnedItems.length} | เกินงบ ${overBudgetCnt}`;
 
             let satData = datasetSafe.filter(i => (i.Main_Category || '').includes('การกีฬา'));
             let assocData = datasetSafe.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
@@ -7983,7 +8226,27 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             renderMapLayer();
         }
 
+        function updateMapHeaderMeta(scopedData, plottedCount, totalActiveCount) {
+            const yrEl = document.getElementById('globalFilterYear');
+            const catEl = document.getElementById('globalFilterCategory');
+            const badge = document.getElementById('mapScopeBadge');
+            if (badge) {
+                const yr = yrEl ? yrEl.value : '';
+                const cat = catEl ? catEl.value : '';
+                const yrTxt = yr ? `ปีงบ ${yr}` : 'ทุกปีงบประมาณ';
+                const catTxt = cat === 'กกท.' ? ' • กกท.' : cat === 'สมาคมกีฬา' ? ' • สมาคมกีฬาฯ' : '';
+                badge.innerText = `${yrTxt}${catTxt}`;
+            }
+            const pctEl = document.getElementById('map-plot-pct');
+            if (pctEl && plottedCount !== null && totalActiveCount !== null) {
+                const pct = totalActiveCount > 0 ? ((plottedCount / totalActiveCount) * 100).toFixed(1) : '0.0';
+                pctEl.innerText = `${pct}% ของโครงการ`;
+            }
+        }
+
         function processMapData() {
+            renderQuickYearPills('mapYearPills');
+            updateMapHeaderMeta(currentFilteredData, null, null);
             if (!thailandGeoJson) return;
             currentMapData = {};
             let mapPlotCount = 0; let mapPlotBudget = 0;
@@ -8019,6 +8282,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             document.getElementById('map-plot-budget').innerText = `${mapPlotBudget.toLocaleString()} บาท`;
             document.getElementById('map-unspec-count').innerText = `${unspecCount.toLocaleString()} โครงการ`;
             document.getElementById('map-unspec-budget').innerText = `${unspecBudget.toLocaleString()} บาท`;
+            updateMapHeaderMeta(currentFilteredData, mapPlotCount, mapPlotCount + unspecCount);
 
             renderMapLayer();
         }
@@ -8392,6 +8656,34 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         }
 
         // --- 2.1 Duplicate Project + Shared Single-Form Populator ---
+        function updateFormLiveRatioPreview() {
+            const box = document.getElementById('formLiveRatioPreview');
+            if (!box) return;
+            const target = parseSafeNumber((document.getElementById('targetPeople') || {}).value);
+            const passed = parseSafeNumber((document.getElementById('passedPeople') || {}).value);
+            const approved = parseSafeNumber((document.getElementById('approvedBudget') || {}).value);
+            const used = parseSafeNumber((document.getElementById('usedBudget') || {}).value);
+
+            const passPct = target > 0 ? ((passed / target) * 100).toFixed(1) : '0.0';
+            const payPct = approved > 0 ? ((used / approved) * 100).toFixed(1) : '0.0';
+            const remBudget = approved - used;
+            const remCls = remBudget < 0 ? 'text-rose-700 font-bold' : 'text-blue-700 font-bold';
+            const pplCls = (target > 0 && passed > target) ? 'text-amber-700 font-bold' : 'text-emerald-700 font-bold';
+
+            box.innerHTML = `
+                <span>📊 ผ่านการอบรม: <b class="${pplCls}">${passPct}%</b> (${passed.toLocaleString()} / ${target.toLocaleString()} คน)</span>
+                <span>💰 เบิกจ่าย: <b class="${remCls}">${payPct}%</b> (คงเหลือ ${remBudget.toLocaleString()} ฿)</span>
+            `;
+        }
+
+        ['targetPeople', 'passedPeople', 'approvedBudget', 'usedBudget'].forEach(elId => {
+            const el = document.getElementById(elId);
+            if (el) {
+                el.addEventListener('input', updateFormLiveRatioPreview);
+                el.addEventListener('change', updateFormLiveRatioPreview);
+            }
+        });
+
         function populateSingleFormFields(fields, options = {}) {
             const { resetProgress = false, sourceIdForBanner = '' } = options;
             isProgrammaticFormFill = true;
@@ -8462,6 +8754,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     dupBanner.classList.add('hidden');
                 }
                 updateFormFyMismatchHint();
+                if (typeof updateFormLiveRatioPreview === 'function') updateFormLiveRatioPreview();
             } finally {
                 isProgrammaticFormFill = false;
             }
@@ -10219,6 +10512,197 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             showToast('Export รายงานบุคลากรหน้าใหม่ vs เดิมเรียบร้อยแล้ว');
         }
 
+        function exportPersonnelExecutivePdf() {
+            if (!isLoggedIn()) {
+                showToast('กรุณาเข้าสู่ระบบก่อนใช้งานรายงาน PDF บุคลากร', true);
+                openLoginModal();
+                return;
+            }
+            if (!personnelAnalyticsCache || !personnelAnalyticsCache.hasAnyData) {
+                showToast('ยังไม่มีข้อมูลทะเบียนประวัติบุคลากรสำหรับสร้างรายงาน PDF', true);
+                return;
+            }
+
+            const res = personnelAnalyticsCache;
+            const kpi = res.kpi || {};
+            const totalEnr = parseSafeNumber(kpi.totalEnrollments);
+            const uniq = parseSafeNumber(kpi.uniquePersons);
+            const newP = parseSafeNumber(kpi.newPersons);
+            const retP = parseSafeNumber(kpi.returningPersons);
+            const upgP = parseSafeNumber(kpi.upgradedPersons);
+            const newPct = uniq > 0 ? ((newP / uniq) * 100).toFixed(1) : '0.0';
+            const retPct = uniq > 0 ? ((retP / uniq) * 100).toFixed(1) : '0.0';
+
+            const yrFilter = (document.getElementById('globalFilterYear') || {}).value || '';
+            const assocFilter = (document.getElementById('personnelAssocFilter') || {}).value || '';
+            const roleFilter = (document.getElementById('personnelRoleFilter') || {}).value || '';
+            const levelFilter = (document.getElementById('personnelLevelFilter') || {}).value || '';
+            const statusFilter = (document.getElementById('personnelStatusFilter') || {}).value || '';
+            const statusLabels = { new: 'เฉพาะหน้าใหม่', returning: 'เฉพาะบุคลากรเดิม', upgraded: 'เฉพาะผู้อัปเกรดระดับ' };
+            const scopeParts = [
+                yrFilter ? `ปีงบประมาณ พ.ศ. ${yrFilter}` : 'ทุกปีงบประมาณ',
+                assocFilter || 'ทุกสมาคม/หลักสูตร',
+                roleFilter ? `ประเภท: ${roleFilter}` : '',
+                levelFilter ? `ระดับ: ${levelFilter}` : '',
+                statusFilter ? (statusLabels[statusFilter] || statusFilter) : ''
+            ].filter(Boolean);
+            const scopeLabel = scopeParts.join(' • ');
+            const printedAt = new Date().toLocaleString('th-TH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.';
+
+            const yearlyRows = (Array.isArray(res.yearlySeries) ? res.yearlySeries : []).map(s => {
+                const yrTot = parseSafeNumber(s.newPersons) + parseSafeNumber(s.returningPersons);
+                const yNewPct = yrTot > 0 ? ((parseSafeNumber(s.newPersons) / yrTot) * 100).toFixed(1) : '0.0';
+                const yRetPct = yrTot > 0 ? ((parseSafeNumber(s.returningPersons) / yrTot) * 100).toFixed(1) : '0.0';
+                return `<tr>
+                    <td class="text-center"><b>ปีงบ ${escapeHtml(s.fiscalYear)}</b></td>
+                    <td class="text-right">${yrTot.toLocaleString()}</td>
+                    <td class="text-right" style="color:#047857;font-weight:700">${parseSafeNumber(s.newPersons).toLocaleString()} (${yNewPct}%)</td>
+                    <td class="text-right" style="color:#4338ca;font-weight:700">${parseSafeNumber(s.returningPersons).toLocaleString()} (${yRetPct}%)</td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="4" class="text-center">ไม่มีข้อมูลรายปี</td></tr>';
+
+            const demo = res.demographics || {};
+            const hl = demo.highestLevel || {};
+            const gender = demo.gender || {};
+            const assocList = Array.isArray(res.byAssociation) ? res.byAssociation : [];
+            const assocRows = assocList.map((r, i) => {
+                const u = parseSafeNumber(r.uniquePersons);
+                const np = u > 0 ? ((parseSafeNumber(r.newPersons) / u) * 100).toFixed(1) : '0.0';
+                const rp = u > 0 ? ((parseSafeNumber(r.returningPersons) / u) * 100).toFixed(1) : '0.0';
+                return `<tr>
+                    <td class="text-center">${i + 1}</td>
+                    <td>${escapeHtml(r.subCategory || '-')}</td>
+                    <td class="text-right">${parseSafeNumber(r.enrollments).toLocaleString()}</td>
+                    <td class="text-right"><b>${u.toLocaleString()}</b></td>
+                    <td class="text-right" style="color:#047857;font-weight:700">${parseSafeNumber(r.newPersons).toLocaleString()} (${np}%)</td>
+                    <td class="text-right" style="color:#4338ca;font-weight:700">${parseSafeNumber(r.returningPersons).toLocaleString()} (${rp}%)</td>
+                    <td class="text-right" style="color:#7e22ce;font-weight:700">${parseSafeNumber(r.upgradedPersons).toLocaleString()}</td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="7" class="text-center">ไม่มีข้อมูลรายสมาคม</td></tr>';
+
+            const html = `<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>รายงานผู้บริหาร: ทะเบียนบุคลากรหน้าใหม่ vs เดิม SRTD</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4 landscape; margin: 10mm; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+body { font-family: 'Prompt', sans-serif; margin: 0; padding: 14px; background: #eef2f7; color: #1f2937; font-size: 10.5px; }
+.bar { max-width: 1120px; margin: 0 auto 10px; background: #1e293b; color: #fff; padding: 9px 14px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
+.bar button { border: none; padding: 6px 12px; border-radius: 7px; font-family: 'Prompt', sans-serif; font-weight: 600; cursor: pointer; font-size: 11.5px; margin-left: 6px; }
+.btn-p { background: #eab308; color: #1e3a8a; }
+.btn-c { background: #475569; color: #fff; }
+.wrap { max-width: 1120px; margin: 0 auto; background: #fff; padding: 16px 20px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+.hdr { background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%); color: #fff; padding: 12px 16px; border-radius: 8px; border-bottom: 4px solid #eab308; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.hdr h1 { margin: 0 0 3px; font-size: 15.5px; }
+.kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; background: #f8fafc; }
+.lbl { font-size: 9.5px; color: #64748b; font-weight: 600; }
+.val { font-size: 15px; font-weight: 700; color: #1e3a8a; margin-top: 2px; }
+.sub { font-size: 9px; color: #64748b; margin-top: 2px; }
+.two-col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-bottom: 12px; }
+.box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; background: #fff; }
+.box h3 { margin: 0 0 6px; font-size: 11.5px; color: #1e3a8a; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 10px; }
+th { background: #1e3a8a; color: #fff; padding: 5px 6px; border: 1px solid #1e40af; text-align: left; }
+td { padding: 5px 6px; border: 1px solid #e5e7eb; vertical-align: top; }
+tr { break-inside: avoid; }
+tbody tr:nth-child(even) { background: #f8fafc; }
+tfoot td { background: #eff6ff; font-weight: 700; color: #1e3a8a; }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+.pill { display: inline-block; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 9.5px; margin: 2px 4px 2px 0; }
+@media print { body { background: #fff; padding: 0; } .wrap { box-shadow: none; padding: 0; max-width: 100%; } .no-print { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar no-print">
+    <div>📄 ตัวอย่างรายงานผู้บริหาร: ทะเบียนบุคลากรหน้าใหม่ vs เดิม (A4 แนวนอน)</div>
+    <div><button class="btn-p" onclick="window.print()">🖨️ บันทึกเป็น PDF / พิมพ์</button><button class="btn-c" onclick="window.close()">✖ ปิด</button></div>
+</div>
+<div class="wrap">
+    <div class="hdr">
+        <div>
+            <h1>🎓 รายงานทะเบียนประวัติบุคลากรกีฬา (หน้าใหม่ vs บุคลากรเดิม) — SRTD</h1>
+            <div style="font-size:10.5px;opacity:.92">ขอบเขต: ${escapeHtml(scopeLabel)}</div>
+        </div>
+        <div style="text-align:right;font-size:10px"><div><b>พิมพ์เมื่อ:</b> ${escapeHtml(printedAt)}</div><div><b>โดย:</b> ${escapeHtml((currentUser && currentUser.displayName) || '-')}</div></div>
+    </div>
+    <div class="kpi">
+        <div class="card"><div class="lbl">ผ่านอบรมสะสม (ครั้ง/ที่นั่ง)</div><div class="val">${totalEnr.toLocaleString()}</div><div class="sub">นับผู้มีผลประเมิน "ผ่านการอบรม"</div></div>
+        <div class="card"><div class="lbl">บุคลากรตัวจริงไม่ซ้ำคน (Unique)</div><div class="val">${uniq.toLocaleString()} คน</div><div class="sub">จับคู่เลขบัตร 13 หลัก + ชื่อ-สกุล</div></div>
+        <div class="card"><div class="lbl">🆕 บุคลากรหน้าใหม่</div><div class="val" style="color:#047857">${newP.toLocaleString()} คน (${newPct}%)</div><div class="sub">ยังไม่เคยมีประวัติอบรมในปีก่อน</div></div>
+        <div class="card"><div class="lbl">🔁 บุคลากรเดิม (ต่อยอด)</div><div class="val" style="color:#4338ca">${retP.toLocaleString()} คน (${retPct}%)</div><div class="sub">⬆️ อัปเกรดระดับ (L1→L3): ${upgP.toLocaleString()} คน</div></div>
+    </div>
+    <div class="two-col">
+        <div class="box">
+            <h3>📊 สรุปบุคลากรหน้าใหม่ vs เดิม แยกรายปีงบประมาณ</h3>
+            <table>
+                <thead><tr><th class="text-center">ปีงบประมาณ</th><th class="text-right">รวม (Unique)</th><th class="text-right">🆕 หน้าใหม่</th><th class="text-right">🔁 เดิม</th></tr></thead>
+                <tbody>${yearlyRows}</tbody>
+            </table>
+        </div>
+        <div class="box">
+            <h3>🏅 โครงสร้างระดับสูงสุด (L1–L3) &amp; ประชากร</h3>
+            <div>
+                <span class="pill">🟢 L1 พื้นฐาน: <b>${parseSafeNumber(hl.L1).toLocaleString()}</b></span>
+                <span class="pill">🟡 L2 กลาง: <b>${parseSafeNumber(hl.L2).toLocaleString()}</b></span>
+                <span class="pill">🟣 L3 สูง: <b>${parseSafeNumber(hl.L3).toLocaleString()}</b></span>
+                <span class="pill">⚪ อื่นๆ: <b>${parseSafeNumber(hl['อื่นๆ']).toLocaleString()}</b></span>
+                <span class="pill">รอระบุระดับ: <b>${parseSafeNumber(hl.unassigned).toLocaleString()}</b></span>
+            </div>
+            <div style="margin-top:6px">
+                <span class="pill">👨 ชาย: <b>${parseSafeNumber(gender['ชาย']).toLocaleString()}</b></span>
+                <span class="pill">👩 หญิง: <b>${parseSafeNumber(gender['หญิง']).toLocaleString()}</b></span>
+                ${gender['ไม่ระบุ'] ? `<span class="pill">ไม่ระบุเพศ: <b>${parseSafeNumber(gender['ไม่ระบุ']).toLocaleString()}</b></span>` : ''}
+            </div>
+            <div style="margin-top:6px;font-size:9.5px;color:#64748b">* บุคลากร 1 คนที่เข้าอบรมหลายสมาคมจะนับเป็น Unique ในแต่ละสมาคมแยกกัน แต่รวมทั้งระบบจะตัดซ้ำให้เหลือตัวจริง</div>
+        </div>
+    </div>
+    <div class="box">
+        <h3>📋 รายละเอียดบุคลากรหน้าใหม่ vs เดิม แยกรายสมาคมกีฬา / หลักสูตร (${assocList.length} รายการ)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th class="text-center" style="width:28px">#</th>
+                    <th>สมาคมกีฬา / หลักสูตร</th>
+                    <th class="text-right" style="width:75px">ผ่าน (ครั้ง)</th>
+                    <th class="text-right" style="width:80px">ไม่ซ้ำคน</th>
+                    <th class="text-right" style="width:95px">🆕 หน้าใหม่</th>
+                    <th class="text-right" style="width:95px">🔁 เดิม</th>
+                    <th class="text-right" style="width:80px">⬆️ อัปเกรด</th>
+                </tr>
+            </thead>
+            <tbody>${assocRows}</tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="2">รวมทั้งระบบ (ตัดซ้ำข้ามสมาคมแล้ว)</td>
+                    <td class="text-right">${totalEnr.toLocaleString()}</td>
+                    <td class="text-right">${uniq.toLocaleString()}</td>
+                    <td class="text-right">${newP.toLocaleString()} (${newPct}%)</td>
+                    <td class="text-right">${retP.toLocaleString()} (${retPct}%)</td>
+                    <td class="text-right">${upgP.toLocaleString()}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+<script>(function(){const t=()=>setTimeout(()=>window.print(),350);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(t).catch(t);else window.addEventListener('load',t);})();<\/script>
+</body>
+</html>`;
+
+            const win = window.open('', '_blank', 'width=1200,height=850');
+            if (!win) {
+                showToast('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up แล้วลองใหม่อีกครั้ง', true);
+                return;
+            }
+            win.document.open();
+            win.document.write(html);
+            win.document.close();
+        }
+
         function downloadTemplate() {
             const headers = ["รหัส ID โครงการ", "หมวดหมู่หลัก", "หลักสูตร/สมาคม", "ระดับโครงการ", "ระดับหลักสูตร (L1/L2/L3/อื่นๆ)", "กิจกรรม", "ชื่อรายการย่อย", "สถานที่", "วันที่เริ่มต้น (YYYY-MM-DD)", "วันที่สิ้นสุด (YYYY-MM-DD)", "เป้าหมาย(คน)", "ผ่านการอบรม(คน)", "งบอนุมัติ(บาท)", "งบใช้จริง(บาท)", "สถานะการดำเนินงาน", "สถานะการเบิกจ่าย"];
             const exampleData2569 = ["NSDF-69-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "ระดับชาติ", "L1", "อบรมผู้ฝึกสอน", "อบรมโค้ชระดับ 1", "กรุงเทพมหานคร", "2026-05-01", "2026-05-05", 50, 45, 150000, 145000, "ดำเนินงานเสร็จสิ้น", "โอนเงินแล้ว"];
@@ -10419,6 +10903,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const moreAudit = document.getElementById('more-btn-audit');
             const morePersonnel = document.getElementById('more-btn-personnel');
             const moreUsers = document.getElementById('more-btn-users');
+            const moreExecPdf = document.getElementById('more-btn-exec-pdf');
             const morePwd = document.getElementById('more-btn-pwd');
             const moreLogin = document.getElementById('more-btn-login');
             const moreLogout = document.getElementById('more-btn-logout');
@@ -10455,6 +10940,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (moreAudit) moreAudit.classList.toggle('hidden', !isLoggedIn());
             if (morePersonnel) morePersonnel.classList.toggle('hidden', !isLoggedIn());
             if (moreUsers) moreUsers.classList.toggle('hidden', !isAdmin());
+            if (moreExecPdf) moreExecPdf.classList.toggle('hidden', !isLoggedIn());
             if (morePwd) morePwd.classList.toggle('hidden', !isLoggedIn());
             if (moreLogin) moreLogin.classList.toggle('hidden', isLoggedIn());
             if (moreLogout) moreLogout.classList.toggle('hidden', !isLoggedIn());
@@ -10564,7 +11050,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 <button type="button" id="more-btn-audit" onclick="switchTab('audit')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">📜 <span>ประวัติการแก้ไข</span></button>
                 <button type="button" id="more-btn-personnel" onclick="switchTab('personnel')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 flex items-center gap-2 transition">🎓 <span>ทะเบียนบุคลากร</span></button>
                 <button type="button" id="more-btn-users" onclick="switchTab('users')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">👥 <span>จัดการผู้ใช้</span></button>
-                <button type="button" onclick="closeMobileMoreSheet(); exportExecutiveOverviewPdf();" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 flex items-center gap-2 transition">📄 <span>PDF ผู้บริหาร</span></button>
+                <button type="button" id="more-btn-exec-pdf" onclick="closeMobileMoreSheet(); exportExecutiveOverviewPdf();" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 flex items-center gap-2 transition">📄 <span>PDF ผู้บริหาร</span></button>
                 <button type="button" onclick="closeMobileMoreSheet(); window.print();" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center gap-2 transition">🖨️ <span>พิมพ์รายงาน</span></button>
                 <button type="button" id="more-btn-install" onclick="closeMobileMoreSheet(); openInstallAppFlow();" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-yellow-50 hover:bg-yellow-100 border border-yellow-300 text-blue-900 flex items-center gap-2 transition">📲 <span>ติดตั้งแอปลงมือถือ</span></button>
                 <button type="button" id="more-btn-pwd" onclick="closeMobileMoreSheet(); openChangePasswordModal();" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 flex items-center gap-2 transition">🔑 <span>เปลี่ยนรหัสผ่าน</span></button>
