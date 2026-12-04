@@ -415,6 +415,7 @@
                         <input type="date" id="editEndDate" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white">
                     </div>
                 </div>
+                <p id="editFyMismatchHint" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium"></p>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -522,7 +523,8 @@
                 <button type="button" id="btnCopyDetailLink" class="px-3.5 py-2 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 rounded-xl text-xs sm:text-sm font-bold transition shadow-sm flex items-center gap-1.5">
                     <span>🔗</span> คัดลอกลิงก์โครงการ
                 </button>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" id="btnDetailDuplicate" class="hidden px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs sm:text-sm font-bold transition shadow-sm">📋 คัดลอกเป็นโครงการใหม่</button>
                     <button type="button" id="btnDetailEdit" class="hidden px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold transition shadow-sm">✏️ แก้ไขข้อมูล</button>
                     <button type="button" onclick="closeProjectDetailModal()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl text-xs sm:text-sm font-bold transition">ปิด</button>
                 </div>
@@ -959,10 +961,29 @@
 
                 <div id="view-section-table" class="w-full">
                     <div id="mobileDataCards" class="block md:hidden space-y-3 p-3 bg-gray-50"></div>
+                    <div class="hidden md:block">
+                        <div id="bulkActionBar" class="hidden no-print border-b border-indigo-200 bg-indigo-50/95 backdrop-blur px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 shadow-sm">
+                            <div class="flex items-center gap-2.5 flex-wrap">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-700 text-white text-xs font-bold shadow-xs">☑️ เลือกแล้ว <span id="bulkSelectedCount">0</span> รายการ</span>
+                                <button type="button" onclick="clearBulkSelection()" class="text-xs text-indigo-700 hover:text-indigo-900 underline font-semibold">ล้างที่เลือก</button>
+                            </div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <select id="bulkFieldType" onchange="onBulkFieldTypeChange()" class="border border-indigo-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-indigo-950 bg-white shadow-xs outline-none focus:ring-2 focus:ring-indigo-400">
+                                    <option value="operation">📊 เปลี่ยนสถานะการดำเนินงาน</option>
+                                    <option value="payment">💳 เปลี่ยนสถานะการเบิกจ่าย</option>
+                                </select>
+                                <select id="bulkTargetStatus" class="border border-indigo-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-gray-800 bg-white shadow-xs outline-none focus:ring-2 focus:ring-indigo-400 min-w-[220px]"></select>
+                                <button type="button" id="btnApplyBulkStatus" onclick="applyBulkStatusUpdate()" class="px-3.5 py-1.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold rounded-lg shadow-sm transition whitespace-nowrap">✅ อัปเดตสถานะที่เลือก</button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="overflow-x-auto hidden md:block">
                         <table class="w-full text-left border-collapse">
                             <thead>
                                 <tr class="bg-gray-50 text-gray-600 text-xs uppercase tracking-wider border-b border-gray-200 select-none">
+                                    <th id="th-bulk-select" class="hidden p-3 w-10 text-center no-print">
+                                        <input type="checkbox" id="bulkSelectAllCheckbox" onchange="toggleBulkSelectAllPage(this.checked)" title="เลือกทั้งหมดในหน้านี้" class="w-4 h-4 rounded border-gray-300 text-indigo-700 focus:ring-indigo-500 cursor-pointer">
+                                    </th>
                                     <th onclick="sortTableBy('ID')" class="p-3 cursor-pointer hover:bg-gray-100 transition whitespace-nowrap" title="คลิกเพื่อเรียงตามรหัส ID">รหัส ID <span id="sort-ind-ID" class="text-gray-400 ml-0.5">↕</span></th>
                                     <th onclick="sortTableBy('Sub_Category')" class="p-3 cursor-pointer hover:bg-gray-100 transition" title="คลิกเพื่อเรียงตามชื่อสมาคม/หลักสูตร">หลักสูตร / สมาคม <span id="sort-ind-Sub_Category" class="text-gray-400 ml-0.5">↕</span></th>
                                     <th id="th-activity" class="p-3">กิจกรรม / ชื่อรายการ</th>
@@ -1240,6 +1261,23 @@
                 
                 <div id="section-single">
                     <span id="formStatusBadge" class="absolute top-8 right-8 bg-blue-100 text-blue-700 text-xs font-bold px-3 py-1 rounded-full hidden">ข้อมูลใหม่</span>
+
+                    <div id="formDraftBanner" class="hidden mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div class="text-xs sm:text-sm text-amber-900 font-medium">
+                            📝 พบฉบับร่างที่กรอกค้างไว้เมื่อ <span id="formDraftTime" class="font-bold"></span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" onclick="restoreFormDraft()" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow-xs transition">กู้คืนฉบับร่าง</button>
+                            <button type="button" onclick="discardFormDraft()" class="px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-semibold transition">ล้างทิ้ง</button>
+                        </div>
+                    </div>
+
+                    <div id="duplicateSourceBanner" class="hidden mb-4 p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-2.5">
+                        <div class="text-xs sm:text-sm text-indigo-900 font-medium">
+                            📋 คัดลอกข้อมูลจากโครงการ <span id="duplicateSourceIdLabel" class="font-mono font-bold"></span> แล้ว — กรุณากรอกเลขรหัส ID 5 หลักใหม่ และตรวจสอบวันที่/รายละเอียดก่อนบันทึก
+                        </div>
+                        <button type="button" onclick="document.getElementById('duplicateSourceBanner').classList.add('hidden')" class="text-indigo-500 hover:text-indigo-800 font-bold px-1.5 text-sm leading-none" title="ซ่อนแถบแจ้งเตือน">&times;</button>
+                    </div>
                     
                     <form id="projectForm" class="space-y-6">
                         <div>
@@ -1323,6 +1361,7 @@
                                 <input type="date" id="endDate" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all">
                             </div>
                         </div>
+                        <p id="formFyMismatchHint" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium -mt-3"></p>
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
@@ -3369,6 +3408,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         async function logoutUser() {
             const tok = authToken;
             clearAuthSession();
+            if (typeof clearBulkSelection === 'function') clearBulkSelection();
             auditLogsCache = [];
             usersCache = [];
             updateAuthUI();
@@ -3905,6 +3945,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         populateFormSubCategoryOptions(mainCatVal, false);
                     }
                 }
+                if (!skipNextDraftPrompt && typeof checkAndShowFormDraftBanner === 'function') {
+                    checkAndShowFormDraftBanner();
+                }
+                skipNextDraftPrompt = false;
+                if (typeof updateFormFyMismatchHint === 'function') updateFormFyMismatchHint();
             }
 
             if (typeof closeMobileMoreSheet === 'function') closeMobileMoreSheet();
@@ -4123,6 +4168,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
         function openQuickFormForAssociation(assocName) {
             if (!isLoggedIn()) { openLoginModal(); return; }
+            skipNextDraftPrompt = true;
+            document.getElementById('formDraftBanner')?.classList.add('hidden');
+            document.getElementById('duplicateSourceBanner')?.classList.add('hidden');
             switchTab('form');
             switchFormMode('single');
             const mainEl = document.getElementById('mainCategory');
@@ -4486,6 +4534,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const headerMeta = document.getElementById('detailModalHeaderMeta');
             const body = document.getElementById('projectDetailModalBody');
             const btnEdit = document.getElementById('btnDetailEdit');
+            const btnDup = document.getElementById('btnDetailDuplicate');
             const btnCopy = document.getElementById('btnCopyDetailLink');
 
             const isAssoc = (item.Main_Category || '').includes('สมาคมกีฬา');
@@ -4542,9 +4591,13 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 `;
             }
 
+            const canEditDetail = canUserEditItem(item);
+            if (btnDup) {
+                btnDup.classList.toggle('hidden', !canEditDetail);
+                btnDup.onclick = () => { closeProjectDetailModal(); duplicateProject(item.ID); };
+            }
             if (btnEdit) {
-                const canEdit = canUserEditItem(item);
-                btnEdit.classList.toggle('hidden', !canEdit);
+                btnEdit.classList.toggle('hidden', !canEditDetail);
                 btnEdit.onclick = () => { closeProjectDetailModal(); openEditModal(item.ID); };
             }
             if (btnCopy) {
@@ -5617,6 +5670,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             const modal = document.getElementById('editProjectModal');
             const content = document.getElementById('editProjectModalContent');
+            if (typeof updateEditFyMismatchHint === 'function') updateEditFyMismatchHint();
             modal.classList.remove('hidden');
             setTimeout(() => {
                 content.classList.remove('scale-95', 'opacity-0');
@@ -5672,8 +5726,12 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (mainCatVal === 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย') {
                 updateEditCategoryUI(mainCatVal, false, computeEditedProjectId() || this.value);
             }
+            if (typeof updateEditFyMismatchHint === 'function') updateEditFyMismatchHint();
         });
-        document.getElementById('editProjectIdSuffix').addEventListener('input', updateEditProjectIdPreview);
+        document.getElementById('editProjectIdSuffix').addEventListener('input', function() {
+            updateEditProjectIdPreview();
+            if (typeof updateEditFyMismatchHint === 'function') updateEditFyMismatchHint();
+        });
 
         function closeEditModal() {
             const modal = document.getElementById('editProjectModal');
@@ -5818,10 +5876,17 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 alert('วันที่สิ้นสุดต้องไม่น้อยกว่าวันที่เริ่มต้น กรุณาตรวจสอบวันที่อีกครั้ง');
                 return;
             }
-            if (approvedBudgetVal > 0 && usedBudgetVal > approvedBudgetVal) {
-                if (!confirm('งบประมาณที่ใช้จริงสูงกว่างบประมาณที่อนุมัติ ต้องการบันทึกต่อหรือไม่?')) {
-                    return;
-                }
+            if (!confirmSmartValidationWarnings({
+                projectId: newProjectId,
+                startDate: startDateVal,
+                targetPeople: parseSafeNumber(document.getElementById('editTargetPeople').value),
+                passedPeople: parseSafeNumber(document.getElementById('editPassedPeople').value),
+                approvedBudget: approvedBudgetVal,
+                usedBudget: usedBudgetVal,
+                operationStatus: editOpSelect.value,
+                paymentStatus: editPaySelect.value
+            })) {
+                return;
             }
 
             const btn = document.getElementById('editSubmitBtn');
@@ -6504,6 +6569,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     return sa.localeCompare(sb, 'th') * factor;
                 });
             }
+
+            if (typeof pruneBulkSelectionToDataset === 'function') {
+                pruneBulkSelectionToDataset(finalDataForTable);
+            }
         }
 
         function applyTableSearch() {
@@ -6626,13 +6695,16 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
         function renderTable(data) {
             const showAct = document.getElementById('globalFilterCategory').value !== 'กกท.'; 
+            const showBulkCol = typeof canUseBulkUpdate === 'function' && canUseBulkUpdate();
             document.getElementById('th-activity').classList.toggle('hidden', !showAct);
+            document.getElementById('th-bulk-select')?.classList.toggle('hidden', !showBulkCol);
             const tbody = document.getElementById('dataTableBody');
             const mobileEl = document.getElementById('mobileDataCards');
             
             if(data.length === 0) { 
-                tbody.innerHTML = `<tr><td colspan="${showAct ? 9 : 8}" class="p-4 text-center text-gray-400">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</td></tr>`; 
+                tbody.innerHTML = `<tr><td colspan="${(showAct ? 9 : 8) + (showBulkCol ? 1 : 0)}" class="p-4 text-center text-gray-400">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</td></tr>`; 
                 if (mobileEl) mobileEl.innerHTML = `<div class="p-6 text-center text-sm text-gray-400 bg-white rounded-xl border border-gray-200">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</div>`;
+                if (typeof syncBulkSelectionUI === 'function') syncBulkSelectionUI([]);
                 return; 
             }
 
@@ -6668,7 +6740,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
                 let actionBtnsHtml = `<div class="mt-2 flex items-center gap-1 flex-wrap no-print">
                     <button type="button" onclick="openProjectDetailModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">👁️ ดู</button>
-                    ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">✏️ แก้ไข</button><button type="button" onclick="openDeleteProjectModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">🗑️ ลบ</button>` : ''}
+                    ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">✏️ แก้ไข</button><button type="button" onclick="duplicateProject('${safeId}')" title="คัดลอกไปสร้างโครงการใหม่" class="inline-flex items-center gap-1 px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">📋 คัดลอก</button><button type="button" onclick="openDeleteProjectModal('${safeId}')" class="inline-flex items-center gap-1 px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-md text-[11px] font-sans font-semibold transition shadow-xs">🗑️ ลบ</button>` : ''}
                 </div>`;
 
                 let operationCellHtml = '';
@@ -6742,13 +6814,19 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     </div>
                     ${mobileStatusBlockHtml}
                     ${item.Updated_By ? `<div class="text-[11px] text-gray-400 truncate">👤 อัปเดตล่าสุดโดย: ${escapeHtml(item.Updated_By)}</div>` : ''}
-                    <div class="grid ${canEditRow ? 'grid-cols-3' : 'grid-cols-1'} gap-2 pt-1.5 border-t border-gray-100 no-print">
-                        <button type="button" onclick="openProjectDetailModal('${safeId}')" class="min-h-[42px] px-2.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">👁️ ดู</button>
-                        ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="min-h-[42px] px-2.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition shadow-xs">✏️ แก้ไข</button><button type="button" onclick="openDeleteProjectModal('${safeId}')" class="min-h-[42px] px-2.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">🗑️ ลบ</button>` : ''}
+                    <div class="grid ${canEditRow ? 'grid-cols-4' : 'grid-cols-1'} gap-1.5 pt-1.5 border-t border-gray-100 no-print">
+                        <button type="button" onclick="openProjectDetailModal('${safeId}')" class="min-h-[42px] px-1.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition">👁️ ดู</button>
+                        ${canEditRow ? `<button type="button" onclick="openEditModal('${safeId}')" class="min-h-[42px] px-1.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition shadow-xs">✏️ แก้ไข</button><button type="button" onclick="duplicateProject('${safeId}')" class="min-h-[42px] px-1.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition">📋 คัดลอก</button><button type="button" onclick="openDeleteProjectModal('${safeId}')" class="min-h-[42px] px-1.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition">🗑️ ลบ</button>` : ''}
                     </div>
                 </div>`);
 
-                return `<tr class="hover:bg-blue-50/50 border-gray-100 transition">
+                const isBulkChecked = showBulkCol && canEditRow && selectedBulkIds.has(item.ID);
+                const bulkTdHtml = showBulkCol
+                    ? `<td class="p-3 border-b text-center align-top no-print">${canEditRow ? `<input type="checkbox" ${isBulkChecked ? 'checked' : ''} onchange="toggleBulkRowSelect('${safeId}', this.checked)" class="w-4 h-4 mt-0.5 rounded border-gray-300 text-indigo-700 focus:ring-indigo-500 cursor-pointer" title="เลือกรายการนี้">` : `<span class="text-gray-300 text-xs" title="อยู่นอกขอบเขตสิทธิ์แก้ไข">—</span>`}</td>`
+                    : '';
+
+                return `<tr class="${isBulkChecked ? 'bg-indigo-50/70 ' : ''}hover:bg-blue-50/50 border-gray-100 transition">
+                    ${bulkTdHtml}
                     <td class="p-3 border-b font-mono text-xs font-semibold text-blue-700 align-top">
                         <div class="flex items-center gap-1 flex-wrap"><button type="button" onclick="openProjectDetailModal('${safeId}')" class="hover:underline text-left font-bold">${escapeHtml(item.ID || '')}</button> ${item.Evidence_File ? `<a href="${escapeHtml(item.Evidence_File)}" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-700" title="เปิดไฟล์หลักฐาน">📄</a>` : ''}</div>
                         <div class="mt-1 flex items-center gap-1 flex-wrap">${fyBadge}${levelBadge}${canEditRow ? '' : trainingBadge}</div>
@@ -6768,6 +6846,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }).join('');
 
             if (mobileEl) mobileEl.innerHTML = mobileCardsHtml.join('');
+            if (typeof syncBulkSelectionUI === 'function') syncBulkSelectionUI(data);
         }
 
         function renderCharts(data) {
@@ -7339,10 +7418,17 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 alert('วันที่สิ้นสุดต้องไม่น้อยกว่าวันที่เริ่มต้น กรุณาตรวจสอบวันที่อีกครั้ง');
                 return;
             }
-            if (approvedBudgetVal > 0 && usedBudgetVal > approvedBudgetVal) {
-                if (!confirm('งบประมาณที่ใช้จริงสูงกว่างบประมาณที่อนุมัติ ต้องการบันทึกต่อหรือไม่?')) {
-                    return;
-                }
+            if (!confirmSmartValidationWarnings({
+                projectId: finalProjectId,
+                startDate: startDateVal,
+                targetPeople: parseSafeNumber(document.getElementById('targetPeople').value),
+                passedPeople: parseSafeNumber(document.getElementById('passedPeople').value),
+                approvedBudget: approvedBudgetVal,
+                usedBudget: usedBudgetVal,
+                operationStatus: document.getElementById('operationStatus').value,
+                paymentStatus: document.getElementById('paymentStatus').value
+            })) {
+                return;
             }
 
             const btn = document.getElementById('submitBtn');
@@ -7388,12 +7474,583 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     document.getElementById('specialistDetail').required = false;
                     delete document.getElementById('trainingLevel').dataset.manual;
                     setTrainingLevelHint('trainingLevelHint', '', '');
+                    clearFormDraft();
+                    document.getElementById('duplicateSourceBanner')?.classList.add('hidden');
+                    document.getElementById('formFyMismatchHint')?.classList.add('hidden');
                     switchTab('dashboard');
                 }
                 else { alert('เกิดข้อผิดพลาด: ' + result.message); btn.innerText = originalText; }
             } catch (error) { alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'); btn.innerText = originalText; } 
             finally { btn.disabled = false; }
         });
+
+        // ======================== 🌟 Phase 2: Staff Productivity Tools 🌟 ========================
+        const FORM_DRAFT_STORAGE_KEY = 'srtd_form_draft_v1';
+        let isProgrammaticFormFill = false;
+        let skipNextDraftPrompt = false;
+        let formDraftSaveTimer = null;
+        const selectedBulkIds = new Set();
+
+        // --- 2.4 Smart Pre-Submit Validation Helpers ---
+        function getFiscalYearFromProjectId(projectId) {
+            const m = String(projectId || '').trim().match(/NSDF-(\d{2})-/i);
+            return m ? (2500 + parseInt(m[1], 10)) : null;
+        }
+
+        function getThaiFiscalYearFromDateStr(dateStr) {
+            const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!m) return null;
+            const year = parseInt(m[1], 10);
+            const month = parseInt(m[2], 10);
+            if (!year || month < 1 || month > 12) return null;
+            return month >= 10 ? (year + 544) : (year + 543);
+        }
+
+        function collectSmartValidationWarnings({ projectId, startDate, targetPeople, passedPeople, approvedBudget, usedBudget, operationStatus, paymentStatus }) {
+            const warnings = [];
+            const idFy = getFiscalYearFromProjectId(projectId);
+            const dateFy = getThaiFiscalYearFromDateStr(startDate);
+            if (idFy && dateFy && idFy !== dateFy) {
+                warnings.push(`• ปีงบประมาณไม่ตรงกัน: รหัส ${projectId} เป็นปีงบ ${idFy} แต่วันที่เริ่มต้น (${startDate}) ตรงกับปีงบประมาณ พ.ศ. ${dateFy}`);
+            }
+            if (approvedBudget > 0 && usedBudget > approvedBudget) {
+                warnings.push(`• งบประมาณที่ใช้จริง (${usedBudget.toLocaleString()} บาท) สูงกว่างบประมาณที่อนุมัติ (${approvedBudget.toLocaleString()} บาท)`);
+            }
+            if (paymentStatus === 'โอนเงินแล้ว' && usedBudget <= 0) {
+                warnings.push('• เลือกสถานะเบิกจ่าย "โอนเงินแล้ว" แต่งบประมาณที่ใช้จริงยังเป็น 0 บาท');
+            }
+            if (operationStatus === 'ดำเนินงานเสร็จสิ้น' && passedPeople <= 0) {
+                warnings.push('• เลือกสถานะดำเนินงาน "ดำเนินงานเสร็จสิ้น" แต่จำนวนคนผ่านการอบรมยังเป็น 0 คน');
+            }
+            if (targetPeople > 0 && passedPeople > targetPeople) {
+                warnings.push(`• จำนวนคนผ่านการอบรม (${passedPeople.toLocaleString()} คน) สูงกว่าค่าเป้าหมาย (${targetPeople.toLocaleString()} คน)`);
+            }
+            return warnings;
+        }
+
+        function confirmSmartValidationWarnings(params) {
+            const warnings = collectSmartValidationWarnings(params);
+            if (warnings.length === 0) return true;
+            return confirm('⚠️ พบจุดที่น่าสังเกตก่อนบันทึกข้อมูล:\n\n' + warnings.join('\n') + '\n\nต้องการยืนยันบันทึกข้อมูลนี้ต่อหรือไม่?');
+        }
+
+        function renderFyMismatchHint(hintId, projectIdOrPrefix, startDateStr) {
+            const hintEl = document.getElementById(hintId);
+            if (!hintEl) return;
+            const idFy = getFiscalYearFromProjectId(projectIdOrPrefix);
+            const dateFy = getThaiFiscalYearFromDateStr(startDateStr);
+            if (idFy && dateFy && idFy !== dateFy) {
+                hintEl.innerText = `⚠️ ข้อสังเกต: วันที่เริ่มต้น (${startDateStr}) อยู่ในปีงบประมาณ พ.ศ. ${dateFy} ซึ่งไม่ตรงกับปีงบ ${idFy} ในรหัสโครงการ (ตรวจสอบปีงบให้ตรงก่อนบันทึก หรือบันทึกต่อได้หากถูกต้องแล้ว)`;
+                hintEl.classList.remove('hidden');
+            } else {
+                hintEl.classList.add('hidden');
+            }
+        }
+
+        function updateFormFyMismatchHint() {
+            const prefix = (document.getElementById('projectIdPrefix') || {}).value || '';
+            const num = (document.getElementById('projectIdInput') || {}).value || '';
+            const startDate = (document.getElementById('startDate') || {}).value || '';
+            renderFyMismatchHint('formFyMismatchHint', prefix + num, startDate);
+        }
+
+        function updateEditFyMismatchHint() {
+            const nextId = typeof computeEditedProjectId === 'function' ? computeEditedProjectId() : '';
+            const startDate = (document.getElementById('editStartDate') || {}).value || '';
+            renderFyMismatchHint('editFyMismatchHint', nextId, startDate);
+        }
+
+        ['startDate', 'projectIdPrefix'].forEach(elId => {
+            const el = document.getElementById(elId);
+            if (el) {
+                el.addEventListener('input', updateFormFyMismatchHint);
+                el.addEventListener('change', updateFormFyMismatchHint);
+            }
+        });
+        const editStartDateEl = document.getElementById('editStartDate');
+        if (editStartDateEl) {
+            editStartDateEl.addEventListener('input', updateEditFyMismatchHint);
+            editStartDateEl.addEventListener('change', updateEditFyMismatchHint);
+        }
+
+        // --- 2.1 Duplicate Project + Shared Single-Form Populator ---
+        function populateSingleFormFields(fields, options = {}) {
+            const { resetProgress = false, sourceIdForBanner = '' } = options;
+            isProgrammaticFormFill = true;
+            try {
+                document.getElementById('projectForm').reset();
+                resetFormToNewMode();
+
+                const prefixEl = document.getElementById('projectIdPrefix');
+                if (prefixEl && fields.projectIdPrefix && Array.from(prefixEl.options).some(o => o.value === fields.projectIdPrefix)) {
+                    prefixEl.value = fields.projectIdPrefix;
+                }
+                document.getElementById('projectIdInput').value = resetProgress ? '' : String(fields.projectIdInput || '').replace(/\D/g, '').slice(0, 5);
+
+                const mainCat = String(fields.mainCategory || '');
+                document.getElementById('mainCategory').value = mainCat;
+                populateFormSubCategoryOptions(mainCat, false);
+
+                if (mainCat) {
+                    document.getElementById('subCategory').value = String(fields.subCategory || '');
+                    document.getElementById('projectLevel').value = normalizeProjectLevel(fields.projectLevel);
+
+                    const trainSel = document.getElementById('trainingLevel');
+                    const normTrain = normalizeTrainingLevel(fields.trainingLevel);
+                    if (normTrain) {
+                        trainSel.value = normTrain;
+                        trainSel.dataset.manual = '1';
+                        setTrainingLevelHint('trainingLevelHint', '', '');
+                    } else {
+                        delete trainSel.dataset.manual;
+                        applyTrainingLevelAutoSuggest('subCategory', 'projectName', 'trainingLevel', 'trainingLevelHint');
+                    }
+
+                    if (mainCat.includes('สมาคมกีฬา')) {
+                        document.getElementById('projectActivity').value = String(fields.projectActivity || '');
+                        document.getElementById('specialistDetail').value = String(fields.specialistDetail || '');
+                        toggleSpecialistDetail('projectActivity', 'specialistDetailDiv', 'specialistDetail', false);
+                        document.getElementById('projectName').value = String(fields.projectName || '');
+                    }
+                }
+
+                document.getElementById('location').value = String(fields.location || '');
+                document.getElementById('startDate').value = String(fields.startDate || '');
+                document.getElementById('endDate').value = String(fields.endDate || '');
+                document.getElementById('targetPeople').value = formatNumberInput(parseSafeNumber(fields.targetPeople)) || '0';
+                document.getElementById('approvedBudget').value = formatNumberInput(parseSafeNumber(fields.approvedBudget)) || '0';
+
+                if (resetProgress) {
+                    document.getElementById('passedPeople').value = '0';
+                    document.getElementById('usedBudget').value = '0';
+                } else {
+                    document.getElementById('passedPeople').value = formatNumberInput(parseSafeNumber(fields.passedPeople)) || '0';
+                    document.getElementById('usedBudget').value = formatNumberInput(parseSafeNumber(fields.usedBudget)) || '0';
+                }
+
+                const isAssoc = mainCat.includes('สมาคมกีฬา');
+                const nextOp = resetProgress ? DEFAULT_OP_STATUS : normalizeOperationStatus(fields.operationStatus || DEFAULT_OP_STATUS, mainCat);
+                const nextPay = resetProgress ? DEFAULT_PAY_STATUS : (fields.paymentStatus || DEFAULT_PAY_STATUS);
+                opStatusSelect.innerHTML = buildOpStatusOptionsHtml(isAssoc, nextOp, false);
+                opStatusSelect.value = nextOp;
+                syncPaySelectForOp(payStatusSelect, nextOp, isAssoc, nextPay);
+
+                const dupBanner = document.getElementById('duplicateSourceBanner');
+                const dupLabel = document.getElementById('duplicateSourceIdLabel');
+                if (dupBanner && sourceIdForBanner) {
+                    if (dupLabel) dupLabel.innerText = sourceIdForBanner;
+                    dupBanner.classList.remove('hidden');
+                } else if (dupBanner) {
+                    dupBanner.classList.add('hidden');
+                }
+                updateFormFyMismatchHint();
+            } finally {
+                isProgrammaticFormFill = false;
+            }
+        }
+
+        function duplicateProject(projectId) {
+            if (!isLoggedIn()) { openLoginModal(); return; }
+            if (!canWriteAnyProject()) { showToast('บัญชีนี้ไม่มีสิทธิ์บันทึกข้อมูลโครงการ', true); return; }
+            const cleanId = String(projectId || '').trim();
+            const item = getAccessibleData(globalData).find(d => String(d.ID || '').trim() === cleanId);
+            if (!item || !canUserEditItem(item)) {
+                showToast('ไม่พบข้อมูลโครงการหรืออยู่นอกเหนือสิทธิ์ของคุณ', true);
+                return;
+            }
+
+            skipNextDraftPrompt = true;
+            document.getElementById('formDraftBanner')?.classList.add('hidden');
+            switchTab('form');
+            switchFormMode('single');
+
+            const prefixMatch = String(item.ID || '').trim().match(/^(NSDF-\d{2}-01\/)/i);
+            const parsedPrefix = prefixMatch ? prefixMatch[1].toUpperCase() : document.getElementById('projectIdPrefix').value;
+            const isAssoc = (item.Main_Category || '').includes('สมาคมกีฬา');
+            const parsedAct = isAssoc ? parseActivityForForm(item.Project_Activity) : { activity: '', detail: '' };
+
+            populateSingleFormFields({
+                projectIdPrefix: parsedPrefix,
+                projectIdInput: '',
+                mainCategory: item.Main_Category || '',
+                subCategory: item.Sub_Category || '',
+                projectLevel: item.Project_Level || '',
+                trainingLevel: item.Training_Level || '',
+                projectActivity: parsedAct.activity,
+                specialistDetail: parsedAct.detail,
+                projectName: (item.Project_Name && item.Project_Name !== '-') ? item.Project_Name : '',
+                location: (item.Location && item.Location !== '-') ? item.Location : '',
+                startDate: formatDateForInput(item.Start_Date),
+                endDate: formatDateForInput(item.End_Date),
+                targetPeople: parseSafeNumber(item.Target_People),
+                passedPeople: 0,
+                approvedBudget: parseSafeNumber(item.Approved_Budget),
+                usedBudget: 0,
+                operationStatus: DEFAULT_OP_STATUS,
+                paymentStatus: DEFAULT_PAY_STATUS
+            }, { resetProgress: true, sourceIdForBanner: item.ID });
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            const idInput = document.getElementById('projectIdInput');
+            if (idInput) setTimeout(() => idInput.focus(), 60);
+            showToast(`คัดลอกข้อมูลจาก ${item.ID} แล้ว กรุณากรอกเลขรหัส ID 5 หลักใหม่`);
+        }
+
+        // --- 2.2 Form Auto-Draft (localStorage) ---
+        function getFormDraftFieldSnapshot() {
+            return {
+                projectIdPrefix: (document.getElementById('projectIdPrefix') || {}).value || DEFAULT_FORM_PREFIX,
+                projectIdInput: (document.getElementById('projectIdInput') || {}).value || '',
+                mainCategory: (document.getElementById('mainCategory') || {}).value || '',
+                subCategory: (document.getElementById('subCategory') || {}).value || '',
+                projectLevel: (document.getElementById('projectLevel') || {}).value || '',
+                trainingLevel: (document.getElementById('trainingLevel') || {}).value || '',
+                projectActivity: (document.getElementById('projectActivity') || {}).value || '',
+                specialistDetail: (document.getElementById('specialistDetail') || {}).value || '',
+                projectName: (document.getElementById('projectName') || {}).value || '',
+                location: (document.getElementById('location') || {}).value || '',
+                startDate: (document.getElementById('startDate') || {}).value || '',
+                endDate: (document.getElementById('endDate') || {}).value || '',
+                targetPeople: (document.getElementById('targetPeople') || {}).value || '0',
+                passedPeople: (document.getElementById('passedPeople') || {}).value || '0',
+                approvedBudget: (document.getElementById('approvedBudget') || {}).value || '0',
+                usedBudget: (document.getElementById('usedBudget') || {}).value || '0',
+                operationStatus: (document.getElementById('operationStatus') || {}).value || DEFAULT_OP_STATUS,
+                paymentStatus: (document.getElementById('paymentStatus') || {}).value || DEFAULT_PAY_STATUS
+            };
+        }
+
+        function hasMeaningfulDraftContent(fields) {
+            if (!fields || typeof fields !== 'object') return false;
+            return Boolean(
+                String(fields.projectIdInput || '').trim() ||
+                String(fields.mainCategory || '').trim() ||
+                String(fields.subCategory || '').trim() ||
+                String(fields.projectName || '').trim() ||
+                String(fields.location || '').trim() ||
+                String(fields.startDate || '').trim() ||
+                String(fields.endDate || '').trim() ||
+                parseSafeNumber(fields.targetPeople) > 0 ||
+                parseSafeNumber(fields.approvedBudget) > 0
+            );
+        }
+
+        function isFormInEditExistingMode() {
+            const badge = document.getElementById('formStatusBadge');
+            return Boolean(badge && !badge.classList.contains('hidden') && badge.innerText.includes('โหมดแก้ไขข้อมูล'));
+        }
+
+        function scheduleFormDraftSave() {
+            if (!isLoggedIn() || !canWriteAnyProject() || isProgrammaticFormFill || isFormInEditExistingMode()) return;
+            clearTimeout(formDraftSaveTimer);
+            formDraftSaveTimer = setTimeout(() => {
+                if (!isLoggedIn() || !canWriteAnyProject() || isProgrammaticFormFill || isFormInEditExistingMode()) return;
+                const fields = getFormDraftFieldSnapshot();
+                if (!hasMeaningfulDraftContent(fields)) return;
+                try {
+                    localStorage.setItem(FORM_DRAFT_STORAGE_KEY, JSON.stringify({
+                        username: currentUser.username,
+                        savedAt: new Date().toISOString(),
+                        fields
+                    }));
+                } catch (err) {}
+            }, 500);
+        }
+
+        function formatDraftSavedTime(isoStr) {
+            const d = new Date(isoStr);
+            if (isNaN(d.getTime())) return 'ก่อนหน้านี้';
+            const now = new Date();
+            const hhmm = d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+            if (d.toDateString() === now.toDateString()) return `วันนี้ เวลา ${hhmm}`;
+            const datePart = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+            return `${datePart} เวลา ${hhmm}`;
+        }
+
+        function checkAndShowFormDraftBanner() {
+            const banner = document.getElementById('formDraftBanner');
+            const timeEl = document.getElementById('formDraftTime');
+            if (!banner) return;
+            try {
+                const raw = localStorage.getItem(FORM_DRAFT_STORAGE_KEY);
+                if (!raw) { banner.classList.add('hidden'); return; }
+                const draft = JSON.parse(raw);
+                if (!draft || !currentUser || draft.username !== currentUser.username || !hasMeaningfulDraftContent(draft.fields)) {
+                    banner.classList.add('hidden');
+                    return;
+                }
+                if (timeEl) timeEl.innerText = formatDraftSavedTime(draft.savedAt);
+                banner.classList.remove('hidden');
+            } catch (err) {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function restoreFormDraft() {
+            try {
+                const raw = localStorage.getItem(FORM_DRAFT_STORAGE_KEY);
+                if (!raw) { showToast('ไม่พบฉบับร่างในเครื่อง', true); return; }
+                const draft = JSON.parse(raw);
+                if (!draft || !currentUser || draft.username !== currentUser.username || !draft.fields) {
+                    showToast('ไม่พบฉบับร่างสำหรับบัญชีนี้', true);
+                    return;
+                }
+                populateSingleFormFields(draft.fields, { resetProgress: false });
+                if (draft.fields.projectIdInput && String(draft.fields.projectIdInput).length === 5) {
+                    lookupExistingProjectById();
+                }
+                document.getElementById('formDraftBanner')?.classList.add('hidden');
+                showToast('กู้คืนฉบับร่างเรียบร้อยแล้ว');
+            } catch (err) {
+                showToast('ไม่สามารถกู้คืนฉบับร่างได้', true);
+            }
+        }
+
+        function clearFormDraft() {
+            clearTimeout(formDraftSaveTimer);
+            try { localStorage.removeItem(FORM_DRAFT_STORAGE_KEY); } catch (err) {}
+            document.getElementById('formDraftBanner')?.classList.add('hidden');
+        }
+
+        function discardFormDraft() {
+            clearFormDraft();
+            showToast('ล้างฉบับร่างที่ค้างไว้เรียบร้อยแล้ว');
+        }
+
+        const singleProjectFormEl = document.getElementById('projectForm');
+        if (singleProjectFormEl) {
+            singleProjectFormEl.addEventListener('input', scheduleFormDraftSave);
+            singleProjectFormEl.addEventListener('change', scheduleFormDraftSave);
+        }
+
+        // --- 2.3 Bulk Status Update (Desktop Table) ---
+        function canUseBulkUpdate() {
+            return isLoggedIn() && canWriteAnyProject();
+        }
+
+        function onBulkFieldTypeChange() {
+            const typeEl = document.getElementById('bulkFieldType');
+            const targetEl = document.getElementById('bulkTargetStatus');
+            if (!typeEl || !targetEl) return;
+            if (typeEl.value === 'payment') {
+                targetEl.innerHTML = [
+                    { val: 'อยู่ระหว่างดำเนินงาน', label: '1. อยู่ระหว่างดำเนินงาน' },
+                    { val: '__WAITING_PAY__', label: '2. รอเบิกจ่าย (สมาคม / กกท. อัตโนมัติ)' },
+                    { val: 'ส่งเบิกจ่าย', label: '3. ส่งเบิกจ่าย' },
+                    { val: 'โอนเงินแล้ว', label: '4. โอนเงินแล้ว' },
+                    { val: 'ส่งเงินคืน', label: '5. ส่งเงินคืน' }
+                ].map(opt => `<option value="${escapeHtml(opt.val)}">${escapeHtml(opt.label)}</option>`).join('');
+            } else {
+                targetEl.innerHTML = [
+                    { val: 'ตรวจคำขอ (โดยกองทุน)', label: '1. ตรวจคำขอ (โดยกองทุน)' },
+                    { val: 'ตรวจคำขอ (โดยผจก.)', label: '2. ตรวจคำขอ (โดยผจก.)' },
+                    { val: 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)', label: '3. ส่งกลับเพื่อปรับปรุง (โดยผจก.)' },
+                    { val: 'เสร็จสิ้นการพิจารณา (MOU แล้ว)', label: '4. เสร็จสิ้นการพิจารณา (MOU แล้ว)' },
+                    { val: '__IN_PROGRESS__', label: '5. ดำเนินงาน (โดยสมาคม / กกท. อัตโนมัติ)' },
+                    { val: 'ดำเนินงานเสร็จสิ้น', label: '6. ดำเนินงานเสร็จสิ้น' },
+                    { val: 'ยกเลิก', label: '7. ยกเลิก' },
+                    { val: NOT_SUBMITTED_OP_STATUS, label: '8. ไม่ส่งจัดอบรม' }
+                ].map(opt => `<option value="${escapeHtml(opt.val)}">${escapeHtml(opt.label)}</option>`).join('');
+            }
+        }
+        onBulkFieldTypeChange();
+
+        function toggleBulkRowSelect(projectId, isChecked) {
+            if (!canUseBulkUpdate()) return;
+            const cleanId = String(projectId || '').trim();
+            if (!cleanId) return;
+            if (isChecked) selectedBulkIds.add(cleanId);
+            else selectedBulkIds.delete(cleanId);
+            const totalPages = Math.max(Math.ceil(finalDataForTable.length / itemsPerPage), 1);
+            const safePage = Math.min(Math.max(currentPage, 1), totalPages);
+            const startIdx = (safePage - 1) * itemsPerPage;
+            renderTable(finalDataForTable.slice(startIdx, startIdx + itemsPerPage));
+        }
+
+        function toggleBulkSelectAllPage(isChecked) {
+            if (!canUseBulkUpdate()) return;
+            const startIdx = (currentPage - 1) * itemsPerPage;
+            const pageData = finalDataForTable.slice(startIdx, startIdx + itemsPerPage);
+            pageData.forEach(item => {
+                if (!canUserEditItem(item)) return;
+                if (isChecked) selectedBulkIds.add(item.ID);
+                else selectedBulkIds.delete(item.ID);
+            });
+            renderTable(pageData);
+        }
+
+        function clearBulkSelection() {
+            selectedBulkIds.clear();
+            const startIdx = (currentPage - 1) * itemsPerPage;
+            if (Array.isArray(finalDataForTable) && finalDataForTable.length > 0 && currentDataView === 'table') {
+                renderTable(finalDataForTable.slice(startIdx, startIdx + itemsPerPage));
+            } else {
+                syncBulkSelectionUI([]);
+            }
+        }
+
+        function pruneBulkSelectionToDataset(visibleDataset) {
+            if (selectedBulkIds.size === 0) return;
+            const visibleIds = new Set((visibleDataset || []).map(i => i.ID));
+            Array.from(selectedBulkIds).forEach(id => {
+                if (!visibleIds.has(id)) selectedBulkIds.delete(id);
+            });
+        }
+
+        function syncBulkSelectionUI(pageData) {
+            const bar = document.getElementById('bulkActionBar');
+            const countEl = document.getElementById('bulkSelectedCount');
+            const selectAllEl = document.getElementById('bulkSelectAllCheckbox');
+            const allowed = canUseBulkUpdate();
+
+            if (!allowed) selectedBulkIds.clear();
+            if (countEl) countEl.innerText = selectedBulkIds.size.toLocaleString();
+            if (bar) {
+                bar.classList.toggle('hidden', !allowed || selectedBulkIds.size === 0);
+            }
+            if (selectAllEl) {
+                const editableOnPage = (pageData || []).filter(item => canUserEditItem(item));
+                if (!allowed || editableOnPage.length === 0) {
+                    selectAllEl.checked = false;
+                    selectAllEl.indeterminate = false;
+                    selectAllEl.disabled = true;
+                } else {
+                    const checkedCount = editableOnPage.filter(item => selectedBulkIds.has(item.ID)).length;
+                    selectAllEl.disabled = false;
+                    selectAllEl.checked = checkedCount === editableOnPage.length;
+                    selectAllEl.indeterminate = checkedCount > 0 && checkedCount < editableOnPage.length;
+                }
+            }
+        }
+
+        async function applyBulkStatusUpdate() {
+            if (!isLoggedIn()) { openLoginModal(); return; }
+            if (!canWriteAnyProject()) { showToast('บัญชีนี้ไม่มีสิทธิ์แก้ไขข้อมูลโครงการ', true); return; }
+            if (selectedBulkIds.size === 0) { showToast('กรุณาเลือกอย่างน้อย 1 โครงการก่อน', true); return; }
+
+            const fieldType = (document.getElementById('bulkFieldType') || {}).value || 'operation';
+            const targetEl = document.getElementById('bulkTargetStatus');
+            const targetVal = targetEl ? targetEl.value : '';
+            const targetLabel = targetEl && targetEl.selectedIndex >= 0 ? targetEl.options[targetEl.selectedIndex].text : targetVal;
+
+            const selectedItems = globalData.filter(d => selectedBulkIds.has(d.ID) && canUserEditItem(d));
+            if (selectedItems.length === 0) {
+                showToast('ไม่พบรายการที่เลือกอยู่ในขอบเขตสิทธิ์ของคุณ', true);
+                clearBulkSelection();
+                return;
+            }
+
+            const updatesToSend = [];
+            const skippedLocked = [];
+            let unchangedCount = 0;
+
+            selectedItems.forEach(item => {
+                const isAssoc = (item.Main_Category || '').includes('สมาคมกีฬา');
+                const curNormOp = normalizeOperationStatus(item.Operation_Status, item.Main_Category);
+                const curNormPay = resolvePaymentForOpChange(curNormOp, item.Payment_Status, isAssoc);
+
+                if (fieldType === 'operation') {
+                    const newOp = (targetVal === '__IN_PROGRESS__')
+                        ? (isAssoc ? 'ดำเนินงาน (โดยสมาคม)' : 'ดำเนินงาน (โดย กกท.)')
+                        : targetVal;
+                    const newPay = resolvePaymentForOpChange(newOp, curNormPay, isAssoc);
+                    if (curNormOp === newOp && curNormPay === newPay) {
+                        unchangedCount++;
+                        return;
+                    }
+                    updatesToSend.push({ item, newOp, newPay });
+                } else {
+                    const newPay = (targetVal === '__WAITING_PAY__') ? getWaitingPayLabel(isAssoc) : targetVal;
+                    const allowedPays = getAllowedPaymentStatuses(curNormOp, isAssoc);
+                    if (!allowedPays.includes(newPay)) {
+                        skippedLocked.push(`${item.ID} (สถานะงาน "${curNormOp}" ไม่อนุญาต)`);
+                        return;
+                    }
+                    if (curNormPay === newPay) {
+                        unchangedCount++;
+                        return;
+                    }
+                    updatesToSend.push({ item, newOp: curNormOp, newPay });
+                }
+            });
+
+            if (updatesToSend.length === 0) {
+                const reasons = [];
+                if (skippedLocked.length > 0) reasons.push(`ติดล็อกตามเงื่อนไขสถานะงาน ${skippedLocked.length} รายการ:\n- ${skippedLocked.slice(0, 5).join('\n- ')}`);
+                if (unchangedCount > 0) reasons.push(`อยู่ในสถานะนี้อยู่แล้ว ${unchangedCount} รายการ`);
+                alert('ไม่มีรายการที่ต้องอัปเดต\n\n' + reasons.join('\n'));
+                return;
+            }
+
+            let confirmMsg = `ยืนยันเปลี่ยนสถานะพร้อมกัน ${updatesToSend.length} รายการ\nเป็น: ${targetLabel}`;
+            if (fieldType === 'operation') {
+                confirmMsg += '\n(ระบบจะปรับ "สถานะการเบิกจ่าย" ที่ผูกกันให้อัตโนมัติตาม Logic 8+6)';
+            }
+            if (skippedLocked.length > 0) {
+                confirmMsg += `\n\n⚠️ ข้ามอัตโนมัติ ${skippedLocked.length} รายการที่ติดล็อกตามเงื่อนไขสถานะงาน:\n- ${skippedLocked.slice(0, 5).join('\n- ')}${skippedLocked.length > 5 ? `\n...และอีก ${skippedLocked.length - 5} รายการ` : ''}`;
+            }
+            if (!confirm(confirmMsg)) return;
+
+            const btn = document.getElementById('btnApplyBulkStatus');
+            const origText = btn ? btn.innerText : '✅ อัปเดตสถานะที่เลือก';
+            if (btn) {
+                if (btn.disabled) return;
+                btn.innerText = `กำลังอัปเดต ${updatesToSend.length} รายการ...`;
+                btn.disabled = true;
+            }
+
+            const batchPayloads = updatesToSend.map(({ item, newOp, newPay }) => ({
+                projectId: item.ID,
+                mainCategory: item.Main_Category || '',
+                subCategory: item.Sub_Category || '',
+                projectLevel: normalizeProjectLevel(item.Project_Level),
+                trainingLevel: normalizeTrainingLevel(item.Training_Level),
+                projectActivity: item.Project_Activity || '-',
+                projectName: item.Project_Name || '-',
+                location: item.Location || '-',
+                startDate: item.Start_Date || '-',
+                endDate: item.End_Date || '-',
+                targetPeople: parseSafeNumber(item.Target_People),
+                passedPeople: parseSafeNumber(item.Passed_People),
+                approvedBudget: parseSafeNumber(item.Approved_Budget),
+                usedBudget: parseSafeNumber(item.Used_Budget),
+                operationStatus: newOp,
+                paymentStatus: newPay,
+                pdfBase64: null,
+                pdfFileName: null
+            }));
+
+            try {
+                const result = await fetchWithRetry(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'saveProjects', token: authToken, isBatch: true, items: batchPayloads }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                }, 6, 2200, btn);
+
+                if (handleUnauthorizedResponse(result)) return;
+                if (result.status === 'success') {
+                    updatesToSend.forEach(({ item, newOp, newPay }) => {
+                        item.Operation_Status = newOp;
+                        item.Payment_Status = newPay;
+                        if (result.updatedBy) item.Updated_By = result.updatedBy;
+                        if (result.lastUpdated) item.Last_Updated = result.lastUpdated;
+                    });
+                    clearBulkSelection();
+                    refreshDashboardAfterEdit();
+                    updateLastSyncTimestamp();
+                    showToast(`อัปเดตสถานะสำเร็จ ${updatesToSend.length} รายการ${skippedLocked.length ? ` (ข้าม ${skippedLocked.length} รายการที่ติดล็อก)` : ''}`);
+                } else {
+                    alert('เกิดข้อผิดพลาดในการอัปเดตหลายรายการ: ' + result.message);
+                }
+            } catch (error) {
+                alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
+            } finally {
+                if (btn) {
+                    btn.innerText = origText;
+                    btn.disabled = false;
+                }
+            }
+        }
 
         function downloadTemplate() {
             const headers = ["รหัส ID โครงการ", "หมวดหมู่หลัก", "หลักสูตร/สมาคม", "ระดับโครงการ", "ระดับหลักสูตร (L1/L2/L3/อื่นๆ)", "กิจกรรม", "ชื่อรายการย่อย", "สถานที่", "วันที่เริ่มต้น (YYYY-MM-DD)", "วันที่สิ้นสุด (YYYY-MM-DD)", "เป้าหมาย(คน)", "ผ่านการอบรม(คน)", "งบอนุมัติ(บาท)", "งบใช้จริง(บาท)", "สถานะการดำเนินงาน", "สถานะการเบิกจ่าย"];
