@@ -9,6 +9,9 @@ const DELETED_SHEET_NAME = "Deleted_Projects";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ชั่วโมง (สำหรับเครื่องส่วนกลาง)
 const REMEMBER_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 วัน (จดจำการเข้าสู่ระบบ)
 const SLIDING_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000; // ต่ออายุอัตโนมัติเมื่อเหลือ < 60 วัน
+const DATA_CACHE_PREFIX = "SRTD_DATA_V1_";
+const DATA_CACHE_TTL_SEC = 60;
+const DATA_CACHE_CHUNK_SIZE = 85000;
 
 // โครงสร้างคอลัมน์มาตรฐาน (Smart Headers)
 const REQUIRED_HEADERS = [
@@ -383,8 +386,65 @@ function computeProjectDiff(oldObj, newObj) {
 
 // ======================== HTTP Endpoints ========================
 
+function readCachedDataJson() {
+  try {
+    const cache = CacheService.getScriptCache();
+    const metaRaw = cache.get(DATA_CACHE_PREFIX + "META");
+    if (!metaRaw) return null;
+    const meta = JSON.parse(metaRaw);
+    const count = meta && meta.chunks ? parseInt(meta.chunks, 10) : 0;
+    if (!count || count < 1 || count > 10) return null;
+    const keys = [];
+    for (let i = 0; i < count; i++) keys.push(DATA_CACHE_PREFIX + i);
+    const map = cache.getAll(keys);
+    let combined = "";
+    for (let i = 0; i < count; i++) {
+      const part = map[DATA_CACHE_PREFIX + i];
+      if (!part) return null;
+      combined += part;
+    }
+    return combined;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeCachedDataJson(jsonStr) {
+  try {
+    if (!jsonStr || jsonStr.length > DATA_CACHE_CHUNK_SIZE * 10) return;
+    const cache = CacheService.getScriptCache();
+    const chunks = [];
+    for (let offset = 0; offset < jsonStr.length; offset += DATA_CACHE_CHUNK_SIZE) {
+      chunks.push(jsonStr.slice(offset, offset + DATA_CACHE_CHUNK_SIZE));
+    }
+    const entries = {};
+    entries[DATA_CACHE_PREFIX + "META"] = JSON.stringify({ chunks: chunks.length, ts: Date.now() });
+    chunks.forEach((c, idx) => { entries[DATA_CACHE_PREFIX + idx] = c; });
+    cache.putAll(entries, DATA_CACHE_TTL_SEC);
+  } catch (e) {}
+}
+
+function invalidateDataCache() {
+  try {
+    const cache = CacheService.getScriptCache();
+    const keys = [DATA_CACHE_PREFIX + "META"];
+    for (let i = 0; i < 10; i++) keys.push(DATA_CACHE_PREFIX + i);
+    cache.removeAll(keys);
+  } catch (e) {}
+}
+
 function doGet(e) {
   try {
+    const skipCache = Boolean(e && e.parameter && e.parameter.nocache === "1");
+    if (!skipCache) {
+      const cachedJson = readCachedDataJson();
+      if (cachedJson) {
+        return ContentService
+          .createTextOutput(cachedJson)
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+    }
+
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
     const data = sheet.getDataRange().getValues();
@@ -413,7 +473,11 @@ function doGet(e) {
         return obj;
       });
 
-    return createJsonResponse({ status: 'success', data: result });
+    const jsonOut = JSON.stringify({ status: 'success', data: result });
+    writeCachedDataJson(jsonOut);
+    return ContentService
+      .createTextOutput(jsonOut)
+      .setMimeType(ContentService.MimeType.JSON);
   } catch (error) {
     return createJsonResponse({ status: 'error', message: error.toString() });
   }
@@ -800,11 +864,186 @@ function doPost(e) {
           changedFields: `ลบรายการโครงการ (${oldSub || oldMain || '-'}, งบอนุมัติ ${toSafeNumber(rowObj["Approved_Budget"]).toLocaleString()} บาท) | เหตุผล: ${reason} [สำรองไว้ในชีต ${DELETED_SHEET_NAME}]`
         }]);
         SpreadsheetApp.flush();
+        invalidateDataCache();
 
         return createJsonResponse({
           status: 'success',
           message: `ลบรายการ "${projectId}" เรียบร้อยแล้ว (สำรองข้อมูลไว้ในชีต ${DELETED_SHEET_NAME})`,
           deletedId: projectId
+        });
+      });
+    }
+
+    // 7.6 ดึงรายการในถังขยะ (listDeletedProjects — Read-Only ไม่ต้องรอคิว Lock)
+    if (action === "listDeletedProjects") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนดูข้อมูลถังขยะ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่มีสิทธิ์ใช้งานถังขยะกู้คืนรายการ' });
+      }
+      const deletedSheet = ss.getSheetByName(DELETED_SHEET_NAME);
+      if (!deletedSheet || deletedSheet.getLastRow() <= 1) {
+        return createJsonResponse({ status: 'success', items: [] });
+      }
+      const values = deletedSheet.getDataRange().getValues();
+      const headers = values[0].map(h => String(h || "").trim());
+      const tz = Session.getScriptTimeZone();
+      const list = [];
+      for (let r = values.length - 1; r >= 1; r--) {
+        const obj = {};
+        headers.forEach((h, idx) => {
+          if (!h) return;
+          let val = values[r][idx];
+          if (val instanceof Date) {
+            const fmt = (h === "Deleted_At" || h === "Last_Updated") ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd";
+            val = Utilities.formatDate(val, tz, fmt);
+          }
+          obj[h] = (val === null || val === undefined) ? "" : val;
+        });
+        if (!String(obj.ID || "").trim()) continue;
+        if (user.role === "ADMIN" || canUserAccessScope(user, obj.Main_Category, obj.Sub_Category)) {
+          list.push(obj);
+        }
+        if (list.length >= 200) break;
+      }
+      return createJsonResponse({ status: 'success', items: list });
+    }
+
+    // 7.7 กู้คืนรายการจากถังขยะ (restoreDeletedProject)
+    if (action === "restoreDeletedProject") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนกู้คืนรายการ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่มีสิทธิ์กู้คืนรายการ' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      const deletedAt = String((payload && payload.deletedAt) || "").trim();
+      if (!projectId) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการที่ต้องการกู้คืน' });
+      }
+
+      return withWriteLock(() => {
+        const deletedSheet = ss.getSheetByName(DELETED_SHEET_NAME);
+        if (!deletedSheet || deletedSheet.getLastRow() <= 1) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบรายการ "${projectId}" ในถังขยะ` });
+        }
+        const delValues = deletedSheet.getDataRange().getValues();
+        const delHeaders = delValues[0].map(h => String(h || "").trim());
+        const idColIdx = delHeaders.indexOf("ID");
+        const delAtColIdx = delHeaders.indexOf("Deleted_At");
+        if (idColIdx === -1) {
+          return createJsonResponse({ status: 'error', message: 'โครงสร้างชีตถังขยะไม่สมบูรณ์' });
+        }
+
+        const tz = Session.getScriptTimeZone();
+        let matchRowIdx = -1;
+        let fallbackRowIdx = -1;
+        for (let r = delValues.length - 1; r >= 1; r--) {
+          const rowId = String(delValues[r][idColIdx] || "").trim();
+          if (rowId === projectId) {
+            if (fallbackRowIdx === -1) fallbackRowIdx = r;
+            if (!deletedAt) {
+              matchRowIdx = r;
+              break;
+            }
+            let rowDelAt = delValues[r][delAtColIdx];
+            if (rowDelAt instanceof Date) {
+              rowDelAt = Utilities.formatDate(rowDelAt, tz, "yyyy-MM-dd HH:mm:ss");
+            }
+            if (String(rowDelAt || "").trim() === deletedAt) {
+              matchRowIdx = r;
+              break;
+            }
+          }
+        }
+        if (matchRowIdx === -1) matchRowIdx = fallbackRowIdx;
+        if (matchRowIdx === -1) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบรายการ "${projectId}" ในถังขยะ (อาจถูกกู้คืนไปแล้ว)` });
+        }
+
+        const rowObj = {};
+        delHeaders.forEach((h, idx) => {
+          if (!h) return;
+          let val = delValues[matchRowIdx][idx];
+          if (val instanceof Date) {
+            const fmt = (h === "Deleted_At" || h === "Last_Updated") ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd";
+            val = Utilities.formatDate(val, tz, fmt);
+          }
+          rowObj[h] = (val === null || val === undefined) ? "" : val;
+        });
+
+        const oldMain = String(rowObj["Main_Category"] || "").trim();
+        const oldSub = String(rowObj["Sub_Category"] || "").trim();
+        if (!canUserAccessScope(user, oldMain, oldSub)) {
+          return createJsonResponse({
+            status: 'forbidden',
+            message: `คุณไม่มีสิทธิ์กู้คืนรายการของ ${oldSub || oldMain || 'หน่วยงานนี้'}`
+          });
+        }
+
+        const dataSheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+        let dataValues = dataSheet.getDataRange().getValues();
+        let dataHeaders = dataValues.length > 0 ? dataValues[0].map(h => String(h || "").trim()) : [];
+        if (dataHeaders.length === 0 || dataHeaders[0] === "") {
+          dataSheet.clear();
+          dataSheet.getRange(1, 1, 1, REQUIRED_HEADERS.length).setValues([REQUIRED_HEADERS]);
+          dataHeaders = REQUIRED_HEADERS.slice();
+          dataValues = [dataHeaders];
+        } else {
+          const missingHeaders = REQUIRED_HEADERS.filter(h => dataHeaders.indexOf(h) === -1);
+          if (missingHeaders.length > 0) {
+            dataSheet.getRange(1, dataHeaders.length + 1, 1, missingHeaders.length).setValues([missingHeaders]);
+            dataHeaders = dataHeaders.concat(missingHeaders);
+          }
+        }
+
+        for (let i = 1; i < dataValues.length; i++) {
+          if (String(dataValues[i][0] || "").trim() === projectId) {
+            return createJsonResponse({
+              status: 'error',
+              message: `ไม่สามารถกู้คืนได้ เนื่องจากรหัส "${projectId}" มีอยู่ในตารางโครงการหลักแล้ว`
+            });
+          }
+        }
+
+        const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+        const actorLabel = `${user.displayName} (${user.username})`;
+        const restoredObj = {};
+        const restoredRow = dataHeaders.map(h => {
+          let cellVal = "";
+          if (h === "Last_Updated") cellVal = nowStr;
+          else if (h === "Updated_By") cellVal = actorLabel;
+          else cellVal = Object.prototype.hasOwnProperty.call(rowObj, h) ? rowObj[h] : "";
+          restoredObj[h] = cellVal;
+          return cellVal;
+        });
+
+        dataSheet.appendRow(restoredRow);
+        deletedSheet.deleteRow(matchRowIdx + 1);
+
+        appendAuditLogs(ss, [{
+          timestamp: nowStr,
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "RESTORE",
+          projectId: projectId,
+          mainCategory: oldMain,
+          subCategory: oldSub,
+          changedFields: `กู้คืนโครงการจากถังขยะ (เคยลบเมื่อ ${rowObj["Deleted_At"] || '-'})`
+        }]);
+
+        SpreadsheetApp.flush();
+        invalidateDataCache();
+
+        return createJsonResponse({
+          status: 'success',
+          message: `กู้คืนโครงการ "${projectId}" กลับเข้าสู่ตารางหลักเรียบร้อยแล้ว`,
+          restoredItem: restoredObj
         });
       });
     }
@@ -870,11 +1109,14 @@ function doPost(e) {
     const evidenceColIdx = headers.indexOf("Evidence_File");
     const projectLevelColIdx = headers.indexOf("Project_Level");
     const trainingLevelColIdx = headers.indexOf("Training_Level");
+    const lastUpdatedColIdx = headers.indexOf("Last_Updated");
+    const updatedByColIdx = headers.indexOf("Updated_By");
     const tz = Session.getScriptTimeZone();
 
-    // ตรวจสิทธิ์และรหัสซ้ำทุกแถวแบบ Atomic ก่อนเขียนลงชีตแม้แต่แถวเดียว
+    // ตรวจสิทธิ์ รหัสซ้ำ และ Optimistic Conflict ทุกแถวแบบ Atomic ก่อนเขียนลงชีตแม้แต่แถวเดียว
     const forbiddenList = [];
     const renameErrors = [];
+    let conflictInfo = null;
     items.forEach(item => {
       const cleanId = String(item.projectId || "").trim();
       const origId = String(item.originalProjectId || "").trim();
@@ -906,6 +1148,13 @@ function doPost(e) {
         if (dupIdx !== -1) {
           renameErrors.push(`รหัสโครงการใหม่ "${cleanId}" มีอยู่ในระบบแล้ว ไม่สามารถบันทึกทับได้`);
         }
+        if (!isBatch && !conflictInfo && item.expectedLastUpdated && lastUpdatedColIdx !== -1) {
+          const curLastUpd = formatAuditCell(values[origIdx][lastUpdatedColIdx], tz);
+          if (curLastUpd && curLastUpd !== String(item.expectedLastUpdated).trim()) {
+            const curBy = updatedByColIdx !== -1 ? String(values[origIdx][updatedByColIdx] || "").trim() : "";
+            conflictInfo = { id: origId, updatedBy: curBy, lastUpdated: curLastUpd };
+          }
+        }
       } else {
         for (let i = 1; i < values.length; i++) {
           if (String(values[i][0] || "").trim() === cleanId) {
@@ -913,6 +1162,13 @@ function doPost(e) {
             const oldSub = subCatColIdx !== -1 ? String(values[i][subCatColIdx] || "").trim() : "";
             if (!canUserAccessScope(user, oldMain, oldSub)) {
               forbiddenList.push(`${cleanId} (ข้อมูลเดิมเป็นของ ${oldSub || oldMain})`);
+            }
+            if (!isBatch && !conflictInfo && item.expectedLastUpdated && lastUpdatedColIdx !== -1) {
+              const curLastUpd = formatAuditCell(values[i][lastUpdatedColIdx], tz);
+              if (curLastUpd && curLastUpd !== String(item.expectedLastUpdated).trim()) {
+                const curBy = updatedByColIdx !== -1 ? String(values[i][updatedByColIdx] || "").trim() : "";
+                conflictInfo = { id: cleanId, updatedBy: curBy, lastUpdated: curLastUpd };
+              }
             }
             break;
           }
@@ -932,6 +1188,14 @@ function doPost(e) {
         message: renameErrors[0]
       });
     }
+    if (conflictInfo) {
+      return createJsonResponse({
+        status: 'conflict',
+        message: `ข้อมูลโครงการ ${conflictInfo.id} ถูกแก้ไขโดย ${conflictInfo.updatedBy || 'เจ้าหน้าที่ท่านอื่น'} เมื่อ ${conflictInfo.lastUpdated}`,
+        latestUpdatedBy: conflictInfo.updatedBy,
+        latestLastUpdated: conflictInfo.lastUpdated
+      });
+    }
 
     const initialRowCount = values.length;
     const updatedRowIndices = new Set();
@@ -939,6 +1203,7 @@ function doPost(e) {
     const auditEntries = [];
     const actorLabel = `${user.displayName} (${user.username})`;
     let processedCount = 0;
+    let lastSavedTimestamp = "";
 
     function processSingleItem(item) {
       const cleanId = String(item.projectId || "").trim();
@@ -979,6 +1244,7 @@ function doPost(e) {
       }
 
       const timestamp = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+      lastSavedTimestamp = timestamp;
       const newObj = {};
 
       const rowData = headers.map((header, colIdx) => {
@@ -1085,6 +1351,7 @@ function doPost(e) {
 
     appendAuditLogs(ss, auditEntries);
     SpreadsheetApp.flush();
+    invalidateDataCache();
 
     if (isBatch) {
       return createJsonResponse({
@@ -1092,13 +1359,14 @@ function doPost(e) {
         message: `นำเข้าข้อมูล ${processedCount} รายการสำเร็จ`,
         updatedBy: actorLabel
       });
-      } else {
-        return createJsonResponse({
-          status: 'success',
-          message: 'บันทึกข้อมูลเรียบร้อยแล้ว',
-          updatedBy: actorLabel
-        });
-      }
+    } else {
+      return createJsonResponse({
+        status: 'success',
+        message: 'บันทึกข้อมูลเรียบร้อยแล้ว',
+        updatedBy: actorLabel,
+        lastUpdated: lastSavedTimestamp
+      });
+    }
     });
 
   } catch (error) {
