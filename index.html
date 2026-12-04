@@ -160,6 +160,7 @@
                     <button onclick="switchTab('analytics')" id="btn-analytics" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">วิเคราะห์โครงการ</button>
                     <button onclick="switchTab('map')" id="btn-map" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">🗺️ แผนที่งบประมาณ</button>
                     <button onclick="switchTab('tracker')" id="btn-tracker" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">👥 ติดตามงาน 9 ท่าน</button>
+                    <button onclick="switchTab('personnel')" id="btn-personnel" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">🎓 ทะเบียนบุคลากร</button>
                     <button onclick="switchTab('form')" id="btn-form" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">+ บันทึกข้อมูล</button>
                     <button onclick="switchTab('audit')" id="btn-audit" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">📜 ประวัติการแก้ไข</button>
                     <button onclick="switchTab('users')" id="btn-users" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">👥 จัดการผู้ใช้</button>
@@ -546,6 +547,8 @@
                     <div class="flex flex-wrap gap-2 mt-2 text-[11px] font-semibold">
                         <span class="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20">ทั้งหมด: <b id="traineesStatTotal">0</b> คน</span>
                         <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-300/40">ผ่านการอบรม: <b id="traineesStatPassed">0</b> คน</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-teal-500/30 border border-teal-300/40">🆕 หน้าใหม่: <b id="traineesStatNew">0</b> คน</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/35 border border-indigo-300/40">🔁 เดิม: <b id="traineesStatReturning">0</b> คน</span>
                         <span class="px-2.5 py-0.5 rounded-full bg-blue-500/30 border border-blue-300/40">ยอดในโครงการ: <b id="traineesStatProjectPassed">0</b> คน</span>
                     </div>
                 </div>
@@ -813,6 +816,32 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🌟 Personnel Career Path Timeline Modal (Phase 3B) 🌟 -->
+    <div id="personnelDetailModal" onclick="if(event.target.id === 'personnelDetailModal') closePersonnelDetailModal()" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-[1020] flex items-center justify-center hidden print:hidden p-3 sm:p-4">
+        <div id="personnelDetailModalContent" class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col transform transition-all scale-95 opacity-0 duration-200 overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-950 via-blue-900 to-teal-900 text-white px-5 py-4 flex justify-between items-start gap-3 border-b-4 border-yellow-400">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 id="persModalFullName" class="text-base sm:text-lg font-bold">🎓 ประวัติการอบรมบุคลากรกีฬา</h3>
+                        <span id="persModalStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full font-bold"></span>
+                    </div>
+                    <p id="persModalSubInfo" class="text-xs text-blue-100 mt-1 font-mono"></p>
+                </div>
+                <button type="button" onclick="closePersonnelDetailModal()" class="text-white/80 hover:text-white text-2xl font-bold leading-none px-2 py-1 rounded-lg hover:bg-white/10 transition shrink-0">&times;</button>
+            </div>
+            <div class="p-5 overflow-y-auto flex-1 space-y-4 text-sm">
+                <div id="persModalProfileMeta" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+                <div>
+                    <h4 class="text-sm font-bold text-blue-950 mb-3 flex items-center gap-1.5">🛤️ เส้นทางการพัฒนาบุคลากร (Career Path Timeline)</h4>
+                    <div id="personnelTimelineBody" class="space-y-3"></div>
+                </div>
+            </div>
+            <div class="px-5 py-3 bg-gray-50 border-t border-gray-200 flex justify-end">
+                <button type="button" onclick="closePersonnelDetailModal()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl text-xs sm:text-sm font-bold transition">ปิด</button>
             </div>
         </div>
     </div>
@@ -1545,6 +1574,163 @@
 
             <!-- รายการ Scorecard ของผู้ประสานงานทั้ง 9 ท่าน -->
             <div id="trackerCoordinatorList" class="space-y-4"></div>
+        </section>
+
+        <!-- TAB: PERSONNEL REGISTRY & NEW vs RETURNING ANALYTICS (Phase 3B) -->
+        <section id="tab-personnel" class="hidden space-y-6">
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-4">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-bold text-blue-900 flex items-center gap-2">
+                            🎓 ทะเบียนประวัติบุคลากรกีฬา &amp; วิเคราะห์หน้าใหม่ vs เดิม (<span id="personnelYearLabel">ทุกปีงบประมาณ</span>)
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-0.5">นับเฉพาะผู้มีผลประเมิน "ผ่านการอบรม" โดยเทียบประวัติข้ามปีงบประมาณ (🆕 หน้าใหม่ = ไม่เคยอบรมในปีงบก่อน | 🔁 เดิม = เคยอบรมในปีงบก่อนแล้ว)</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 no-print">
+                        <button type="button" onclick="loadPersonnelAnalyticsData()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-bold shadow-sm transition whitespace-nowrap">🔄 โหลดข้อมูลล่าสุด</button>
+                        <button type="button" onclick="exportPersonnelByAssocExcel()" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-500 rounded-lg text-xs sm:text-sm font-bold shadow-sm transition whitespace-nowrap">📥 Export สรุปรายสมาคม Excel</button>
+                    </div>
+                </div>
+
+                <!-- Filters -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3 no-print">
+                    <select id="personnelAssocFilter" onchange="loadPersonnelAnalyticsData()" class="border border-gray-300 rounded-lg px-2.5 py-2 text-xs sm:text-sm bg-white font-medium text-gray-800">
+                        <option value="">🏅 ทุกสมาคม / หลักสูตร</option>
+                    </select>
+                    <select id="personnelRoleFilter" onchange="loadPersonnelAnalyticsData()" class="border border-gray-300 rounded-lg px-2.5 py-2 text-xs sm:text-sm bg-white font-medium text-gray-800">
+                        <option value="">👤 ทุกประเภทบุคลากร</option>
+                        <option value="ผู้ฝึกสอน">ผู้ฝึกสอน</option>
+                        <option value="ผู้ตัดสิน">ผู้ตัดสิน</option>
+                        <option value="บุคลากรกีฬาเฉพาะทาง">บุคลากรกีฬาเฉพาะทาง</option>
+                        <option value="ผู้บริหาร">ผู้บริหาร</option>
+                        <option value="อื่นๆ">อื่นๆ</option>
+                    </select>
+                    <select id="personnelLevelFilter" onchange="loadPersonnelAnalyticsData()" class="border border-gray-300 rounded-lg px-2.5 py-2 text-xs sm:text-sm bg-white font-medium text-gray-800">
+                        <option value="">🎓 ทุกระดับหลักสูตร (L1–L3)</option>
+                        <option value="L1">🟢 L1 - ระดับพื้นฐาน</option>
+                        <option value="L2">🟡 L2 - ระดับกลาง</option>
+                        <option value="L3">🟣 L3 - ระดับสูง</option>
+                        <option value="อื่นๆ">⚪ อื่นๆ / เฉพาะทาง</option>
+                    </select>
+                    <select id="personnelStatusFilter" onchange="loadPersonnelAnalyticsData()" class="border border-gray-300 rounded-lg px-2.5 py-2 text-xs sm:text-sm bg-white font-semibold text-indigo-900">
+                        <option value="">✨ ทั้งหมด (หน้าใหม่ + เดิม)</option>
+                        <option value="new">🆕 เฉพาะบุคลากรหน้าใหม่</option>
+                        <option value="returning">🔁 เฉพาะบุคลากรเดิม</option>
+                        <option value="upgraded">⬆️ เฉพาะผู้อัปเกรดระดับ (L1→L3)</option>
+                    </select>
+                </div>
+
+                <div id="personnelStateBanner" class="hidden p-5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-sm text-center"></div>
+
+                <!-- 4 Executive KPI Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="p-4 rounded-xl bg-gradient-to-br from-blue-50 to-white border border-blue-200 shadow-xs">
+                        <div class="text-xs font-bold text-blue-800">📊 ผ่านอบรมรวม (ครั้ง/ที่นั่ง)</div>
+                        <div id="pkpi-enrollments" class="text-2xl font-extrabold text-blue-900 mt-1">0</div>
+                        <div class="text-[11px] text-gray-500 mt-0.5">นับตามรายชื่อที่มีผล "ผ่านการอบรม"</div>
+                    </div>
+                    <div class="p-4 rounded-xl bg-gradient-to-br from-slate-50 to-white border border-slate-200 shadow-xs">
+                        <div class="text-xs font-bold text-slate-700">🧑‍🎓 บุคลากรตัวจริงไม่ซ้ำคน (Unique)</div>
+                        <div id="pkpi-unique" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+                        <div class="text-[11px] text-gray-500 mt-0.5">จับคู่ด้วยเลขบัตร 13 หลัก + ชื่อ-สกุล</div>
+                    </div>
+                    <div class="p-4 rounded-xl bg-gradient-to-br from-emerald-50 to-white border border-emerald-200 shadow-xs">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-bold text-emerald-800">🆕 บุคลากรหน้าใหม่</span>
+                            <span id="pkpi-new-pct" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">0%</span>
+                        </div>
+                        <div id="pkpi-new" class="text-2xl font-extrabold text-emerald-700 mt-1">0</div>
+                        <div id="pkpi-new-desc" class="text-[11px] text-gray-500 mt-0.5">ยังไม่เคยมีประวัติอบรมในปีก่อน</div>
+                    </div>
+                    <div class="p-4 rounded-xl bg-gradient-to-br from-indigo-50 to-white border border-indigo-200 shadow-xs">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-bold text-indigo-800">🔁 บุคลากรเดิม (ต่อยอด)</span>
+                            <span id="pkpi-returning-pct" class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">0%</span>
+                        </div>
+                        <div id="pkpi-returning" class="text-2xl font-extrabold text-indigo-700 mt-1">0</div>
+                        <div id="pkpi-upgraded-note" class="text-[11px] text-indigo-700 font-semibold mt-0.5">⬆️ อัปเกรดระดับ (L1→L3): 0 คน</div>
+                    </div>
+                </div>
+
+                <div id="personnelBaselineNote" class="hidden px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"></div>
+            </div>
+
+            <!-- 2 Charts Row -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                    <h3 class="text-sm sm:text-base font-bold text-blue-900 mb-3">📊 เปรียบเทียบบุคลากรหน้าใหม่ vs เดิม แยกรายปีงบประมาณ (2569–2571)</h3>
+                    <div class="h-64 relative">
+                        <canvas id="personnelYearlyChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex flex-col justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-blue-900 mb-3">🎓 ระดับสูงสุดของบุคลากร (L1–L3) &amp; โครงสร้างประชากร</h3>
+                        <div class="h-52 relative">
+                            <canvas id="personnelLevelChart"></canvas>
+                        </div>
+                    </div>
+                    <div id="personnelDemographicsPills" class="flex flex-wrap gap-1.5 pt-2 border-t border-gray-100 text-xs"></div>
+                </div>
+            </div>
+
+            <!-- Sub-Tabs: Individual Directory vs Per-Association Breakdown -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="px-5 pt-3 bg-gray-50 border-b border-gray-200 flex gap-3 overflow-x-auto">
+                    <button type="button" id="btn-pers-sub-dir" onclick="switchPersonnelSubTab('dir')" class="pb-2.5 border-b-2 border-blue-800 text-blue-950 font-bold text-xs sm:text-sm whitespace-nowrap transition">🔍 ค้นหาทะเบียนประวัติรายบุคคล</button>
+                    <button type="button" id="btn-pers-sub-assoc" onclick="switchPersonnelSubTab('assoc')" class="pb-2.5 border-b-2 border-transparent text-gray-500 hover:text-blue-800 font-semibold text-xs sm:text-sm whitespace-nowrap transition">🏅 สรุปหน้าใหม่ vs เดิม แยกรายสมาคม</button>
+                </div>
+
+                <!-- Sub-Pane 1: Searchable Personnel Directory -->
+                <div id="pers-pane-dir" class="p-4 sm:p-5 space-y-4">
+                    <form id="personnelSearchForm" onsubmit="event.preventDefault(); loadPersonnelAnalyticsData();" class="flex flex-col sm:flex-row gap-2 no-print">
+                        <input type="text" id="personnelSearchInput" placeholder="🔍 ค้นหา ชื่อ-นามสกุล, เลขบัตร 13 หลัก (กรอกเต็ม), สังกัด, จังหวัด, เลขวุฒิบัตร..." class="flex-1 border border-gray-300 rounded-lg px-3.5 py-2 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                        <button type="submit" class="px-4 py-2 bg-blue-800 hover:bg-blue-900 text-white rounded-lg text-xs sm:text-sm font-bold shadow-xs transition whitespace-nowrap">🔍 ค้นหาประวัติ</button>
+                        <button type="button" onclick="document.getElementById('personnelSearchInput').value=''; loadPersonnelAnalyticsData();" class="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap">ล้างคำค้น</button>
+                    </form>
+                    <div id="personnelDirCountInfo" class="text-xs text-gray-500"></div>
+                    <div class="overflow-x-auto border border-gray-200 rounded-xl">
+                        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                            <thead>
+                                <tr class="bg-gray-50 text-gray-600 text-[11px] uppercase border-b border-gray-200 whitespace-nowrap">
+                                    <th class="p-3 text-center w-10">#</th>
+                                    <th class="p-3">ชื่อ - นามสกุล / เลขบัตร (PDPA)</th>
+                                    <th class="p-3 text-center">สถานะบุคคล</th>
+                                    <th class="p-3">เส้นทางระดับ (L1–L3)</th>
+                                    <th class="p-3">ประเภท / สังกัด / จังหวัด</th>
+                                    <th class="p-3 text-center">ปีแรก – ล่าสุด</th>
+                                    <th class="p-3 text-center">ประวัติ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="personnelDirectoryBody" class="divide-y divide-gray-100 bg-white"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Sub-Pane 2: By Association Summary Table -->
+                <div id="pers-pane-assoc" class="hidden p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2 no-print">
+                        <input type="text" id="personnelAssocTableSearch" oninput="renderPersonnelByAssocTable()" placeholder="🔍 พิมพ์ค้นหาชื่อสมาคมกีฬา..." class="border border-gray-300 rounded-lg px-3 py-2 text-xs sm:text-sm w-full sm:w-80 outline-none focus:ring-2 focus:ring-blue-500">
+                        <span class="text-xs text-gray-500">* รวมบุคคลข้ามโครงการตามสมาคมที่เข้าร่วมจริง</span>
+                    </div>
+                    <div class="overflow-x-auto border border-gray-200 rounded-xl">
+                        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                            <thead>
+                                <tr class="bg-gray-50 text-gray-600 text-[11px] uppercase border-b border-gray-200 whitespace-nowrap">
+                                    <th class="p-3 text-center w-10">#</th>
+                                    <th class="p-3">สมาคมกีฬา / หลักสูตร</th>
+                                    <th class="p-3 text-right">ผ่านอบรม (ครั้ง)</th>
+                                    <th class="p-3 text-right">ไม่ซ้ำคน (Unique)</th>
+                                    <th class="p-3 text-right text-emerald-700">🆕 หน้าใหม่ (คน)</th>
+                                    <th class="p-3 text-right text-indigo-700">🔁 เดิม (คน)</th>
+                                    <th class="p-3 text-right text-purple-700">⬆️ อัปเกรดระดับ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="personnelByAssocBody" class="divide-y divide-gray-100 bg-white"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </section>
 
         <!-- TAB 3: FORM ENTRY -->
@@ -3633,6 +3819,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const authControls = document.getElementById('user-auth-controls');
             const navBadge = document.getElementById('nav-user-badge');
             const btnTracker = document.getElementById('btn-tracker');
+            const btnPersonnel = document.getElementById('btn-personnel');
             const btnForm = document.getElementById('btn-form');
             const btnAudit = document.getElementById('btn-audit');
             const btnUsers = document.getElementById('btn-users');
@@ -3648,6 +3835,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     navBadge.innerText = `${roleIcon} ${currentUser.displayName} (${roleTag})`;
                 }
                 if (btnTracker) btnTracker.classList.toggle('hidden', !canViewTracker());
+                if (btnPersonnel) btnPersonnel.classList.remove('hidden');
                 const canWrite = canWriteAnyProject();
                 if (btnForm) btnForm.classList.toggle('hidden', !canWrite);
                 if (btnAudit) btnAudit.classList.remove('hidden');
@@ -3678,6 +3866,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (loginBtn) loginBtn.classList.remove('hidden');
                 if (authControls) authControls.classList.add('hidden');
                 if (btnTracker) btnTracker.classList.add('hidden');
+                if (btnPersonnel) btnPersonnel.classList.add('hidden');
                 if (btnForm) btnForm.classList.add('hidden');
                 if (btnAudit) btnAudit.classList.add('hidden');
                 if (btnUsers) btnUsers.classList.add('hidden');
@@ -3694,6 +3883,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 closeProjectDetailModal();
                 closeInactiveAssocsModal();
                 if (!document.getElementById('tab-tracker').classList.contains('hidden') ||
+                    !document.getElementById('tab-personnel').classList.contains('hidden') ||
                     !document.getElementById('tab-form').classList.contains('hidden') ||
                     !document.getElementById('tab-audit').classList.contains('hidden') ||
                     !document.getElementById('tab-users').classList.contains('hidden')) {
@@ -3787,7 +3977,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             clearAuthSession();
             if (typeof clearBulkSelection === 'function') clearBulkSelection();
             if (typeof traineeCountsMap !== 'undefined') traineeCountsMap = {};
+            if (typeof personnelAnalyticsCache !== 'undefined') personnelAnalyticsCache = null;
             if (typeof closeTraineesModal === 'function') closeTraineesModal();
+            if (typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
             auditLogsCache = [];
             usersCache = [];
             updateAuthUI();
@@ -4281,6 +4473,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (!document.getElementById('projectDetailModal').classList.contains('hidden')) closeProjectDetailModal();
                 const trM = document.getElementById('traineesModal');
                 if (trM && !trM.classList.contains('hidden') && typeof closeTraineesModal === 'function') closeTraineesModal();
+                const persM = document.getElementById('personnelDetailModal');
+                if (persM && !persM.classList.contains('hidden') && typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
                 if (!document.getElementById('inactiveAssocsModal').classList.contains('hidden')) closeInactiveAssocsModal();
                 const iosM = document.getElementById('iosInstallModal');
                 if (iosM && !iosM.classList.contains('hidden')) closeIosInstallModal();
@@ -4298,16 +4492,18 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (!isLoggedIn()) { openLoginModal(); return; }
                 if (!canWriteAnyProject()) { showToast('บัญชีผู้บริหาร (EXECUTIVE) ดูรายงานอย่างเดียว ไม่สามารถบันทึกข้อมูลได้', true); return; }
             }
+            if (tabName === 'personnel' && !isLoggedIn()) { openLoginModal(); return; }
             if (tabName === 'audit' && !isLoggedIn()) { openLoginModal(); return; }
             if (tabName === 'users' && !isAdmin()) { showToast('เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น', true); return; }
 
-            ['dashboard', 'analytics', 'map', 'tracker', 'form', 'audit', 'users'].forEach(t => {
+            ['dashboard', 'analytics', 'map', 'tracker', 'personnel', 'form', 'audit', 'users'].forEach(t => {
                 const sec = document.getElementById(`tab-${t}`);
                 if (sec) sec.classList.add('hidden');
                 const btn = document.getElementById(`btn-${t}`);
                 if (btn) {
                     btn.className = "px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition";
                     if (t === 'tracker' && !canViewTracker()) btn.classList.add('hidden');
+                    if (t === 'personnel' && !isLoggedIn()) btn.classList.add('hidden');
                     if (t === 'form' && !canWriteAnyProject()) btn.classList.add('hidden');
                     if (t === 'audit' && !isLoggedIn()) btn.classList.add('hidden');
                     if (t === 'users' && !isAdmin()) btn.classList.add('hidden');
@@ -4346,6 +4542,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
             if (tabName === 'tracker') renderCoordinatorTracker();
+            if (tabName === 'personnel' && typeof loadPersonnelAnalyticsData === 'function') {
+                if (typeof populatePersonnelAssocFilter === 'function') populatePersonnelAssocFilter();
+                loadPersonnelAnalyticsData();
+            }
             if(tabName === 'dashboard' || tabName === 'analytics') loadData(2, true, false, globalData.length > 0);
             if(tabName === 'audit') loadAuditLogs();
             if(tabName === 'users') loadUsersList();
@@ -6836,6 +7036,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             applyTableSearch();
             renderAnalytics(yearData);
             if (canViewTracker()) renderCoordinatorTracker();
+            if (!document.getElementById('tab-personnel')?.classList.contains('hidden') && typeof loadPersonnelAnalyticsData === 'function') {
+                loadPersonnelAnalyticsData();
+            }
             processMapData();
         }
 
@@ -8803,11 +9006,15 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         }
 
         function updateTraineesModalSummaryUI(summary, projectPassedPeople) {
-            activeTraineesSummary = summary || { total: 0, passed: 0 };
+            activeTraineesSummary = summary || { total: 0, passed: 0, newCount: 0, returningCount: 0 };
             const projItem = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
             const projPassed = projectPassedPeople !== undefined ? parseSafeNumber(projectPassedPeople) : parseSafeNumber(projItem?.Passed_People);
             document.getElementById('traineesStatTotal').innerText = parseSafeNumber(activeTraineesSummary.total).toLocaleString();
             document.getElementById('traineesStatPassed').innerText = parseSafeNumber(activeTraineesSummary.passed).toLocaleString();
+            const elNew = document.getElementById('traineesStatNew');
+            const elRet = document.getElementById('traineesStatReturning');
+            if (elNew) elNew.innerText = parseSafeNumber(activeTraineesSummary.newCount).toLocaleString();
+            if (elRet) elRet.innerText = parseSafeNumber(activeTraineesSummary.returningCount).toLocaleString();
             document.getElementById('traineesStatProjectPassed').innerText = projPassed.toLocaleString();
 
             const banner = document.getElementById('traineesSyncBanner');
@@ -8922,10 +9129,15 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         <button type="button" onclick="confirmDeleteTrainee('${safeTid}')" class="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-[11px] font-bold">🗑️</button>
                     </td>`
                     : '';
+                const personPill = t.personStatus === 'returning'
+                    ? `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800" title="เคยผ่านการอบรมมาก่อนหน้านี้แล้ว">🔁 เดิม #${parseSafeNumber(t.occurrenceNo) || 2}</span>`
+                    : t.personStatus === 'new'
+                        ? `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700" title="ผ่านการอบรมครั้งแรกในระบบ">🆕 ใหม่</span>`
+                        : '';
                 return `<tr class="hover:bg-teal-50/40">
                     <td class="p-2.5 text-center text-gray-400 font-mono">${idx + 1}</td>
                     <td class="p-2.5">
-                        <div class="font-semibold text-gray-800">${escapeHtml(fullName || '-')}</div>
+                        <div class="font-semibold text-gray-800 flex items-center flex-wrap gap-y-0.5"><span>${escapeHtml(fullName || '-')}</span>${personPill}</div>
                         <div class="text-[10px] font-mono text-gray-400">${escapeHtml(t.traineeId || '')}</div>
                     </td>
                     <td class="p-2.5 font-mono text-xs text-gray-700">
@@ -9420,6 +9632,391 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             showToast(`Export รายชื่อ ${listToExport.length} คนเรียบร้อยแล้ว`);
         }
 
+        // ======================== 🌟 Phase 3B: Personnel History Registry & Analytics 🌟 ========================
+        let personnelAnalyticsCache = null;
+        let personnelYearlyChartInstance = null;
+        let personnelLevelChartInstance = null;
+
+        function populatePersonnelAssocFilter() {
+            const sel = document.getElementById('personnelAssocFilter');
+            if (!sel) return;
+            const prev = sel.value;
+            let choices = [];
+            if (typeof isStaff === 'function' && isStaff() && currentUser) {
+                if (currentUser.allowSat) {
+                    choices = choices.concat(getSatCoursesForId('NSDF-70-01/'));
+                }
+                choices = choices.concat(currentUser.allowedAssociations || []);
+            } else {
+                choices = [...associations];
+                const satNames = getSatCoursesForId('NSDF-70-01/');
+                satNames.forEach(s => { if (!choices.includes(s)) choices.unshift(s); });
+            }
+            const uniqueChoices = Array.from(new Set(choices.filter(Boolean)));
+            sel.innerHTML = '<option value="">🏅 ทุกสมาคม / หลักสูตร</option>' +
+                uniqueChoices.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+            if (prev && uniqueChoices.includes(prev)) sel.value = prev;
+        }
+
+        function switchPersonnelSubTab(sub) {
+            ['dir', 'assoc'].forEach(key => {
+                document.getElementById(`pers-pane-${key}`)?.classList.toggle('hidden', key !== sub);
+                const btn = document.getElementById(`btn-pers-sub-${key}`);
+                if (btn) {
+                    btn.className = key === sub
+                        ? 'pb-2.5 border-b-2 border-blue-800 text-blue-950 font-bold text-xs sm:text-sm whitespace-nowrap transition'
+                        : 'pb-2.5 border-b-2 border-transparent text-gray-500 hover:text-blue-800 font-semibold text-xs sm:text-sm whitespace-nowrap transition';
+                }
+            });
+        }
+
+        async function loadPersonnelAnalyticsData() {
+            if (!isLoggedIn()) { openLoginModal(); return; }
+            const stateBanner = document.getElementById('personnelStateBanner');
+            const yrFilter = (document.getElementById('globalFilterYear') || {}).value || '';
+            const yrLabelEl = document.getElementById('personnelYearLabel');
+            if (yrLabelEl) yrLabelEl.innerText = yrFilter ? `ปีงบประมาณ พ.ศ. ${yrFilter}` : 'ทุกปีงบประมาณ';
+
+            if (stateBanner) {
+                stateBanner.innerHTML = '⏳ กำลังประมวลผลทะเบียนประวัติบุคลากรกีฬา (แยกหน้าใหม่ vs เดิม)...';
+                stateBanner.classList.remove('hidden');
+            }
+
+            try {
+                const res = await postApiAction({
+                    action: 'getPersonnelAnalytics',
+                    token: authToken,
+                    fiscalYear: yrFilter,
+                    subCategory: (document.getElementById('personnelAssocFilter') || {}).value || '',
+                    roleType: (document.getElementById('personnelRoleFilter') || {}).value || '',
+                    trainingLevel: (document.getElementById('personnelLevelFilter') || {}).value || '',
+                    statusFilter: (document.getElementById('personnelStatusFilter') || {}).value || '',
+                    searchQuery: (document.getElementById('personnelSearchInput') || {}).value.trim() || ''
+                }, 2);
+                if (handleUnauthorizedResponse(res)) return;
+                if (res && res.status === 'success') {
+                    personnelAnalyticsCache = res;
+                    renderPersonnelDashboard(res, yrFilter);
+                } else if (stateBanner) {
+                    stateBanner.innerText = (res && res.message) || 'ไม่สามารถโหลดข้อมูลทะเบียนบุคลากรได้';
+                    stateBanner.classList.remove('hidden');
+                }
+            } catch (err) {
+                if (stateBanner) {
+                    stateBanner.innerText = 'เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูลรายชื่อบุคลากร';
+                    stateBanner.classList.remove('hidden');
+                }
+            }
+        }
+
+        function renderPersonnelDashboard(res, yrFilter) {
+            const stateBanner = document.getElementById('personnelStateBanner');
+            const kpi = res.kpi || {};
+            const totalEnr = parseSafeNumber(kpi.totalEnrollments);
+            const uniq = parseSafeNumber(kpi.uniquePersons);
+            const newP = parseSafeNumber(kpi.newPersons);
+            const retP = parseSafeNumber(kpi.returningPersons);
+            const upgP = parseSafeNumber(kpi.upgradedPersons);
+            const l2l3NoteCnt = parseSafeNumber(kpi.l2l3FirstSeenNoteCount);
+
+            if (!res.hasAnyData) {
+                if (stateBanner) {
+                    stateBanner.innerHTML = '📭 ยังไม่มีรายชื่อผู้ผ่านการอบรมในฐานข้อมูล — กรุณาไปที่ตารางโครงการแล้วกดปุ่ม <b>"👥 รายชื่อ"</b> เพื่อนำเข้าข้อมูลรายชื่อจาก Excel หรือวางจาก Clipboard ก่อนครับ';
+                    stateBanner.classList.remove('hidden');
+                }
+            } else {
+                stateBanner?.classList.add('hidden');
+            }
+
+            const newPct = uniq > 0 ? ((newP / uniq) * 100).toFixed(1) : '0.0';
+            const retPct = uniq > 0 ? ((retP / uniq) * 100).toFixed(1) : '0.0';
+
+            document.getElementById('pkpi-enrollments').innerText = totalEnr.toLocaleString();
+            document.getElementById('pkpi-unique').innerText = uniq.toLocaleString();
+            document.getElementById('pkpi-new').innerText = newP.toLocaleString();
+            document.getElementById('pkpi-new-pct').innerText = `${newPct}%`;
+            document.getElementById('pkpi-returning').innerText = retP.toLocaleString();
+            document.getElementById('pkpi-returning-pct').innerText = `${retPct}%`;
+            document.getElementById('pkpi-new-desc').innerText = yrFilter
+                ? `ยังไม่เคยมีประวัติผ่านอบรมก่อนปีงบ ${yrFilter}`
+                : 'อบรม 1 โครงการ (ยังไม่พบประวัติต่อเนื่องหลายครั้ง)';
+            document.getElementById('pkpi-upgraded-note').innerText = `⬆️ อัปเกรดระดับ (L1→L3): ${upgP.toLocaleString()} คน`;
+
+            const baselineNote = document.getElementById('personnelBaselineNote');
+            if (baselineNote) {
+                if (l2l3NoteCnt > 0) {
+                    baselineNote.innerHTML = `💡 <b>ข้อสังเกตข้อมูลตั้งต้น (Baseline):</b> มีบุคคลหน้าใหม่ในระบบจำนวน <b>${l2l3NoteCnt.toLocaleString()} คน</b> ที่ประวัติแรกสุดในระบบเริ่มที่ระดับ <b>L2 หรือ L3</b> (อาจเป็นบุคลากรเดิมที่ผ่าน L1 ก่อนเปิดใช้งานระบบ — สามารถนำเข้ารายชื่อย้อนหลังปีก่อนๆ เพื่อเชื่อมเส้นทางอัตโนมัติได้)`;
+                    baselineNote.classList.remove('hidden');
+                } else {
+                    baselineNote.classList.add('hidden');
+                }
+            }
+
+            renderPersonnelCharts(res.yearlySeries || [], res.demographics || {});
+            renderPersonnelDirectoryTable();
+            renderPersonnelByAssocTable();
+        }
+
+        function renderPersonnelCharts(yearlySeries, demographics) {
+            const barCanvas = document.getElementById('personnelYearlyChart');
+            if (barCanvas) {
+                if (personnelYearlyChartInstance) personnelYearlyChartInstance.destroy();
+                personnelYearlyChartInstance = new Chart(barCanvas.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: yearlySeries.map(s => `ปีงบ ${s.fiscalYear}`),
+                        datasets: [
+                            { label: '🆕 บุคลากรหน้าใหม่ (คน)', data: yearlySeries.map(s => s.newPersons), backgroundColor: '#10b981', borderRadius: 6 },
+                            { label: '🔁 บุคลากรเดิม / ต่อยอด (คน)', data: yearlySeries.map(s => s.returningPersons), backgroundColor: '#4f46e5', borderRadius: 6 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'top' }, datalabels: { color: '#ffffff', font: { weight: 'bold', size: 11 }, formatter: v => v > 0 ? v : null } },
+                        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } }
+                    }
+                });
+            }
+
+            const hl = (demographics && demographics.highestLevel) || {};
+            const levelCanvas = document.getElementById('personnelLevelChart');
+            if (levelCanvas) {
+                if (personnelLevelChartInstance) personnelLevelChartInstance.destroy();
+                personnelLevelChartInstance = new Chart(levelCanvas.getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['L1 (พื้นฐาน)', 'L2 (กลาง)', 'L3 (สูง)', 'อื่นๆ', 'รอระบุระดับ'],
+                        datasets: [{
+                            data: [hl.L1 || 0, hl.L2 || 0, hl.L3 || 0, hl['อื่นๆ'] || 0, hl.unassigned || 0],
+                            backgroundColor: ['#10b981', '#f59e0b', '#8b5cf6', '#64748b', '#e11d48'],
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '60%',
+                        plugins: {
+                            legend: { position: 'right' },
+                            datalabels: { color: '#ffffff', font: { weight: 'bold', size: 11 }, formatter: v => v > 0 ? v : null }
+                        }
+                    }
+                });
+            }
+
+            const pillsEl = document.getElementById('personnelDemographicsPills');
+            if (pillsEl) {
+                const g = demographics.gender || {};
+                const rt = demographics.roleType || {};
+                const gHtml = [
+                    `<span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-semibold">👨 ชาย: <b>${(g['ชาย'] || 0).toLocaleString()}</b></span>`,
+                    `<span class="px-2.5 py-1 rounded-full bg-pink-50 text-pink-800 border border-pink-200 font-semibold">👩 หญิง: <b>${(g['หญิง'] || 0).toLocaleString()}</b></span>`
+                ];
+                if (g['ไม่ระบุ']) gHtml.push(`<span class="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-medium">ไม่ระบุเพศ: ${g['ไม่ระบุ'].toLocaleString()}</span>`);
+                Object.keys(rt).forEach(roleName => {
+                    gHtml.push(`<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-medium">${escapeHtml(roleName)}: <b>${rt[roleName].toLocaleString()}</b></span>`);
+                });
+                pillsEl.innerHTML = gHtml.join('');
+            }
+        }
+
+        function getPersLevelBadgeHtml(lv) {
+            if (lv === 'L1') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">🟢 L1</span>';
+            if (lv === 'L2') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">🟡 L2</span>';
+            if (lv === 'L3') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">🟣 L3</span>';
+            if (lv === 'อื่นๆ') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">⚪ อื่นๆ</span>';
+            return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500">-</span>';
+        }
+
+        function renderPersonnelDirectoryTable() {
+            const tbody = document.getElementById('personnelDirectoryBody');
+            const infoEl = document.getElementById('personnelDirCountInfo');
+            if (!tbody || !personnelAnalyticsCache) return;
+            const list = personnelAnalyticsCache.directory || [];
+            const totalMatched = parseSafeNumber(personnelAnalyticsCache.totalMatchedPersons);
+
+            if (infoEl) {
+                infoEl.innerText = totalMatched > list.length
+                    ? `แสดง ${list.length.toLocaleString()} จากทั้งหมด ${totalMatched.toLocaleString()} คน (ใช้ช่องค้นหาหรือตัวกรองเพื่อเจาะจงรายคน)`
+                    : `พบทั้งหมด ${list.length.toLocaleString()} คน`;
+            }
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-gray-400">ไม่พบประวัติบุคลากรที่ตรงกับเงื่อนไข</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = list.map((p, idx) => {
+                const fullName = `${p.prefix || ''}${p.firstName || ''} ${p.lastName || ''}`.trim();
+                const statusBadge = p.isReturning
+                    ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800">🔁 เดิม (${p.totalPassedCount} ครั้ง)</span>`
+                    : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">🆕 หน้าใหม่</span>`;
+                const upgPill = p.isUpgraded
+                    ? '<div class="mt-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">⬆️ อัปเกรดระดับ</span></div>'
+                    : (p.l2l3FirstSeen ? '<div class="mt-1"><span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-50 text-amber-800 border border-amber-200" title="ยังไม่พบประวัติ L1 ในระบบ">เริ่มที่ L2/L3</span></div>' : '');
+                const trailHtml = (p.levelTrail && p.levelTrail.length > 0)
+                    ? p.levelTrail.map(lv => getPersLevelBadgeHtml(lv)).join(' <span class="text-gray-400 text-[10px]">→</span> ')
+                    : getPersLevelBadgeHtml(p.highestLevel);
+                const idBadge = p.hasCitizenId
+                    ? `<span class="font-mono text-[11px] text-gray-600">${escapeHtml(p.citizenId || '-')}</span>`
+                    : '<span class="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">จับคู่ด้วยชื่อ-สกุล</span>';
+                const yrSpan = p.firstFiscalYear === p.latestFiscalYear
+                    ? `ปี ${p.firstFiscalYear}`
+                    : `ปี ${p.firstFiscalYear} → ${p.latestFiscalYear}`;
+                const safeKey = escapeJsString(p.personKey);
+
+                return `<tr class="hover:bg-blue-50/40">
+                    <td class="p-3 text-center text-gray-400 font-mono">${idx + 1}</td>
+                    <td class="p-3">
+                        <div class="font-bold text-gray-800">${escapeHtml(fullName || '-')}</div>
+                        <div class="mt-0.5">${idBadge}</div>
+                    </td>
+                    <td class="p-3 text-center">${statusBadge}${upgPill}</td>
+                    <td class="p-3"><div class="flex items-center flex-wrap gap-1">${trailHtml}</div></td>
+                    <td class="p-3 text-xs">
+                        <div class="font-medium text-gray-800">${escapeHtml(p.roleType || '-')} (${escapeHtml(p.gender || '-')})</div>
+                        <div class="text-gray-500">${escapeHtml(p.organization || '-')}${p.province ? ` • ${escapeHtml(p.province)}` : ''}</div>
+                    </td>
+                    <td class="p-3 text-center text-xs font-mono text-gray-700 whitespace-nowrap">${escapeHtml(yrSpan)}</td>
+                    <td class="p-3 text-center">
+                        <button type="button" onclick="openPersonnelDetailModal('${safeKey}')" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-xs font-bold transition whitespace-nowrap">📜 Timeline</button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function renderPersonnelByAssocTable() {
+            const tbody = document.getElementById('personnelByAssocBody');
+            if (!tbody || !personnelAnalyticsCache) return;
+            const q = String((document.getElementById('personnelAssocTableSearch') || {}).value || '').trim().toLowerCase();
+            const list = (personnelAnalyticsCache.byAssociation || []).filter(r => !q || String(r.subCategory || '').toLowerCase().includes(q));
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-gray-400">ไม่พบข้อมูลสรุปรายสมาคม</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = list.map((r, idx) => {
+                const newPct = r.uniquePersons > 0 ? ((r.newPersons / r.uniquePersons) * 100).toFixed(0) : '0';
+                const retPct = r.uniquePersons > 0 ? ((r.returningPersons / r.uniquePersons) * 100).toFixed(0) : '0';
+                return `<tr class="hover:bg-blue-50/40">
+                    <td class="p-3 text-center text-gray-400 font-mono">${idx + 1}</td>
+                    <td class="p-3 font-medium text-gray-800">${escapeHtml(r.subCategory)}</td>
+                    <td class="p-3 text-right font-mono">${r.enrollments.toLocaleString()}</td>
+                    <td class="p-3 text-right font-mono font-bold text-gray-900">${r.uniquePersons.toLocaleString()}</td>
+                    <td class="p-3 text-right font-mono font-bold text-emerald-700">${r.newPersons.toLocaleString()} <span class="text-[10px] font-normal text-gray-500">(${newPct}%)</span></td>
+                    <td class="p-3 text-right font-mono font-bold text-indigo-700">${r.returningPersons.toLocaleString()} <span class="text-[10px] font-normal text-gray-500">(${retPct}%)</span></td>
+                    <td class="p-3 text-right font-mono font-bold text-purple-700">${r.upgradedPersons.toLocaleString()}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function openPersonnelDetailModal(personKey) {
+            if (!personnelAnalyticsCache || !Array.isArray(personnelAnalyticsCache.directory)) return;
+            const p = personnelAnalyticsCache.directory.find(item => item.personKey === personKey);
+            if (!p) { showToast('ไม่พบข้อมูลประวัติบุคคลนี้', true); return; }
+
+            const fullName = `${p.prefix || ''}${p.firstName || ''} ${p.lastName || ''}`.trim();
+            document.getElementById('persModalFullName').innerText = `🎓 ${fullName || '-'}`;
+            const badgeEl = document.getElementById('persModalStatusBadge');
+            if (badgeEl) {
+                badgeEl.className = p.isReturning
+                    ? 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-indigo-500/30 border border-indigo-200/50 text-white'
+                    : 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-500/30 border border-emerald-200/50 text-white';
+                badgeEl.innerText = p.isReturning ? `🔁 บุคลากรเดิม (ผ่าน ${p.totalPassedCount} ครั้ง)` : '🆕 บุคลากรหน้าใหม่';
+            }
+            document.getElementById('persModalSubInfo').innerText = `เลขบัตร (PDPA): ${p.citizenId || 'ไม่ได้ระบุ (จับคู่จากชื่อ-สกุล)'}${p.phone ? ' • 📞 ' + p.phone : ''}`;
+
+            document.getElementById('persModalProfileMeta').innerHTML = `
+                <div class="p-3 rounded-xl bg-gray-50 border border-gray-200"><div class="text-xs text-gray-400">ประเภทบุคลากร / เพศ</div><div class="font-bold text-gray-800 mt-0.5">${escapeHtml(p.roleType || '-')} (${escapeHtml(p.gender || '-')})</div></div>
+                <div class="p-3 rounded-xl bg-gray-50 border border-gray-200"><div class="text-xs text-gray-400">สังกัด / จังหวัด</div><div class="font-bold text-gray-800 mt-0.5">${escapeHtml(p.organization || '-')}${p.province ? ` (${escapeHtml(p.province)})` : ''}</div></div>
+                <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200"><div class="text-xs text-indigo-700 font-bold">ระดับสูงสุด / ผ่านสะสม</div><div class="mt-0.5 flex items-center gap-2">${getPersLevelBadgeHtml(p.highestLevel)} <span class="font-bold text-indigo-950">ผ่าน ${p.totalPassedCount} โครงการ</span></div></div>
+            `;
+
+            const histBody = document.getElementById('personnelTimelineBody');
+            const history = Array.isArray(p.history) ? p.history : [];
+            histBody.innerHTML = history.map((h, i) => {
+                const safePid = escapeJsString(h.projectId);
+                const dotCls = h.entryType === 'new'
+                    ? 'bg-emerald-600 text-white'
+                    : h.entryType === 'returning'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-gray-400 text-white';
+                const stepPill = h.entryType === 'new'
+                    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">🆕 หน้าใหม่ (ครั้งแรก)</span>'
+                    : h.entryType === 'returning'
+                        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">🔁 ต่อยอด (ครั้งที่ ${h.occurrenceNo})</span>`
+                        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">${escapeHtml(h.resultStatus)}</span>`;
+                const upgTag = h.isLevelUpgrade
+                    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">⬆️ อัปเกรดระดับ</span>'
+                    : '';
+                return `<div class="flex gap-3 items-start">
+                    <div class="w-7 h-7 rounded-full ${dotCls} flex items-center justify-center text-xs font-bold shrink-0 mt-1">${i + 1}</div>
+                    <div class="flex-1 p-3.5 rounded-xl border border-gray-200 bg-gray-50/60 space-y-1">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-900 text-[11px] font-bold">ปีงบ ${escapeHtml(h.fiscalYear || '-')}</span>
+                                ${getPersLevelBadgeHtml(h.trainingLevel)}
+                                ${stepPill}
+                                ${upgTag}
+                            </div>
+                            <button type="button" onclick="closePersonnelDetailModal(); openProjectDetailModal('${safePid}');" class="font-mono text-xs font-bold text-blue-700 hover:underline">${escapeHtml(h.projectId)}</button>
+                        </div>
+                        <div class="font-bold text-gray-800 text-xs sm:text-sm">${escapeHtml(h.subCategory || '-')}</div>
+                        ${h.projectName && h.projectName !== '-' ? `<div class="text-xs text-gray-600">${escapeHtml(h.projectName)}</div>` : ''}
+                        <div class="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-gray-500 pt-0.5">
+                            <span>📅 ${escapeHtml(h.startDate || '-')}</span>
+                            <span>👤 ${escapeHtml(h.roleType || '-')}</span>
+                            ${h.certificateNo ? `<span>📜 วุฒิบัตร: <b class="font-mono text-gray-700">${escapeHtml(h.certificateNo)}</b></span>` : ''}
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+
+            const modal = document.getElementById('personnelDetailModal');
+            const content = document.getElementById('personnelDetailModalContent');
+            modal.classList.remove('hidden');
+            setTimeout(() => content.classList.remove('scale-95', 'opacity-0'), 10);
+        }
+
+        function closePersonnelDetailModal() {
+            const modal = document.getElementById('personnelDetailModal');
+            const content = document.getElementById('personnelDetailModalContent');
+            if (!modal || modal.classList.contains('hidden')) return;
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => modal.classList.add('hidden'), 200);
+        }
+
+        function exportPersonnelByAssocExcel() {
+            if (!personnelAnalyticsCache || !Array.isArray(personnelAnalyticsCache.byAssociation) || personnelAnalyticsCache.byAssociation.length === 0) {
+                showToast('ยังไม่มีข้อมูลสรุปรายสมาคมให้ Export', true);
+                return;
+            }
+            const yrFilter = (document.getElementById('globalFilterYear') || {}).value || '';
+            const yrLabel = yrFilter ? `ปีงบ_${yrFilter}` : 'รวมทุกปีงบ';
+            const kpi = personnelAnalyticsCache.kpi || {};
+            const headers = ['ลำดับ', 'สมาคมกีฬา / หลักสูตร', 'ผ่านอบรม (ครั้ง)', 'บุคลากรไม่ซ้ำคน (Unique)', 'หน้าใหม่ (คน)', 'สัดส่วนหน้าใหม่ (%)', 'บุคลากรเดิม (คน)', 'สัดส่วนเดิม (%)', 'อัปเกรดระดับ L1→L3 (คน)'];
+            const aoa = [headers];
+            personnelAnalyticsCache.byAssociation.forEach((r, idx) => {
+                const newPct = r.uniquePersons > 0 ? Number(((r.newPersons / r.uniquePersons) * 100).toFixed(1)) : 0;
+                const retPct = r.uniquePersons > 0 ? Number(((r.returningPersons / r.uniquePersons) * 100).toFixed(1)) : 0;
+                aoa.push([idx + 1, r.subCategory, r.enrollments, r.uniquePersons, r.newPersons, newPct, r.returningPersons, retPct, r.upgradedPersons]);
+            });
+            aoa.push([]);
+            const totUniq = parseSafeNumber(kpi.uniquePersons);
+            const totNewPct = totUniq > 0 ? Number(((parseSafeNumber(kpi.newPersons) / totUniq) * 100).toFixed(1)) : 0;
+            const totRetPct = totUniq > 0 ? Number(((parseSafeNumber(kpi.returningPersons) / totUniq) * 100).toFixed(1)) : 0;
+            aoa.push(['รวมทั้งระบบ', `(Unique จริงข้ามสมาคมอาจน้อยกว่าผลรวมรายแถว)`, parseSafeNumber(kpi.totalEnrollments), totUniq, parseSafeNumber(kpi.newPersons), totNewPct, parseSafeNumber(kpi.returningPersons), totRetPct, parseSafeNumber(kpi.upgradedPersons)]);
+
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = [{ wch: 8 }, { wch: 45 }, { wch: 16 }, { wch: 22 }, { wch: 15 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 20 }];
+            XLSX.utils.book_append_sheet(wb, ws, 'หน้าใหม่_vs_เดิม');
+            XLSX.writeFile(wb, `สรุปบุคลากรหน้าใหม่_vs_เดิม_${yrLabel}_SRTD.xlsx`);
+            showToast('Export รายงานบุคลากรหน้าใหม่ vs เดิมเรียบร้อยแล้ว');
+        }
+
         function downloadTemplate() {
             const headers = ["รหัส ID โครงการ", "หมวดหมู่หลัก", "หลักสูตร/สมาคม", "ระดับโครงการ", "ระดับหลักสูตร (L1/L2/L3/อื่นๆ)", "กิจกรรม", "ชื่อรายการย่อย", "สถานที่", "วันที่เริ่มต้น (YYYY-MM-DD)", "วันที่สิ้นสุด (YYYY-MM-DD)", "เป้าหมาย(คน)", "ผ่านการอบรม(คน)", "งบอนุมัติ(บาท)", "งบใช้จริง(บาท)", "สถานะการดำเนินงาน", "สถานะการเบิกจ่าย"];
             const exampleData2569 = ["NSDF-69-01/00001", "การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "ระดับชาติ", "L1", "อบรมผู้ฝึกสอน", "อบรมโค้ชระดับ 1", "กรุงเทพมหานคร", "2026-05-01", "2026-05-05", 50, 45, 150000, 145000, "ดำเนินงานเสร็จสิ้น", "โอนเงินแล้ว"];
@@ -9618,6 +10215,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const mForm = document.getElementById('mnav-form');
             const moreUserCard = document.getElementById('mobileMoreUserCard');
             const moreAudit = document.getElementById('more-btn-audit');
+            const morePersonnel = document.getElementById('more-btn-personnel');
             const moreUsers = document.getElementById('more-btn-users');
             const morePwd = document.getElementById('more-btn-pwd');
             const moreLogin = document.getElementById('more-btn-login');
@@ -9653,6 +10251,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (mTracker) mTracker.classList.toggle('hidden', !canViewTracker());
             if (mForm) mForm.classList.toggle('hidden', !canWriteAnyProject());
             if (moreAudit) moreAudit.classList.toggle('hidden', !isLoggedIn());
+            if (morePersonnel) morePersonnel.classList.toggle('hidden', !isLoggedIn());
             if (moreUsers) moreUsers.classList.toggle('hidden', !isAdmin());
             if (morePwd) morePwd.classList.toggle('hidden', !isLoggedIn());
             if (moreLogin) moreLogin.classList.toggle('hidden', isLoggedIn());
@@ -9761,6 +10360,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             <div class="grid grid-cols-2 gap-2.5 text-xs font-bold">
                 <button type="button" onclick="switchTab('map')" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">🗺️ <span>แผนที่งบประมาณ</span></button>
                 <button type="button" id="more-btn-audit" onclick="switchTab('audit')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">📜 <span>ประวัติการแก้ไข</span></button>
+                <button type="button" id="more-btn-personnel" onclick="switchTab('personnel')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 flex items-center gap-2 transition">🎓 <span>ทะเบียนบุคลากร</span></button>
                 <button type="button" id="more-btn-users" onclick="switchTab('users')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">👥 <span>จัดการผู้ใช้</span></button>
                 <button type="button" onclick="closeMobileMoreSheet(); exportExecutiveOverviewPdf();" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 flex items-center gap-2 transition">📄 <span>PDF ผู้บริหาร</span></button>
                 <button type="button" onclick="closeMobileMoreSheet(); window.print();" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center gap-2 transition">🖨️ <span>พิมพ์รายงาน</span></button>

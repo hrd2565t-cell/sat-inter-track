@@ -584,10 +584,27 @@ function getOrCreateDeletedTraineesSheet(tSs) {
   return sheet;
 }
 
+function bumpTraineeCacheVersion() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const cur = parseInt(String(props.getProperty("SRTD_TR_VER") || "1"), 10) || 1;
+    props.setProperty("SRTD_TR_VER", String(cur + 1));
+  } catch (e) {}
+}
+
+function getTraineeCacheVersion() {
+  try {
+    return String(PropertiesService.getScriptProperties().getProperty("SRTD_TR_VER") || "1");
+  } catch (e) {
+    return "1";
+  }
+}
+
 function invalidateTraineeCountsCache() {
   try {
     CacheService.getScriptCache().remove(TRAINEES_COUNTS_CACHE_KEY);
   } catch (e) {}
+  bumpTraineeCacheVersion();
 }
 
 function findProjectRecordInDataSheet(ss, projectId) {
@@ -862,6 +879,484 @@ function cascadeRestoreProjectTrainees(projectId) {
   SpreadsheetApp.flush();
   invalidateTraineeCountsCache();
   return restoredRows.length;
+}
+
+// ======================== Personnel Analytics & History Engine (Phase 3B) ========================
+
+function inferTrainingLevelGas(savedLevel, subCategory, projectName) {
+  const saved = String(savedLevel || "").trim();
+  if (saved === "L1" || saved === "L2" || saved === "L3" || saved === "อื่นๆ") return saved;
+  const text = (String(subCategory || "") + " " + String(projectName || "")).toLowerCase();
+  if (/(?:level\s*3|\blv\.?\s*3\b|\bl3\b|ระดับ\s*3|ระดับสูง|ขั้นสูง|license\s*a\b|a-license|a license|\bcafc\b|\b3\s*ดาว)/i.test(text)) return "L3";
+  if (/(?:level\s*2|\blv\.?\s*2\b|\bl2\b|ระดับ\s*2|ระดับกลาง|ขั้นกลาง|license\s*b\b|b-license|b license|\b2\s*ดาว)/i.test(text)) return "L2";
+  if (/(?:level\s*1|\blv\.?\s*1\b|\bl1\b|ระดับ\s*1|ระดับต้น|ขั้นต้น|พื้นฐาน|เบื้องต้น|license\s*c\b|c-license|c license|\b1\s*ดาว)/i.test(text)) return "L1";
+  if (/(?:ผู้บริหาร|ceo|executive|toecs|world|camp|นานาชาติ|ผู้ตัดสิน|กรรมการ|เฉพาะทาง|อบรมหลักสูตร|พัฒนาศักยภาพ|สัมมนา|ประชุม|นิเทศ|ติดตาม)/i.test(text)) return "อื่นๆ";
+  return "unassigned";
+}
+
+function getTrainingLevelRank(lv) {
+  if (lv === "L3") return 3;
+  if (lv === "L2") return 2;
+  if (lv === "L1") return 1;
+  if (lv === "อื่นๆ") return 0;
+  return -1;
+}
+
+function getProjectFiscalYearGas(projectId, startDate) {
+  const m = String(projectId || "").trim().match(/NSDF-(\d{2})-/i);
+  if (m) return "25" + m[1];
+  const dm = String(startDate || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (dm) {
+    const yr = parseInt(dm[1], 10);
+    const mo = parseInt(dm[2], 10);
+    if (yr && mo >= 1 && mo <= 12) return String(mo >= 10 ? yr + 544 : yr + 543);
+  }
+  return "";
+}
+
+function loadProjectMetaMap(ss) {
+  const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  const values = sheet.getDataRange().getValues();
+  const map = {};
+  if (values.length <= 1) return map;
+  const headers = values[0].map(h => String(h || "").trim());
+  const idIdx = headers.indexOf("ID");
+  const mainIdx = headers.indexOf("Main_Category");
+  const subIdx = headers.indexOf("Sub_Category");
+  const actIdx = headers.indexOf("Project_Activity");
+  const nameIdx = headers.indexOf("Project_Name");
+  const startIdx = headers.indexOf("Start_Date");
+  const endIdx = headers.indexOf("End_Date");
+  const tLevelIdx = headers.indexOf("Training_Level");
+  const tz = Session.getScriptTimeZone();
+
+  for (let r = 1; r < values.length; r++) {
+    const pid = idIdx !== -1 ? String(values[r][idIdx] || "").trim() : "";
+    if (!pid) continue;
+    const mainCat = mainIdx !== -1 ? String(values[r][mainIdx] || "").trim() : "";
+    const rawSub = subIdx !== -1 ? String(values[r][subIdx] || "").trim() : "";
+    const subCat = mainCat.includes("สมาคมกีฬา") ? normalizeAssociationName(rawSub) : rawSub;
+    const projName = nameIdx !== -1 ? String(values[r][nameIdx] || "").trim() : "";
+    let startVal = startIdx !== -1 ? values[r][startIdx] : "";
+    if (startVal instanceof Date) startVal = Utilities.formatDate(startVal, tz, "yyyy-MM-dd");
+    else startVal = String(startVal || "").trim();
+    let endVal = endIdx !== -1 ? values[r][endIdx] : "";
+    if (endVal instanceof Date) endVal = Utilities.formatDate(endVal, tz, "yyyy-MM-dd");
+    else endVal = String(endVal || "").trim();
+    const savedTLevel = tLevelIdx !== -1 ? String(values[r][tLevelIdx] || "").trim() : "";
+
+    map[pid] = {
+      projectId: pid,
+      mainCategory: mainCat,
+      subCategory: subCat,
+      projectActivity: actIdx !== -1 ? String(values[r][actIdx] || "").trim() : "",
+      projectName: projName,
+      startDate: startVal,
+      endDate: endVal,
+      trainingLevel: inferTrainingLevelGas(savedTLevel, subCat, projName),
+      fiscalYear: getProjectFiscalYearGas(pid, startVal)
+    };
+  }
+  return map;
+}
+
+function loadAllTraineeRecords(ss, projectMetaMap) {
+  const tSs = getTraineesSpreadsheet(false);
+  if (!tSs) return [];
+  const metaMap = projectMetaMap || loadProjectMetaMap(ss);
+  const tz = Session.getScriptTimeZone();
+  const records = [];
+
+  tSs.getSheets().forEach(sh => {
+    const sName = sh.getName();
+    if (sName.indexOf("Trainees_") !== 0 || sh.getLastRow() <= 1) return;
+    const values = sh.getDataRange().getValues();
+    const headers = values[0].map(h => String(h || "").trim());
+    const colIdx = {};
+    headers.forEach((h, i) => { if (h) colIdx[h] = i; });
+    if (colIdx["Project_ID"] === undefined) return;
+
+    for (let r = 1; r < values.length; r++) {
+      const row = values[r];
+      const pid = String(row[colIdx["Project_ID"]] || "").trim();
+      if (!pid) continue;
+      const getStr = (name) => {
+        const idx = colIdx[name];
+        if (idx === undefined) return "";
+        const v = row[idx];
+        if (v instanceof Date) return Utilities.formatDate(v, tz, name === "Created_At" ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd");
+        return v === null || v === undefined ? "" : String(v).trim();
+      };
+      const tid = getStr("Trainee_ID");
+      const firstName = getStr("First_Name");
+      const lastName = getStr("Last_Name");
+      const rawCid = normalizeCitizenId(getStr("Citizen_ID"));
+      const cidHash = getStr("Citizen_ID_Hash") || hashCitizenId(rawCid);
+      const personKey = computeTraineeDedupKey(cidHash, firstName, lastName);
+      if (!personKey) continue;
+
+      const meta = metaMap[pid] || {};
+      const fiscalYear = meta.fiscalYear || getProjectFiscalYearGas(pid, "");
+      const fyNum = parseInt(fiscalYear, 10) || 0;
+      const resultStatus = getStr("Result_Status") || "ผ่านการอบรม";
+
+      records.push({
+        traineeId: tid,
+        projectId: pid,
+        prefix: getStr("Prefix"),
+        firstName: firstName,
+        lastName: lastName,
+        citizenIdRaw: rawCid,
+        citizenHash: cidHash,
+        personKey: personKey,
+        identityType: cidHash ? "citizen_id" : "name",
+        gender: getStr("Gender"),
+        roleType: getStr("Role_Type"),
+        organization: getStr("Organization"),
+        province: getStr("Province"),
+        certificateNo: getStr("Certificate_No"),
+        resultStatus: resultStatus,
+        isPassed: (!resultStatus || resultStatus === "ผ่านการอบรม"),
+        phoneRaw: getStr("Phone"),
+        createdAt: getStr("Created_At"),
+        fiscalYear: fiscalYear,
+        fiscalYearNum: fyNum,
+        mainCategory: meta.mainCategory || "",
+        subCategory: meta.subCategory || meta.mainCategory || "ไม่ระบุสมาคม",
+        projectName: meta.projectName || "",
+        startDate: meta.startDate || "",
+        trainingLevel: meta.trainingLevel || "unassigned"
+      });
+    }
+  });
+  return records;
+}
+
+function sortTraineeRecordsChrono(a, b) {
+  const fyA = a.fiscalYearNum || 9999;
+  const fyB = b.fiscalYearNum || 9999;
+  if (fyA !== fyB) return fyA - fyB;
+  const dA = (a.startDate && a.startDate !== "-") ? a.startDate : "9999-99-99";
+  const dB = (b.startDate && b.startDate !== "-") ? b.startDate : "9999-99-99";
+  if (dA !== dB) return dA.localeCompare(dB);
+  const cA = a.createdAt || "9999";
+  const cB = b.createdAt || "9999";
+  if (cA !== cB) return cA.localeCompare(cB);
+  return String(a.traineeId || "").localeCompare(String(b.traineeId || ""));
+}
+
+function buildGlobalPersonIndex(allRecords) {
+  const passedList = (allRecords || []).filter(r => r.isPassed && r.personKey).slice().sort(sortTraineeRecordsChrono);
+  const byPerson = {};
+  const enrollmentMetaByTraineeId = {};
+
+  passedList.forEach(r => {
+    let entry = byPerson[r.personKey];
+    if (!entry) {
+      entry = {
+        personKey: r.personKey,
+        firstFiscalYear: r.fiscalYear || "",
+        firstFiscalYearNum: r.fiscalYearNum || 0,
+        firstLevel: r.trainingLevel || "unassigned",
+        firstTraineeId: r.traineeId,
+        firstProjectId: r.projectId,
+        totalPassedCount: 0,
+        passedFiscalYears: {},
+        records: []
+      };
+      byPerson[r.personKey] = entry;
+    }
+    entry.totalPassedCount++;
+    if (r.fiscalYear) entry.passedFiscalYears[r.fiscalYear] = true;
+    entry.records.push(r);
+    if (r.traineeId) {
+      enrollmentMetaByTraineeId[r.traineeId] = {
+        occurrenceNo: entry.totalPassedCount,
+        isFirstEver: entry.totalPassedCount === 1
+      };
+    }
+  });
+
+  return { byPerson: byPerson, enrollmentMetaByTraineeId: enrollmentMetaByTraineeId };
+}
+
+function computePersonnelAnalyticsReport(allRecords, options) {
+  const opts = options || {};
+  const supportedYears = opts.supportedYears || ["2569", "2570", "2571"];
+  const scopeFilterFn = typeof opts.scopeFilterFn === "function" ? opts.scopeFilterFn : (() => true);
+  const maskCidFn = typeof opts.maskCitizenFn === "function" ? opts.maskCitizenFn : maskCitizenId;
+  const maskPhFn = typeof opts.maskPhoneFn === "function" ? opts.maskPhoneFn : maskPhone;
+
+  const globalIdx = buildGlobalPersonIndex(allRecords);
+  const scopedRecords = (allRecords || []).filter(scopeFilterFn);
+
+  const fSub = String(opts.subCategory || "").trim();
+  const fRole = String(opts.roleType || "").trim();
+  const fLevel = String(opts.trainingLevel || "").trim();
+  const fYear = String(opts.fiscalYear || "").trim();
+  const fStatus = String(opts.statusFilter || "").trim();
+  const searchKw = String(opts.searchQuery || "").trim().toLowerCase();
+  const searchCidHash = String(opts.searchCitizenHash || "").trim();
+
+  const dimRecords = scopedRecords.filter(r => {
+    if (fSub && r.subCategory !== fSub) return false;
+    if (fRole && r.roleType !== fRole) return false;
+    if (fLevel && r.trainingLevel !== fLevel) return false;
+    return true;
+  });
+
+  // 1. Yearly series (YoY New vs Returning per fiscal year, independent of fYear filter)
+  const yearlySeries = supportedYears.map(yr => {
+    const yrNum = parseInt(yr, 10);
+    const yrPassed = dimRecords.filter(r => r.isPassed && r.fiscalYear === yr);
+    const uniqKeys = {};
+    yrPassed.forEach(r => { uniqKeys[r.personKey] = true; });
+    const keys = Object.keys(uniqKeys);
+    let newCount = 0;
+    let returningCount = 0;
+    keys.forEach(pk => {
+      const gp = globalIdx.byPerson[pk];
+      if (gp && gp.firstFiscalYearNum > 0 && gp.firstFiscalYearNum < yrNum) returningCount++;
+      else newCount++;
+    });
+    return {
+      fiscalYear: yr,
+      enrollments: yrPassed.length,
+      uniquePersons: keys.length,
+      newPersons: newCount,
+      returningPersons: returningCount
+    };
+  });
+
+  // 2. Group full scoped history per person (for career timeline & upgrade calculation)
+  const scopedByPersonAll = {};
+  scopedRecords.slice().sort(sortTraineeRecordsChrono).forEach(r => {
+    if (!scopedByPersonAll[r.personKey]) scopedByPersonAll[r.personKey] = [];
+    scopedByPersonAll[r.personKey].push(r);
+  });
+
+  // 3. Active period records
+  const periodRecords = fYear ? dimRecords.filter(r => r.fiscalYear === fYear) : dimRecords;
+  const periodPassed = periodRecords.filter(r => r.isPassed);
+
+  const periodPersonGroups = {};
+  periodPassed.forEach(r => {
+    if (!periodPersonGroups[r.personKey]) periodPersonGroups[r.personKey] = [];
+    periodPersonGroups[r.personKey].push(r);
+  });
+
+  const personEntries = Object.keys(periodPersonGroups).map(pk => {
+    const pRecs = periodPersonGroups[pk].slice().sort(sortTraineeRecordsChrono);
+    const allScopedRecs = (scopedByPersonAll[pk] || pRecs).slice().sort(sortTraineeRecordsChrono);
+    const gp = globalIdx.byPerson[pk] || { firstFiscalYear: "", firstFiscalYearNum: 0, firstLevel: "unassigned", totalPassedCount: pRecs.length };
+
+    let isReturning = false;
+    if (fYear) {
+      const targetYrNum = parseInt(fYear, 10);
+      isReturning = Boolean(gp.firstFiscalYearNum > 0 && gp.firstFiscalYearNum < targetYrNum);
+    } else {
+      isReturning = gp.totalPassedCount >= 2;
+    }
+
+    const rankedLevels = {};
+    let maxRank = -1;
+    let highestLevel = "unassigned";
+    const levelTrail = [];
+    let maxRankSeenSoFar = -1;
+    let hasUpgrade = false;
+
+    const history = allScopedRecs.map(r => {
+      const eMeta = globalIdx.enrollmentMetaByTraineeId[r.traineeId] || null;
+      let entryType = "not_passed";
+      let occNo = 0;
+      let isLevelUpgrade = false;
+      if (r.isPassed) {
+        occNo = eMeta ? eMeta.occurrenceNo : 1;
+        entryType = (occNo === 1) ? "new" : "returning";
+        const rRank = getTrainingLevelRank(r.trainingLevel);
+        if (rRank >= 1) rankedLevels[r.trainingLevel] = true;
+        if (rRank > maxRank) {
+          maxRank = rRank;
+          highestLevel = r.trainingLevel;
+        }
+        if (rRank >= 1 && maxRankSeenSoFar >= 1 && rRank > maxRankSeenSoFar) {
+          isLevelUpgrade = true;
+          hasUpgrade = true;
+        }
+        if (rRank > maxRankSeenSoFar) maxRankSeenSoFar = rRank;
+        if (r.trainingLevel && r.trainingLevel !== "unassigned") {
+          if (levelTrail.length === 0 || levelTrail[levelTrail.length - 1] !== r.trainingLevel) {
+            levelTrail.push(r.trainingLevel);
+          }
+        }
+      }
+      return {
+        traineeId: r.traineeId,
+        projectId: r.projectId,
+        fiscalYear: r.fiscalYear,
+        subCategory: r.subCategory,
+        projectName: r.projectName,
+        startDate: r.startDate,
+        trainingLevel: r.trainingLevel,
+        roleType: r.roleType,
+        certificateNo: r.certificateNo,
+        resultStatus: r.resultStatus,
+        isPassed: r.isPassed,
+        entryType: entryType,
+        occurrenceNo: occNo,
+        isLevelUpgrade: isLevelUpgrade
+      };
+    });
+
+    if (!hasUpgrade && Object.keys(rankedLevels).length >= 2) {
+      hasUpgrade = true;
+    }
+
+    const latestRec = pRecs[pRecs.length - 1];
+    const firstGlobalRank = getTrainingLevelRank(gp.firstLevel);
+    const l2l3FirstSeen = (!isReturning && firstGlobalRank >= 2);
+
+    return {
+      personKey: pk,
+      identityType: latestRec.identityType,
+      prefix: latestRec.prefix,
+      firstName: latestRec.firstName,
+      lastName: latestRec.lastName,
+      citizenId: maskCidFn(latestRec.citizenIdRaw),
+      citizenHash: latestRec.citizenHash,
+      hasCitizenId: Boolean(latestRec.citizenIdRaw),
+      gender: latestRec.gender || "ไม่ระบุ",
+      roleType: latestRec.roleType || "อื่นๆ",
+      organization: latestRec.organization,
+      province: latestRec.province,
+      phone: maskPhFn(latestRec.phoneRaw),
+      passedInPeriodCount: pRecs.length,
+      totalPassedCount: gp.totalPassedCount,
+      isReturning: isReturning,
+      isUpgraded: hasUpgrade,
+      l2l3FirstSeen: l2l3FirstSeen,
+      firstFiscalYear: gp.firstFiscalYear || pRecs[0].fiscalYear || "-",
+      latestFiscalYear: latestRec.fiscalYear || "-",
+      highestLevel: highestLevel,
+      levelTrail: levelTrail,
+      history: history
+    };
+  });
+
+  // 4. KPIs & Demographics
+  const kpi = {
+    mode: fYear ? "year_over_year" : "all_years",
+    totalEnrollments: periodPassed.length,
+    uniquePersons: personEntries.length,
+    newPersons: personEntries.filter(p => !p.isReturning).length,
+    returningPersons: personEntries.filter(p => p.isReturning).length,
+    upgradedPersons: personEntries.filter(p => p.isUpgraded).length,
+    l2l3FirstSeenNoteCount: personEntries.filter(p => p.l2l3FirstSeen).length
+  };
+
+  const demographics = {
+    gender: { "ชาย": 0, "หญิง": 0, "ไม่ระบุ": 0 },
+    roleType: {},
+    highestLevel: { "L1": 0, "L2": 0, "L3": 0, "อื่นๆ": 0, "unassigned": 0 }
+  };
+  personEntries.forEach(p => {
+    const g = (p.gender === "ชาย" || p.gender === "หญิง") ? p.gender : "ไม่ระบุ";
+    demographics.gender[g]++;
+    const rt = p.roleType || "อื่นๆ";
+    demographics.roleType[rt] = (demographics.roleType[rt] || 0) + 1;
+    const hl = Object.prototype.hasOwnProperty.call(demographics.highestLevel, p.highestLevel) ? p.highestLevel : "unassigned";
+    demographics.highestLevel[hl]++;
+  });
+
+  // 5. Per-Association New vs Returning Breakdown
+  const assocMap = {};
+  const personByKey = {};
+  personEntries.forEach(p => { personByKey[p.personKey] = p; });
+  periodPassed.forEach(r => {
+    const assocName = r.subCategory || "ไม่ระบุสมาคม";
+    if (!assocMap[assocName]) {
+      assocMap[assocName] = { subCategory: assocName, enrollments: 0, uniqMap: {} };
+    }
+    assocMap[assocName].enrollments++;
+    assocMap[assocName].uniqMap[r.personKey] = true;
+  });
+  const byAssociation = Object.keys(assocMap).map(name => {
+    const bucket = assocMap[name];
+    const pks = Object.keys(bucket.uniqMap);
+    let nCnt = 0;
+    let rCnt = 0;
+    let uCnt = 0;
+    pks.forEach(pk => {
+      const p = personByKey[pk];
+      if (!p) return;
+      if (p.isReturning) rCnt++;
+      else nCnt++;
+      if (p.isUpgraded) uCnt++;
+    });
+    return {
+      subCategory: bucket.subCategory,
+      enrollments: bucket.enrollments,
+      uniquePersons: pks.length,
+      newPersons: nCnt,
+      returningPersons: rCnt,
+      upgradedPersons: uCnt
+    };
+  }).sort((a, b) => b.uniquePersons - a.uniquePersons || a.subCategory.localeCompare(b.subCategory));
+
+  // 6. Searchable Directory
+  const filteredDir = personEntries.filter(p => {
+    if (fStatus === "new" && p.isReturning) return false;
+    if (fStatus === "returning" && !p.isReturning) return false;
+    if (fStatus === "upgraded" && !p.isUpgraded) return false;
+    if (searchKw) {
+      const matchHash = Boolean(searchCidHash && p.citizenHash && p.citizenHash === searchCidHash);
+      const matchText = [
+        p.prefix + p.firstName + " " + p.lastName,
+        p.firstName,
+        p.lastName,
+        p.organization,
+        p.province,
+        p.history.map(h => `${h.certificateNo} ${h.projectId} ${h.subCategory}`).join(" ")
+      ].some(v => String(v || "").toLowerCase().includes(searchKw));
+      if (!matchHash && !matchText) return false;
+    }
+    return true;
+  }).sort((a, b) => b.totalPassedCount - a.totalPassedCount || String(b.latestFiscalYear).localeCompare(String(a.latestFiscalYear)) || String(a.firstName).localeCompare(String(b.firstName)));
+
+  const directoryOut = filteredDir.slice(0, 300).map(p => ({
+    personKey: p.personKey,
+    identityType: p.identityType,
+    prefix: p.prefix,
+    firstName: p.firstName,
+    lastName: p.lastName,
+    citizenId: p.citizenId,
+    hasCitizenId: p.hasCitizenId,
+    gender: p.gender,
+    roleType: p.roleType,
+    organization: p.organization,
+    province: p.province,
+    phone: p.phone,
+    passedInPeriodCount: p.passedInPeriodCount,
+    totalPassedCount: p.totalPassedCount,
+    isReturning: p.isReturning,
+    isUpgraded: p.isUpgraded,
+    l2l3FirstSeen: p.l2l3FirstSeen,
+    firstFiscalYear: p.firstFiscalYear,
+    latestFiscalYear: p.latestFiscalYear,
+    highestLevel: p.highestLevel,
+    levelTrail: p.levelTrail,
+    history: p.history
+  }));
+
+  return {
+    hasAnyData: scopedRecords.length > 0,
+    kpi: kpi,
+    yearlySeries: yearlySeries,
+    demographics: demographics,
+    byAssociation: byAssociation,
+    directory: directoryOut,
+    totalMatchedPersons: filteredDir.length
+  };
 }
 
 // ======================== HTTP Endpoints ========================
@@ -1703,6 +2198,8 @@ function doPost(e) {
       const items = [];
       let totalCount = 0;
       let passedCount = 0;
+      let newCount = 0;
+      let returningCount = 0;
       const tSs = getTraineesSpreadsheet(false);
       if (tSs) {
         const sheet = tSs.getSheetByName(getTraineesSheetNameForProjectId(projectId));
@@ -1722,6 +2219,30 @@ function doPost(e) {
             }
           }
         }
+      }
+
+      if (items.length > 0) {
+        try {
+          const globalIdx = buildGlobalPersonIndex(loadAllTraineeRecords(ss, loadProjectMetaMap(ss)));
+          items.forEach(ser => {
+            const isPassedRow = (!ser.resultStatus || ser.resultStatus === "ผ่านการอบรม");
+            if (!isPassedRow) {
+              ser.personStatus = "not_passed";
+              ser.occurrenceNo = 0;
+              return;
+            }
+            const meta = globalIdx.enrollmentMetaByTraineeId[ser.traineeId];
+            if (meta && meta.occurrenceNo > 1) {
+              ser.personStatus = "returning";
+              ser.occurrenceNo = meta.occurrenceNo;
+              returningCount++;
+            } else {
+              ser.personStatus = "new";
+              ser.occurrenceNo = 1;
+              newCount++;
+            }
+          });
+        } catch (err) {}
       }
 
       if (wantReveal && payload && (payload.auditReason === "EXPORT" || payload.auditReason === "REVEAL")) {
@@ -1746,7 +2267,7 @@ function doPost(e) {
         projectId: projectId,
         projectPassedPeople: proj.passedPeople,
         items: items,
-        summary: { total: totalCount, passed: passedCount },
+        summary: { total: totalCount, passed: passedCount, newCount: newCount, returningCount: returningCount },
         canEdit: canEdit,
         revealed: wantReveal
       });
@@ -2224,6 +2745,74 @@ function doPost(e) {
         const summary = migrateLegacyAssociationNamesCore(ss, user);
         return createJsonResponse(summary);
       });
+    }
+
+    // 7.15 สถิติและทะเบียนประวัติบุคลากรกีฬา + หน้าใหม่ vs เดิม (getPersonnelAnalytics — Read-Only + PDPA)
+    if (action === "getPersonnelAnalytics") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนดูทะเบียนประวัติบุคลากรกีฬา' });
+      }
+
+      const rawSub = String((payload && payload.subCategory) || "").trim();
+      const filters = {
+        fiscalYear: String((payload && payload.fiscalYear) || "").trim(),
+        subCategory: rawSub ? normalizeAssociationName(rawSub) : "",
+        roleType: String((payload && payload.roleType) || "").trim(),
+        trainingLevel: String((payload && payload.trainingLevel) || "").trim(),
+        statusFilter: String((payload && payload.statusFilter) || "").trim(),
+        searchQuery: String((payload && payload.searchQuery) || "").trim()
+      };
+
+      const cleanSearchCid = normalizeCitizenId(filters.searchQuery);
+      const searchCidHash = cleanSearchCid.length >= 6 ? hashCitizenId(cleanSearchCid) : "";
+
+      // Use script cache for default overview queries (no searchQuery, scoped by role/user + version)
+      const cacheKey = (!filters.searchQuery && (user.role === "ADMIN" || user.role === "EXECUTIVE"))
+        ? `SRTD_PERS_${getTraineeCacheVersion()}_${filters.fiscalYear}_${filters.roleType}_${filters.trainingLevel}_${filters.statusFilter}_${filters.subCategory.slice(0, 20)}`
+        : "";
+      if (cacheKey) {
+        try {
+          const cached = CacheService.getScriptCache().get(cacheKey);
+          if (cached) {
+            return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+          }
+        } catch (e) {}
+      }
+
+      const projectMetaMap = loadProjectMetaMap(ss);
+      const allRecords = loadAllTraineeRecords(ss, projectMetaMap);
+      const scopeFilterFn = (user.role === "ADMIN" || user.role === "EXECUTIVE")
+        ? (() => true)
+        : ((r) => canUserAccessScope(user, r.mainCategory, r.subCategory));
+
+      const report = computePersonnelAnalyticsReport(allRecords, {
+        scopeFilterFn: scopeFilterFn,
+        fiscalYear: filters.fiscalYear,
+        subCategory: filters.subCategory,
+        roleType: filters.roleType,
+        trainingLevel: filters.trainingLevel,
+        statusFilter: filters.statusFilter,
+        searchQuery: filters.searchQuery,
+        searchCitizenHash: searchCidHash,
+        supportedYears: ["2569", "2570", "2571"]
+      });
+
+      const outObj = {
+        status: 'success',
+        hasAnyData: report.hasAnyData,
+        kpi: report.kpi,
+        yearlySeries: report.yearlySeries,
+        demographics: report.demographics,
+        byAssociation: report.byAssociation,
+        directory: report.directory,
+        totalMatchedPersons: report.totalMatchedPersons
+      };
+      const outJson = JSON.stringify(outObj);
+      if (cacheKey && outJson.length < 95000) {
+        try { CacheService.getScriptCache().put(cacheKey, outJson, DATA_CACHE_TTL_SEC); } catch (e) {}
+      }
+      return ContentService.createTextOutput(outJson).setMimeType(ContentService.MimeType.JSON);
     }
 
     // 8. บันทึก / แก้ไขข้อมูลโครงการ (saveProjects — ตรวจ Token & สิทธิ์ก่อน แล้วค่อยเข้าคิว Write Lock)
