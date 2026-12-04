@@ -903,6 +903,17 @@
             <div id="staffAssocListPanel" class="border-t border-indigo-200 pt-3"></div>
         </div>
 
+        <!-- แถบแจ้งเตือน ADMIN ให้กดอัปเดตชื่อสมาคมกีฬา 6 สมาคมเดิม -> ชื่อทางการใหม่ใน Google Sheet -->
+        <div id="legacyAssocMigrateBanner" class="hidden bg-amber-50 border border-amber-300 text-amber-950 p-3.5 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs sm:text-sm no-print">
+            <div class="flex items-center gap-2">
+                <span class="text-lg">🔄</span>
+                <span>พบข้อมูลโครงการใน Google Sheet จำนวน <b id="legacyAssocMigrateCount">0</b> รายการ ที่ยังใช้ชื่อสมาคมกีฬาแบบเดิม (6 สมาคม) — กดเพื่ออัปเดตให้ตรงตามรายชื่อปัจจุบัน (93 สมาคม)</span>
+            </div>
+            <button type="button" id="btnRunLegacyAssocMigrate" onclick="runLegacyAssocMigrationFromUI()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow-xs transition whitespace-nowrap shrink-0">
+                ✨ อัปเดตชื่อสมาคมใน Google Sheet
+            </button>
+        </div>
+
         <!-- TAB 1: DASHBOARD -->
         <section id="tab-dashboard" class="space-y-6">
             <!-- Executive Summary Bar (4 KPIs ระดับผู้บริหาร) -->
@@ -1967,12 +1978,86 @@
             return false;
         }
 
+        const LEGACY_ASSOC_NAME_MAP = {
+            "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์ สมาคมกีฬา": "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
+            "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร": "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร",
+            "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์": "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร",
+            "สมาคมคนพิการทางปัญญาแห่งประเทศไทย": "สมาคมกีฬาคนพิการทางปัญญาแห่งประเทศไทย",
+            "สมาคมกีฬาสเปเชียลโอลิมปิคไทยแห่งประเทศไทย": "สมาคมกีฬาสเปเชียลโอลิมปิคแห่งประเทศไทย",
+            "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชุปถัมภ์": "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชูปถัมภ์"
+        };
+        let rawLegacyAssocRowCount = 0;
+
+        function normalizeAssociationName(val) {
+            const clean = String(val ?? '').replace(/\s+/g, ' ').trim();
+            if (!clean) return '';
+            return Object.prototype.hasOwnProperty.call(LEGACY_ASSOC_NAME_MAP, clean)
+                ? LEGACY_ASSOC_NAME_MAP[clean]
+                : clean;
+        }
+
+        function countLegacyAssocRowsInRaw(rawList) {
+            let cnt = 0;
+            (Array.isArray(rawList) ? rawList : []).forEach(item => {
+                if (!String(item?.Main_Category || '').includes('สมาคมกีฬา')) return;
+                const rawSub = String(item?.Sub_Category ?? '');
+                const normSub = normalizeAssociationName(rawSub);
+                if (normSub && rawSub !== normSub) cnt++;
+            });
+            return cnt;
+        }
+
+        function updateLegacyAssocMigrateBanner() {
+            const banner = document.getElementById('legacyAssocMigrateBanner');
+            const cntEl = document.getElementById('legacyAssocMigrateCount');
+            if (!banner) return;
+            if (cntEl) cntEl.innerText = rawLegacyAssocRowCount.toLocaleString();
+            const show = typeof isAdmin === 'function' && isAdmin() && rawLegacyAssocRowCount > 0;
+            banner.classList.toggle('hidden', !show);
+        }
+
+        async function runLegacyAssocMigrationFromUI() {
+            if (!isLoggedIn() || !isAdmin()) return;
+            if (!confirm(`ยืนยันอัปเดตชื่อสมาคมกีฬา 6 สมาคมเดิม → ชื่อทางการใหม่ใน Google Sheet (Data, Deleted_Projects และสิทธิ์ Users) หรือไม่?\n\nพบรายการที่ใช้ชื่อเดิม: ${rawLegacyAssocRowCount} รายการ`)) return;
+            const btn = document.getElementById('btnRunLegacyAssocMigrate');
+            const origText = btn ? btn.innerText : '';
+            if (btn) {
+                if (btn.disabled) return;
+                btn.innerText = 'กำลังอัปเดต Google Sheet...';
+                btn.disabled = true;
+            }
+            try {
+                const res = await fetchWithRetry(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'migrateLegacyAssociationNames', token: authToken }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                }, 4, 1800, btn);
+                if (handleUnauthorizedResponse(res)) return;
+                if (res && res.status === 'success') {
+                    rawLegacyAssocRowCount = 0;
+                    updateLegacyAssocMigrateBanner();
+                    showToast(res.message || 'อัปเดตชื่อสมาคมใน Google Sheet เรียบร้อยแล้ว');
+                    await loadData(2, true, false, false);
+                } else {
+                    alert((res && res.message) || 'อัปเดตชื่อสมาคมไม่สำเร็จ');
+                }
+            } catch (err) {
+                alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+            } finally {
+                if (btn) {
+                    btn.innerText = origText;
+                    btn.disabled = false;
+                }
+            }
+        }
+
         function normalizeProjectRows(rawList) {
             return (Array.isArray(rawList) ? rawList : []).map(item => {
                 const copy = { ...item };
                 copy.ID = String(copy.ID || '').trim();
                 copy.Main_Category = sanitizeGeneralWord(String(copy.Main_Category || '')).trim();
-                copy.Sub_Category = sanitizeGeneralWord(String(copy.Sub_Category || '')).trim();
+                const rawSub = sanitizeGeneralWord(String(copy.Sub_Category || '')).trim();
+                copy.Sub_Category = copy.Main_Category.includes('สมาคมกีฬา') ? normalizeAssociationName(rawSub) : rawSub;
                 copy.Project_Activity = sanitizeGeneralWord(String(copy.Project_Activity || '')).trim();
                 copy.Project_Name = sanitizeGeneralWord(String(copy.Project_Name || '')).trim();
                 copy.Location = sanitizeGeneralWord(String(copy.Location || '')).trim();
@@ -3625,6 +3710,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             applyCategoryFilterConstraintsForUser();
             applyFormCategoryConstraints();
+            if (typeof updateLegacyAssocMigrateBanner === 'function') updateLegacyAssocMigrateBanner();
             if (typeof syncMobileAuthAndInstallUI === 'function') syncMobileAuthAndInstallUI();
         }
 
@@ -3786,6 +3872,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (action === 'UPDATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">✏️ แก้ไข</span>`;
             if (action === 'DELETE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">🗑️ ลบรายการ</span>`;
             if (action === 'RESTORE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">♻️ กู้คืนรายการ</span>`;
+            if (action === 'MIGRATE_ASSOCIATIONS') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">🏷️ อัปเดต 93 สมาคม</span>`;
             if (action === 'IMPORT_TRAINEES') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">👥 นำเข้ารายชื่อ</span>`;
             if (action === 'CREATE_TRAINEE' || action === 'UPDATE_TRAINEE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-cyan-100 text-cyan-800">👤 รายชื่อบุคคล</span>`;
             if (action === 'DELETE_TRAINEE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">🗑️ ลบรายชื่อ</span>`;
@@ -4324,7 +4411,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             return satCoursesByYear[fy] || satCoursesDefault;
         }
 
-        const associations = ["ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์ สมาคมกีฬา", "สมาคมกีฬากระดานโต้คลื่นแห่งประเทศไทย", "สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬากอล์ฟแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬากาบัดดี้แห่งประเทศไทย", "สมาคมกีฬากีฬาไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาขี่ม้าแห่งประเทศไทย", "สมาคมกีฬาคนพิการทางสมองแห่งประเทศไทย", "สมาคมกีฬาคนพิการแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาคนหูหนวกแห่งประเทศไทย", "สมาคมกีฬาคริกเก็ตแห่งประเทศไทย", "สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย", "สมาคมกีฬาคาราเต้แห่งประเทศไทย", "สมาคมกีฬาคิกบ็อกซิ่งแห่งประเทศไทย", "สมาคมกีฬาคูราชแห่งประเทศไทย", "สมาคมกีฬางัดข้อแห่งประเทศไทย", "สมาคมกีฬาจักรยานแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาจานร่อนแห่งประเทศไทย", "สมาคมกีฬาชักกะเย่อแห่งประเทศไทย", "สมาคมกีฬาซอฟท์บอลแห่งประเทศไทย", "สมาคมกีฬาซอฟท์เทนนิสแห่งประเทศไทย", "สมาคมกีฬาซูโม่แห่งประเทศไทย", "สมาคมกีฬาดำน้ำแห่งประเทศไทย", "สมาคมกีฬาตะกร้อแห่งประเทศไทย", "สมาคมกีฬาทางน้ำแห่งประเทศไทย", "สมาคมกีฬาทางอากาศและการบินแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาบริดจ์แห่งประเทศไทย", "สมาคมกีฬาบาสเกตบอลแห่งประเทศไทย", "สมาคมกีฬาบิลเลียดแห่งประเทศไทย", "สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย", "สมาคมกีฬาปันจักสีลัตแห่งประเทศไทย", "สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย", "สมาคมกีฬาผู้เปลี่ยนอวัยวะแห่งประเทศไทย", "สมาคมกีฬาพาวเวอร์ลิฟติ้งแห่งประเทศไทย", "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร", "สมาคมกีฬาฟิกเกอร์และสปีดสเก็ตติ้งแห่งประเทศไทย", "สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาฟุตวอลเลย์แห่งประเทศไทย", "สมาคมกีฬามวยปล้ำแห่งประเทศไทย", "สมาคมกีฬามวยสากลแห่งประเทศไทย", "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬามิกซ์มาเชียลอาร์ตแห่งประเทศไทย", "สมาคมกีฬาม้าแข่งแห่งประเทศไทย", "สมาคมกีฬายกน้ำหนักสมัครเล่นแห่งประเทศไทย", "สมาคมกีฬายิงธนูแห่งประเทศไทย", "สมาคมกีฬายิงปืนรณยุทธแห่งประเทศไทย", "สมาคมกีฬายิงปืนแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬายิงเป้าบินแห่งประเทศไทย", "สมาคมกีฬายิมนาสติกแห่งประเทศไทย", "สมาคมกีฬายูยิตสูแห่งประเทศไทย", "สมาคมกีฬายูโดแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬารักบี้ฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาลอนเทนนิสแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาลอนโบวล์สแห่งประเทศไทย", "สมาคมกีฬาลีลาศแห่งประเทศไทย", "สมาคมกีฬาวินด์เซิร์ฟแห่งประเทศไทย", "สมาคมกีฬาวูซูแห่งประเทศไทย", "สมาคมกีฬาวู้ดบอลแห่งประเทศไทย", "สมาคมกีฬาสกีและสโนว์บอร์ดแห่งประเทศไทย", "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชุปถัมภ์", "สมาคมกีฬาสเปเชียลโอลิมปิคไทยแห่งประเทศไทย", "สมาคมกีฬาหมากรุกสากลแห่งประเทศไทย", "สมาคมกีฬาหมากรุกเซี่ยงฉีแห่งประเทศไทย", "สมาคมกีฬาหมากล้อมแห่งประเทศไทย", "สมาคมกีฬาอีสปอร์ตแห่งประเทศไทย", "สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย", "สมาคมกีฬาฮอกกี้แห่งประเทศไทย", "สมาคมกีฬาเจ็ตสกีแห่งประเทศไทย ในพระอุปถัมภ์ของทูลกระหม่อมหญิงอุบลรัตนราชกัญญาสิริวัฒนาพรรณวดี", "สมาคมกีฬาเชียร์แห่งประเทศไทย", "สมาคมกีฬาเทคบอลแห่งประเทศไทย", "สมาคมกีฬาเทควันโดแห่งประเทศไทย", "สมาคมกีฬาเทเบิลเทนนิสแห่งประเทศไทย", "สมาคมกีฬาเนตบอลแห่งประเทศไทย", "สมาคมกีฬาเบสบอลแห่งประเทศไทย", "สมาคมกีฬาเปตองแห่งประเทศไทย ในพระราชูปถัมภ์สมเด็จพระศรีนครินทราบรมราชชนนี", "สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย", "สมาคมกีฬาเรือพายแห่งประเทศไทย", "สมาคมกีฬาเรือเร็วแห่งประเทศไทย", "สมาคมกีฬาเอ็กซ์ตรีมแห่งประเทศไทย", "สมาคมกีฬาแข่งรถจักรยานยนต์แห่งประเทศไทย", "สมาคมกีฬาแข่งเรือใบแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาแบดมินตันแห่งประเทศไทย ในพระบรมราชูปถัมภ์", "สมาคมกีฬาแฮนด์บอลแห่งประเทศไทย", "สมาคมกีฬาโบว์ลิ่งแห่งประเทศไทย", "สมาคมกีฬาโววีนัมแห่งประเทศไทย", "สมาคมกีฬาไตรกีฬาแห่งประเทศไทย", "สมาคมคนพิการทางปัญญาแห่งประเทศไทย"];
+        const associations = ["ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากระดานโต้คลื่นแห่งประเทศไทย","สมาคมกีฬากรีฑาแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากอล์ฟแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬากาบัดดี้แห่งประเทศไทย","สมาคมกีฬากีฬาไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาขี่ม้าโปโลแห่งประเทศไทย","สมาคมกีฬาขี่ม้าแห่งประเทศไทย","สมาคมกีฬาแข่งรถจักรยานยนต์แห่งประเทศไทย","สมาคมกีฬาแข่งเรือใบแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาคนตาบอดแห่งประเทศไทย","สมาคมกีฬาคนพิการทางปัญญาแห่งประเทศไทย","สมาคมกีฬาคนพิการทางสมองแห่งประเทศไทย","สมาคมกีฬาคนพิการแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาคนหูหนวกแห่งประเทศไทย","สมาคมกีฬาคริกเก็ตแห่งประเทศไทย","สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย","สมาคมกีฬาคาราเต้แห่งประเทศไทย","สมาคมกีฬาคิกบ็อกซิ่งแห่งประเทศไทย","สมาคมกีฬาคูราชแห่งประเทศไทย","สมาคมกีฬาเคอร์ลิงแห่งประเทศไทย","สมาคมกีฬางัดข้อแห่งประเทศไทย","สมาคมกีฬาจักรยานแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาจานร่อนแห่งประเทศไทย","สมาคมกีฬาเจ็ตสกีแห่งประเทศไทย ในพระอุปถัมภ์ของทูลกระหม่อมหญิงอุบลรัตนราชกัญญาสิริวัฒนาพรรณวดี","สมาคมกีฬาชักกะเย่อแห่งประเทศไทย","สมาคมกีฬาเชียร์แห่งประเทศไทย","สมาคมกีฬาซอฟท์เทนนิสแห่งประเทศไทย","สมาคมกีฬาซอฟท์บอลแห่งประเทศไทย","สมาคมกีฬาซูโม่แห่งประเทศไทย","สมาคมกีฬาดาร์ทแห่งประเทศไทย","สมาคมกีฬาดำน้ำแห่งประเทศไทย","สมาคมกีฬาตะกร้อแห่งประเทศไทย","สมาคมกีฬาไตรกีฬาแห่งประเทศไทย","สมาคมกีฬาทางน้ำแห่งประเทศไทย","สมาคมกีฬาทางอากาศและการบินแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาเทคบอลแห่งประเทศไทย","สมาคมกีฬาเทควันโดแห่งประเทศไทย","สมาคมกีฬาเทเบิลเทนนิสแห่งประเทศไทย","สมาคมกีฬาเนตบอลแห่งประเทศไทย","สมาคมกีฬาบริดจ์แห่งประเทศไทย","สมาคมกีฬาบาสเกตบอลแห่งประเทศไทย","สมาคมกีฬาบิลเลียดแห่งประเทศไทย","สมาคมกีฬาเบสบอลแห่งประเทศไทย","สมาคมกีฬาแบดมินตันแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาโบว์ลิ่งแห่งประเทศไทย","สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย","สมาคมกีฬาปันจักสีลัตแห่งประเทศไทย","สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย","สมาคมกีฬาเปตองแห่งประเทศไทย ในพระราชูปถัมภ์สมเด็จพระศรีนครินทราบรมราชชนนี","สมาคมกีฬาผู้เปลี่ยนอวัยวะแห่งประเทศไทย","สมาคมกีฬาพาวเวอร์ลิฟติ้งแห่งประเทศไทย","สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย","สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร","สมาคมกีฬาฟิกเกอร์และสปีดสเก็ตติ้งแห่งประเทศไทย","สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาฟุตวอลเลย์แห่งประเทศไทย","สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร","สมาคมกีฬามวยปล้ำแห่งประเทศไทย","สมาคมกีฬามวยสากลแห่งประเทศไทย","สมาคมกีฬาม้าแข่งแห่งประเทศไทย","สมาคมกีฬามิกซ์มาเชียลอาร์ตแห่งประเทศไทย","สมาคมกีฬายกน้ำหนักสมัครเล่นแห่งประเทศไทย","สมาคมกีฬายิงธนูแห่งประเทศไทย","สมาคมกีฬายิงปืนรณยุทธแห่งประเทศไทย","สมาคมกีฬายิงปืนแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬายิงเป้าบินแห่งประเทศไทย","สมาคมกีฬายิมนาสติกแห่งประเทศไทย","สมาคมกีฬายูโดแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬายูยิตสูแห่งประเทศไทย","สมาคมกีฬารักบี้ฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาเรือพายแห่งประเทศไทย","สมาคมกีฬาเรือเร็วแห่งประเทศไทย","สมาคมกีฬาลอนเทนนิสแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาลอนโบวล์สแห่งประเทศไทย","สมาคมกีฬาลีลาศแห่งประเทศไทย","สมาคมกีฬาวอลเลย์บอลแห่งประเทศไทย","สมาคมกีฬาวินด์เซิร์ฟแห่งประเทศไทย","สมาคมกีฬาวูซูแห่งประเทศไทย","สมาคมกีฬาวู้ดบอลแห่งประเทศไทย","สมาคมกีฬาโววีนัมแห่งประเทศไทย","สมาคมกีฬาสกีและสโนว์บอร์ดแห่งประเทศไทย","สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชูปถัมภ์","สมาคมกีฬาสเปเชียลโอลิมปิคแห่งประเทศไทย","สมาคมกีฬาหมากรุกเซี่ยงฉีแห่งประเทศไทย","สมาคมกีฬาหมากรุกสากลแห่งประเทศไทย","สมาคมกีฬาหมากล้อมแห่งประเทศไทย","สมาคมกีฬาอีสปอร์ตแห่งประเทศไทย","สมาคมกีฬาเอ็กซ์ตรีมแห่งประเทศไทย","สมาคมกีฬาโอเรียนเทียริ่งแห่งประเทศไทย","สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย","สมาคมกีฬาฮอกกี้แห่งประเทศไทย","สมาคมกีฬาแฮนด์บอลแห่งประเทศไทย"];
 
         const COORDINATORS_MAP = {
             "นายวีรเทพ ศุภศิลป์ (พี่ก้อย)": [
@@ -4336,7 +4423,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 "สมาคมกีฬากีฬาไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
                 "สมาคมกีฬายูโดแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
                 "สมาคมกีฬางัดข้อแห่งประเทศไทย",
-                "สมาคมกีฬาสเปเชียลโอลิมปิคไทยแห่งประเทศไทย",
+                "สมาคมกีฬาสเปเชียลโอลิมปิคแห่งประเทศไทย",
                 "สมาคมกีฬาชักกะเย่อแห่งประเทศไทย"
             ],
             "น.ส.จินดา สุริยะวงค์ (พี่นาย)": [
@@ -4346,7 +4433,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 "สมาคมกีฬาปัญจกีฬาแห่งประเทศไทย",
                 "สมาคมกีฬาปีนหน้าผาแห่งประเทศไทย",
                 "สมาคมกีฬาเพาะกายและฟิตเนสแห่งประเทศไทย",
-                "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
+                "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร",
                 "สมาคมกีฬามวยปล้ำแห่งประเทศไทย",
                 "สมาคมกีฬาเรือพายแห่งประเทศไทย",
                 "สมาคมกีฬาเทคบอลแห่งประเทศไทย"
@@ -4360,7 +4447,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 "สมาคมกีฬากอล์ฟแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
                 "สมาคมกีฬาขี่ม้าแห่งประเทศไทย",
                 "สมาคมกีฬายิงปืนรณยุทธแห่งประเทศไทย",
-                "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์ สมาคมกีฬา",
+                "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
                 "สมาคมกีฬาม้าแข่งแห่งประเทศไทย"
             ],
             "น.ส.จิตติมา จีนเสถียร (พี่ต้อม)": [
@@ -4403,7 +4490,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             "น.ส.ปถมาภรณ์ จันทร์เพ็ญ (พี่เหมียว)": [
                 "สมาคมกีฬากาบัดดี้แห่งประเทศไทย",
                 "สมาคมกีฬายิงเป้าบินแห่งประเทศไทย",
-                "สมาคมคนพิการทางปัญญาแห่งประเทศไทย",
+                "สมาคมกีฬาคนพิการทางปัญญาแห่งประเทศไทย",
                 "สมาคมกีฬาดำน้ำแห่งประเทศไทย",
                 "สมาคมกีฬาโววีนัมแห่งประเทศไทย",
                 "สมาคมกีฬาฟุตวอลเลย์แห่งประเทศไทย",
@@ -4415,7 +4502,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             "น.ส.คนึงนิจ ทองปลื้ม (พี่ก้อย)": [
                 "สมาคมกีฬาหมากรุกสากลแห่งประเทศไทย",
                 "สมาคมกีฬาคริกเก็ตแห่งประเทศไทย",
-                "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชุปถัมภ์",
+                "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
                 "สมาคมกีฬาตะกร้อแห่งประเทศไทย",
                 "สมาคมกีฬาเนตบอลแห่งประเทศไทย",
                 "สมาคมกีฬาเปตองแห่งประเทศไทย ในพระราชูปถัมภ์สมเด็จพระศรีนครินทราบรมราชชนนี",
@@ -4426,7 +4513,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             ],
             "น.ส.ณัฏฐ์ชามา อภิเดชพนาสัณฑ์ (มีน)": [
                 "สมาคมกีฬาซูโม่แห่งประเทศไทย",
-                "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร",
+                "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร",
                 "สมาคมกีฬายิมนาสติกแห่งประเทศไทย",
                 "สมาคมกีฬาวินด์เซิร์ฟแห่งประเทศไทย",
                 "สมาคมกีฬาวูซูแห่งประเทศไทย",
@@ -6214,7 +6301,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 projectId: newProjectId,
                 expectedLastUpdated: item.Last_Updated || '',
                 mainCategory: mainCat,
-                subCategory: sanitizeGeneralWord(document.getElementById('editSubCategory').value).trim(),
+                subCategory: isAssociation ? normalizeAssociationName(sanitizeGeneralWord(document.getElementById('editSubCategory').value)) : sanitizeGeneralWord(document.getElementById('editSubCategory').value).trim(),
                 projectLevel: document.getElementById('editProjectLevel').value.trim(),
                 trainingLevel: document.getElementById('editTrainingLevel').value.trim(),
                 projectActivity: isAssociation ? formatActivityForSave(document.getElementById('editProjectActivity').value, document.getElementById('editSpecialistDetail').value) : "-",
@@ -6439,8 +6526,10 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     const result = await response.json();
 
                     if (result.status === 'success') {
+                        rawLegacyAssocRowCount = countLegacyAssocRowsInRaw(result.data);
                         globalData = normalizeProjectRows(result.data);
                         saveCachedProjectsData(globalData);
+                        updateLegacyAssocMigrateBanner();
 
                         if (preserveState) {
                             refreshDashboardAfterEdit();
@@ -7761,7 +7850,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const payload = {
                 projectId: finalProjectId,
                 mainCategory: sanitizeGeneralWord(document.getElementById('mainCategory').value).trim(),
-                subCategory: sanitizeGeneralWord(document.getElementById('subCategory').value).trim(), 
+                subCategory: isAssociation ? normalizeAssociationName(sanitizeGeneralWord(document.getElementById('subCategory').value)) : sanitizeGeneralWord(document.getElementById('subCategory').value).trim(), 
                 projectLevel: document.getElementById('projectLevel').value.trim(),
                 trainingLevel: document.getElementById('trainingLevel').value.trim(),
                 projectActivity: isAssociation ? formatActivityForSave(document.getElementById('projectActivity').value, document.getElementById('specialistDetail').value) : "-",
@@ -9351,8 +9440,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, {type: 'array', cellDates: true}); const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {raw: false, dateNF: 'yyyy-mm-dd'});
                 if(jsonData.length === 0) { alert("ไม่พบข้อมูลในไฟล์ Excel"); return; }
                 parsedBatchPayloads = jsonData.map(row => {
+                    const mCat = sanitizeGeneralWord(String(row["หมวดหมู่หลัก"] || "")).trim();
+                    const rawSub = sanitizeGeneralWord(String(row["หลักสูตร/สมาคม"] || "")).trim();
+                    const normSub = mCat.includes('สมาคมกีฬา') ? normalizeAssociationName(rawSub) : rawSub;
                     return {
-                        projectId: String(row["รหัส ID โครงการ"] || "").trim(), mainCategory: sanitizeGeneralWord(String(row["หมวดหมู่หลัก"] || "")).trim(), subCategory: sanitizeGeneralWord(String(row["หลักสูตร/สมาคม"] || "")).trim(),
+                        projectId: String(row["รหัส ID โครงการ"] || "").trim(), mainCategory: mCat, subCategory: normSub,
                         projectLevel: normalizeProjectLevel(row["ระดับโครงการ"] || ""),
                         trainingLevel: normalizeTrainingLevel(row["ระดับหลักสูตร (L1/L2/L3/อื่นๆ)"] || row["ระดับหลักสูตร"] || ""),
                         projectActivity: sanitizeGeneralWord(String(row["กิจกรรม"] || "-")).trim(), projectName: sanitizeGeneralWord(String(row["ชื่อรายการย่อย"] || "-")).trim(), location: sanitizeGeneralWord(String(row["สถานที่"] || "-")).trim(),

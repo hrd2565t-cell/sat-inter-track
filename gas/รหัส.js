@@ -79,6 +79,23 @@ function sanitizeText(val) {
   return val;
 }
 
+const LEGACY_ASSOC_NAME_MAP = {
+  "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์ สมาคมกีฬา": "ราชยานยนต์สมาคมแห่งประเทศไทย ในพระบรมราชูปถัมภ์",
+  "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร": "สมาคมกีฬาฟันดาบแห่งประเทศไทย ในพระราชูปถัมภ์ของสมเด็จพระบรมโอรสาธิราชฯ สยามมกุฏราชกุมาร",
+  "สมาคมกีฬามวยไทยแห่งประเทศไทย ในพระบรมราชูปถัมภ์": "สมาคมกีฬามวยไทยสมัครเล่นแห่งประเทศไทย ในพระราชูปถัมภ์ สมเด็จพระบรมโอรสาธิราชฯ สยามมกุฎราชกุมาร",
+  "สมาคมคนพิการทางปัญญาแห่งประเทศไทย": "สมาคมกีฬาคนพิการทางปัญญาแห่งประเทศไทย",
+  "สมาคมกีฬาสเปเชียลโอลิมปิคไทยแห่งประเทศไทย": "สมาคมกีฬาสเปเชียลโอลิมปิคแห่งประเทศไทย",
+  "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชุปถัมภ์": "สมาคมกีฬาสควอชแห่งประเทศไทย ในพระบรมราชูปถัมภ์"
+};
+
+function normalizeAssociationName(val) {
+  const clean = String(val === null || val === undefined ? "" : val).replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  return Object.prototype.hasOwnProperty.call(LEGACY_ASSOC_NAME_MAP, clean)
+    ? LEGACY_ASSOC_NAME_MAP[clean]
+    : clean;
+}
+
 // ฟังก์ชันแปลงตัวเลขอย่างปลอดภัย (รองรับกรณีมีลูกน้ำคั่น)
 function toSafeNumber(val) {
   if (val === null || val === undefined || val === "") return 0;
@@ -111,20 +128,25 @@ function hashPassword(password, salt) {
 }
 
 function parseAllowedAssociations(val) {
+  let rawList = [];
   if (Array.isArray(val)) {
-    return val.map(v => String(v || "").trim()).filter(Boolean);
+    rawList = val.map(v => normalizeAssociationName(v)).filter(Boolean);
+  } else {
+    const s = String(val || "").trim();
+    if (!s || s === "ALL") return [];
+    if (s.charAt(0) === "[") {
+      try {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) {
+          rawList = parsed.map(v => normalizeAssociationName(v)).filter(Boolean);
+        }
+      } catch (e) {}
+    }
+    if (rawList.length === 0) {
+      rawList = s.split(/\r?\n|\|/).map(v => normalizeAssociationName(v)).filter(Boolean);
+    }
   }
-  const s = String(val || "").trim();
-  if (!s || s === "ALL") return [];
-  if (s.charAt(0) === "[") {
-    try {
-      const parsed = JSON.parse(s);
-      if (Array.isArray(parsed)) {
-        return parsed.map(v => String(v || "").trim()).filter(Boolean);
-      }
-    } catch (e) {}
-  }
-  return s.split(/\r?\n|\|/).map(v => v.trim()).filter(Boolean);
+  return Array.from(new Set(rawList));
 }
 
 function getOrCreateSheet(ss, name, expectedHeaders) {
@@ -353,7 +375,8 @@ function canUserAccessScope(user, mainCategory, subCategory) {
     return Boolean(user.allowSat);
   }
   if (mainCat.includes("สมาคมกีฬา")) {
-    return user.allowedAssociations.indexOf(subCat) !== -1;
+    const normSub = normalizeAssociationName(subCat);
+    return user.allowedAssociations.indexOf(normSub) !== -1 || user.allowedAssociations.indexOf(subCat) !== -1;
   }
   return false;
 }
@@ -938,6 +961,110 @@ function doGet(e) {
   } catch (error) {
     return createJsonResponse({ status: 'error', message: error.toString() });
   }
+}
+
+// ======================== Legacy Association Names Migration ========================
+
+function normalizeAssocSubColumnInSheet(sheet, tz, nowStr, actorLabel) {
+  if (!sheet || sheet.getLastRow() <= 1) return 0;
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const mainIdx = headers.indexOf("Main_Category");
+  const subIdx = headers.indexOf("Sub_Category");
+  const lastUpdIdx = headers.indexOf("Last_Updated");
+  const updByIdx = headers.indexOf("Updated_By");
+  if (mainIdx === -1 || subIdx === -1) return 0;
+
+  let changedCount = 0;
+  for (let r = 1; r < values.length; r++) {
+    const mainVal = String(values[r][mainIdx] || "").trim();
+    if (!mainVal.includes("สมาคมกีฬา")) continue;
+    const rawSub = String(values[r][subIdx] || "");
+    const nextSub = normalizeAssociationName(rawSub);
+    if (nextSub && rawSub !== nextSub) {
+      sheet.getRange(r + 1, subIdx + 1).setValue(nextSub);
+      if (lastUpdIdx !== -1 && nowStr) sheet.getRange(r + 1, lastUpdIdx + 1).setValue(nowStr);
+      if (updByIdx !== -1 && actorLabel) sheet.getRange(r + 1, updByIdx + 1).setValue(actorLabel);
+      changedCount++;
+    }
+  }
+  return changedCount;
+}
+
+function migrateLegacyAssociationNamesCore(ss, actorUser) {
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const username = actorUser ? actorUser.username : "system";
+  const displayName = actorUser ? actorUser.displayName : "System Migration";
+  const role = actorUser ? actorUser.role : "ADMIN";
+  const actorLabel = `${displayName} (${username})`;
+
+  const dataSheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  const updatedDataRows = normalizeAssocSubColumnInSheet(dataSheet, tz, nowStr, actorLabel);
+
+  const deletedSheet = ss.getSheetByName(DELETED_SHEET_NAME);
+  const updatedDeletedRows = normalizeAssocSubColumnInSheet(deletedSheet, tz, "", "");
+
+  let updatedUserRows = 0;
+  const usersSheet = ss.getSheetByName(USERS_SHEET_NAME);
+  if (usersSheet && usersSheet.getLastRow() > 1) {
+    const uValues = usersSheet.getDataRange().getValues();
+    const uHeaders = uValues[0].map(h => String(h || "").trim());
+    const allowedIdx = uHeaders.indexOf("Allowed_Associations");
+    if (allowedIdx !== -1) {
+      for (let r = 1; r < uValues.length; r++) {
+        const rawCell = String(uValues[r][allowedIdx] || "").trim();
+        if (!rawCell || rawCell === "ALL") continue;
+        let origList = [];
+        if (rawCell.charAt(0) === "[") {
+          try {
+            const parsed = JSON.parse(rawCell);
+            if (Array.isArray(parsed)) origList = parsed.map(v => String(v || "").trim()).filter(Boolean);
+          } catch (e) {}
+        }
+        if (origList.length === 0) {
+          origList = rawCell.split(/\r?\n|\|/).map(v => v.trim()).filter(Boolean);
+        }
+        const nextList = Array.from(new Set(origList.map(v => normalizeAssociationName(v)).filter(Boolean)));
+        if (origList.length !== nextList.length || origList.some((v, idx) => v !== nextList[idx])) {
+          usersSheet.getRange(r + 1, allowedIdx + 1).setValue(JSON.stringify(nextList));
+          updatedUserRows++;
+        }
+      }
+    }
+  }
+
+  appendAuditLogs(ss, [{
+    timestamp: nowStr,
+    username: username,
+    displayName: displayName,
+    role: role,
+    action: "MIGRATE_ASSOCIATIONS",
+    projectId: "SYSTEM",
+    mainCategory: "สมาคมกีฬาแห่งประเทศไทย",
+    subCategory: "อัปเดต 93 สมาคม",
+    changedFields: `อัปเดตชื่อสมาคมกีฬา 6 สมาคมเดิม → ชื่อทางการใหม่ (ชีต Data: ${updatedDataRows} แถว, Deleted_Projects: ${updatedDeletedRows} แถว, Users: ${updatedUserRows} บัญชี)`
+  }]);
+
+  SpreadsheetApp.flush();
+  invalidateDataCache();
+
+  return {
+    status: 'success',
+    message: `อัปเดตชื่อสมาคมกีฬาเรียบร้อยแล้ว (Data: ${updatedDataRows} โครงการ, ถังขยะ: ${updatedDeletedRows} รายการ, ผู้ใช้: ${updatedUserRows} บัญชี)`,
+    updatedDataRows: updatedDataRows,
+    updatedDeletedRows: updatedDeletedRows,
+    updatedUserRows: updatedUserRows
+  };
+}
+
+function runMigrateLegacyAssociationNames() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return withWriteLock(() => migrateLegacyAssociationNamesCore(ss, {
+    username: "script_owner",
+    displayName: "Apps Script Owner",
+    role: "ADMIN"
+  }));
 }
 
 function withWriteLock(fn) {
@@ -2084,6 +2211,21 @@ function doPost(e) {
       });
     }
 
+    // 7.14 อัปเดตชื่อสมาคมกีฬาแบบเก่า 6 สมาคม -> ชื่อทางการใหม่ใน Data, Deleted_Projects, Users
+    if (action === "migrateLegacyAssociationNames") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนอัปเดตรายชื่อสมาคม' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่สามารถอัปเดตฐานข้อมูลสมาคมได้' });
+      }
+      return withWriteLock(() => {
+        const summary = migrateLegacyAssociationNamesCore(ss, user);
+        return createJsonResponse(summary);
+      });
+    }
+
     // 8. บันทึก / แก้ไขข้อมูลโครงการ (saveProjects — ตรวจ Token & สิทธิ์ก่อน แล้วค่อยเข้าคิว Write Lock)
     const user = verifyToken(ss, payload && payload.token);
     if (!user) {
@@ -2159,7 +2301,8 @@ function doPost(e) {
       const isRename = Boolean(origId && origId !== cleanId);
       if (!cleanId) return;
       const targetMain = sanitizeText(item.mainCategory) || "";
-      const targetSub = sanitizeText(item.subCategory) || "";
+      const rawTargetSub = sanitizeText(item.subCategory) || "";
+      const targetSub = targetMain.includes("สมาคมกีฬา") ? normalizeAssociationName(rawTargetSub) : rawTargetSub;
       if (!canUserAccessScope(user, targetMain, targetSub)) {
         forbiddenList.push(`${cleanId} (${targetSub || targetMain || 'ไม่ระบุสมาคม'})`);
         return;
@@ -2293,7 +2436,12 @@ function doPost(e) {
         switch (header) {
           case "ID": cellVal = cleanId; break;
           case "Main_Category": cellVal = sanitizeText(item.mainCategory) || ""; break;
-          case "Sub_Category": cellVal = sanitizeText(item.subCategory) || ""; break;
+          case "Sub_Category": {
+            const mCat = sanitizeText(item.mainCategory) || "";
+            const rawSub = sanitizeText(item.subCategory) || "";
+            cellVal = mCat.includes("สมาคมกีฬา") ? normalizeAssociationName(rawSub) : rawSub;
+            break;
+          }
           case "Project_Activity": cellVal = sanitizeText(item.projectActivity) || "-"; break;
           case "Project_Name": cellVal = sanitizeText(item.projectName) || "-"; break;
           case "Location": cellVal = sanitizeText(item.location) || "-"; break;
@@ -2417,4 +2565,108 @@ function doPost(e) {
   } catch (error) {
     return createJsonResponse({ status: 'error', message: error.toString() });
   }
+}
+
+// ======================== Legacy Association Names Migration ========================
+
+function normalizeAssocSubColumnInSheet(sheet, tz, nowStr, actorLabel) {
+  if (!sheet || sheet.getLastRow() <= 1) return 0;
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const mainIdx = headers.indexOf("Main_Category");
+  const subIdx = headers.indexOf("Sub_Category");
+  const lastUpdIdx = headers.indexOf("Last_Updated");
+  const updByIdx = headers.indexOf("Updated_By");
+  if (mainIdx === -1 || subIdx === -1) return 0;
+
+  let changedCount = 0;
+  for (let r = 1; r < values.length; r++) {
+    const mainVal = String(values[r][mainIdx] || "").trim();
+    if (!mainVal.includes("สมาคมกีฬา")) continue;
+    const rawSub = String(values[r][subIdx] || "");
+    const nextSub = normalizeAssociationName(rawSub);
+    if (nextSub && rawSub !== nextSub) {
+      sheet.getRange(r + 1, subIdx + 1).setValue(nextSub);
+      if (lastUpdIdx !== -1 && nowStr) sheet.getRange(r + 1, lastUpdIdx + 1).setValue(nowStr);
+      if (updByIdx !== -1 && actorLabel) sheet.getRange(r + 1, updByIdx + 1).setValue(actorLabel);
+      changedCount++;
+    }
+  }
+  return changedCount;
+}
+
+function migrateLegacyAssociationNamesCore(ss, actorUser) {
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const username = actorUser ? actorUser.username : "system";
+  const displayName = actorUser ? actorUser.displayName : "System Migration";
+  const role = actorUser ? actorUser.role : "ADMIN";
+  const actorLabel = `${displayName} (${username})`;
+
+  const dataSheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  const updatedDataRows = normalizeAssocSubColumnInSheet(dataSheet, tz, nowStr, actorLabel);
+
+  const deletedSheet = ss.getSheetByName(DELETED_SHEET_NAME);
+  const updatedDeletedRows = normalizeAssocSubColumnInSheet(deletedSheet, tz, "", "");
+
+  let updatedUserRows = 0;
+  const usersSheet = ss.getSheetByName(USERS_SHEET_NAME);
+  if (usersSheet && usersSheet.getLastRow() > 1) {
+    const uValues = usersSheet.getDataRange().getValues();
+    const uHeaders = uValues[0].map(h => String(h || "").trim());
+    const allowedIdx = uHeaders.indexOf("Allowed_Associations");
+    if (allowedIdx !== -1) {
+      for (let r = 1; r < uValues.length; r++) {
+        const rawCell = String(uValues[r][allowedIdx] || "").trim();
+        if (!rawCell || rawCell === "ALL") continue;
+        let origList = [];
+        if (rawCell.charAt(0) === "[") {
+          try {
+            const parsed = JSON.parse(rawCell);
+            if (Array.isArray(parsed)) origList = parsed.map(v => String(v || "").trim()).filter(Boolean);
+          } catch (e) {}
+        }
+        if (origList.length === 0) {
+          origList = rawCell.split(/\r?\n|\|/).map(v => v.trim()).filter(Boolean);
+        }
+        const nextList = Array.from(new Set(origList.map(v => normalizeAssociationName(v)).filter(Boolean)));
+        if (origList.length !== nextList.length || origList.some((v, idx) => v !== nextList[idx])) {
+          usersSheet.getRange(r + 1, allowedIdx + 1).setValue(JSON.stringify(nextList));
+          updatedUserRows++;
+        }
+      }
+    }
+  }
+
+  appendAuditLogs(ss, [{
+    timestamp: nowStr,
+    username: username,
+    displayName: displayName,
+    role: role,
+    action: "MIGRATE_ASSOCIATIONS",
+    projectId: "SYSTEM",
+    mainCategory: "สมาคมกีฬาแห่งประเทศไทย",
+    subCategory: "อัปเดต 93 สมาคม",
+    changedFields: `อัปเดตชื่อสมาคมกีฬา 6 สมาคมเดิม → ชื่อทางการใหม่ (ชีต Data: ${updatedDataRows} แถว, Deleted_Projects: ${updatedDeletedRows} แถว, Users: ${updatedUserRows} บัญชี)`
+  }]);
+
+  SpreadsheetApp.flush();
+  invalidateDataCache();
+
+  return {
+    status: 'success',
+    message: `อัปเดตชื่อสมาคมกีฬาเรียบร้อยแล้ว (Data: ${updatedDataRows} โครงการ, ถังขยะ: ${updatedDeletedRows} รายการ, ผู้ใช้: ${updatedUserRows} บัญชี)`,
+    updatedDataRows: updatedDataRows,
+    updatedDeletedRows: updatedDeletedRows,
+    updatedUserRows: updatedUserRows
+  };
+}
+
+function runMigrateLegacyAssociationNames() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return withWriteLock(() => migrateLegacyAssociationNamesCore(ss, {
+    username: "script_owner",
+    displayName: "Apps Script Owner",
+    role: "ADMIN"
+  }));
 }
