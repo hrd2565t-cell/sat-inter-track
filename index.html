@@ -47,7 +47,10 @@
             .print\:break-before-page { break-before: page; page-break-before: always; display: block; }
             #dashboard-cards-container .grid, #subCategorySummaryBar .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
             #personnel-role-summary .grid, #training-level-summary .grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 10px !important; }
-            #dashboard-cards-container .p-5, #personnel-role-summary .p-5, #training-level-summary .p-5 { padding: 12px !important; }
+            #dashboard-insights-body { display: block !important; padding: 0 !important; }
+            #insight-pane-charts { display: grid !important; margin-bottom: 12px; }
+            #insight-pane-agency, #insight-pane-roles, #insight-pane-levels { display: block !important; margin-bottom: 12px; }
+            #dashboard-cards-container .p-4, #personnel-role-summary .p-4, #training-level-summary .p-4 { padding: 10px !important; }
             canvas { max-width: 100% !important; height: auto !important; max-height: 250px !important; }
             .gantt-cell { min-width: 25px !important; }
         }
@@ -151,39 +154,83 @@
             </div>
         </div>
 
-        <!-- Desktop Top Bar -->
-        <div class="hidden md:flex max-w-7xl mx-auto px-4 py-4 flex-col xl:flex-row justify-between items-center">
-            <h1 class="text-xl font-bold mb-3 xl:mb-0 tracking-wide text-center">Smart Real-Time Dashboard (SRTD)</h1>
-            <div class="flex items-center space-x-2 flex-wrap justify-center gap-y-2">
-                <div class="flex space-x-1 sm:space-x-2 bg-blue-800 p-1 rounded-lg border border-blue-700 flex-wrap justify-center">
-                    <button onclick="switchTab('dashboard')" id="btn-dashboard" class="px-3 sm:px-4 py-2 rounded-md font-bold text-xs sm:text-sm bg-yellow-500 text-blue-900 shadow transition">Dashboard ภาพรวม</button>
-                    <button onclick="switchTab('analytics')" id="btn-analytics" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">วิเคราะห์โครงการ</button>
-                    <button onclick="switchTab('map')" id="btn-map" class="px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">🗺️ แผนที่งบประมาณ</button>
-                    <button onclick="switchTab('tracker')" id="btn-tracker" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">👥 ติดตามงาน 9 ท่าน</button>
-                    <button onclick="switchTab('personnel')" id="btn-personnel" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">🎓 ทะเบียนบุคลากร</button>
-                    <button onclick="switchTab('form')" id="btn-form" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">+ บันทึกข้อมูล</button>
-                    <button onclick="switchTab('audit')" id="btn-audit" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">📜 ประวัติการแก้ไข</button>
-                    <button onclick="switchTab('users')" id="btn-users" class="hidden px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition">👥 จัดการผู้ใช้</button>
+        <!-- Desktop Top Bar (Single-Row Categorized Navbar) -->
+        <div class="hidden md:flex max-w-7xl mx-auto px-4 h-16 items-center justify-between gap-2 relative">
+            <div class="flex items-center gap-2.5 shrink-0 cursor-pointer" onclick="closeAllNavDropdowns(); switchTab('dashboard')">
+                <img src="icon.svg" alt="SRTD" class="w-8 h-8 rounded-lg shadow-xs bg-white/10 p-0.5">
+                <div class="leading-tight">
+                    <h1 class="text-base font-extrabold tracking-wide text-white">SRTD</h1>
+                    <p class="text-[10px] text-blue-200 hidden xl:block">Smart Real-Time Dashboard</p>
                 </div>
-                
-                <button onclick="openLoginModal()" id="btn-user-login" class="bg-gray-700 hover:bg-gray-600 border border-gray-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition flex items-center shadow no-print gap-1 ml-2">
+            </div>
+
+            <div class="flex items-center gap-1 bg-blue-800/80 p-1 rounded-xl border border-blue-700/80">
+                <button type="button" onclick="closeAllNavDropdowns(); switchTab('dashboard')" id="btn-dashboard" class="px-3 py-1.5 rounded-lg font-bold text-xs lg:text-sm bg-yellow-400 text-blue-950 shadow-xs transition whitespace-nowrap">📊 ภาพรวม</button>
+
+                <!-- หมวด 1: วิเคราะห์ & แผนที่ -->
+                <div id="nav-group-analytics" class="relative">
+                    <button type="button" id="btn-nav-analytics" onclick="toggleNavDropdown('analytics', event)" class="px-3 py-1.5 rounded-lg font-medium text-xs lg:text-sm text-white hover:bg-blue-700/70 transition whitespace-nowrap flex items-center gap-1">
+                        <span>📈 วิเคราะห์ &amp; แผนที่</span><span class="text-[10px] opacity-80">▾</span>
+                    </button>
+                    <div id="nav-menu-analytics" class="nav-dropdown-menu hidden absolute left-0 mt-2 w-56 bg-white text-gray-800 rounded-xl shadow-xl border border-gray-200 py-1.5 z-[300]">
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('analytics')" id="btn-analytics" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">📈 วิเคราะห์โครงการ</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('map')" id="btn-map" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">🗺️ แผนที่งบประมาณ</button>
+                    </div>
+                </div>
+
+                <!-- หมวด 2: ติดตาม & บุคลากร (แสดงเมื่อ Login) -->
+                <div id="nav-group-tracking" class="hidden relative">
+                    <button type="button" id="btn-nav-tracking" onclick="toggleNavDropdown('tracking', event)" class="px-3 py-1.5 rounded-lg font-medium text-xs lg:text-sm text-white hover:bg-blue-700/70 transition whitespace-nowrap flex items-center gap-1">
+                        <span>🎓 ติดตาม &amp; บุคลากร</span><span class="text-[10px] opacity-80">▾</span>
+                    </button>
+                    <div id="nav-menu-tracking" class="nav-dropdown-menu hidden absolute left-0 mt-2 w-60 bg-white text-gray-800 rounded-xl shadow-xl border border-gray-200 py-1.5 z-[300]">
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('personnel')" id="btn-personnel" class="hidden w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">🎓 ทะเบียนบุคลากร (หน้าใหม่/เดิม)</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('tracker')" id="btn-tracker" class="hidden w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">👥 ติดตามงานผู้ประสานงาน 9 ท่าน</button>
+                    </div>
+                </div>
+
+                <!-- หมวด 3: จัดการข้อมูล & ระบบ (แสดงเมื่อ Login) -->
+                <div id="nav-group-manage" class="hidden relative">
+                    <button type="button" id="btn-nav-manage" onclick="toggleNavDropdown('manage', event)" class="px-3 py-1.5 rounded-lg font-medium text-xs lg:text-sm text-white hover:bg-blue-700/70 transition whitespace-nowrap flex items-center gap-1">
+                        <span>⚡ จัดการข้อมูล</span><span class="text-[10px] opacity-80">▾</span>
+                    </button>
+                    <div id="nav-menu-manage" class="nav-dropdown-menu hidden absolute left-0 mt-2 w-56 bg-white text-gray-800 rounded-xl shadow-xl border border-gray-200 py-1.5 z-[300]">
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('form')" id="btn-form" class="hidden w-full text-left px-3.5 py-2 text-xs sm:text-sm font-bold text-blue-800 hover:bg-blue-50 flex items-center gap-2 transition">➕ บันทึกข้อมูลโครงการ</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); openTrashModal()" id="btn-nav-trash" class="hidden w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">🗑️ ถังขยะ (กู้คืนรายการ)</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('audit')" id="btn-audit" class="hidden w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">📜 ประวัติการแก้ไข (Audit Log)</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('users')" id="btn-users" class="hidden w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">👥 จัดการผู้ใช้งาน</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0 no-print">
+                <!-- ส่งออก Dropdown -->
+                <div id="nav-group-export" class="relative">
+                    <button type="button" id="btn-nav-export" onclick="toggleNavDropdown('export', event)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-500 text-white text-xs lg:text-sm font-semibold shadow-xs transition flex items-center gap-1 whitespace-nowrap">
+                        <span>📤 ส่งออก</span><span class="text-[10px] opacity-85">▾</span>
+                    </button>
+                    <div id="nav-menu-export" class="nav-dropdown-menu hidden absolute right-0 mt-2 w-52 bg-white text-gray-800 rounded-xl shadow-xl border border-gray-200 py-1.5 z-[300]">
+                        <button type="button" id="btn-export-exec-pdf" onclick="closeAllNavDropdowns(); exportExecutiveOverviewPdf()" class="hidden w-full text-left px-3.5 py-2 text-xs sm:text-sm font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2 transition">📄 PDF รายงานผู้บริหาร</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); window.print()" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2 transition">🖨️ พิมพ์รายงานหน้านี้</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); copyShareableFilterUrl()" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-900 flex items-center gap-2 transition">🔗 คัดลอกลิงก์มุมมองนี้</button>
+                    </div>
+                </div>
+
+                <button type="button" onclick="openLoginModal()" id="btn-user-login" class="bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white px-3 py-1.5 rounded-lg text-xs lg:text-sm font-semibold transition flex items-center shadow-xs gap-1 whitespace-nowrap">
                     🔐 เข้าสู่ระบบ
                 </button>
-                <div id="user-auth-controls" class="hidden flex items-center gap-2 ml-2 flex-wrap justify-center no-print">
-                    <span id="nav-user-badge" class="px-3 py-1.5 rounded-lg bg-blue-800 border border-blue-600 text-xs font-semibold text-yellow-300 flex items-center gap-1.5 shadow-sm"></span>
-                    <button onclick="openChangePasswordModal()" class="bg-blue-700 hover:bg-blue-600 border border-blue-500 text-white px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center shadow gap-1">
-                        🔑 รหัสผ่าน
+
+                <div id="user-auth-controls" class="hidden relative">
+                    <button type="button" id="btn-nav-profile" onclick="toggleNavDropdown('profile', event)" class="px-2.5 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-700 border border-yellow-400/60 text-xs font-semibold text-yellow-300 flex items-center gap-1.5 shadow-xs transition whitespace-nowrap">
+                        <span id="nav-user-badge"></span>
+                        <span class="text-[10px] opacity-80">▾</span>
                     </button>
-                    <button onclick="logoutUser()" class="bg-red-600 hover:bg-red-700 border border-red-500 text-white px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center shadow gap-1">
-                        🔓 ออกจากระบบ
-                    </button>
+                    <div id="nav-menu-profile" class="nav-dropdown-menu hidden absolute right-0 mt-2 w-56 bg-white text-gray-800 rounded-xl shadow-xl border border-gray-200 py-1.5 z-[300]">
+                        <div id="nav-profile-role-desc" class="px-3.5 py-2 border-b border-gray-100 text-[11px] text-gray-500 leading-snug"></div>
+                        <button type="button" onclick="closeAllNavDropdowns(); openChangePasswordModal()" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">🔑 เปลี่ยนรหัสผ่าน</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); logoutUser()" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2 transition">🔓 ออกจากระบบ</button>
+                    </div>
                 </div>
-                <button onclick="exportExecutiveOverviewPdf()" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1 shadow ml-2">
-                    📄 PDF ผู้บริหาร
-                </button>
-                <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1 shadow ml-1">
-                    🖨️ พิมพ์รายงาน
-                </button>
             </div>
         </div>
     </nav>
@@ -881,35 +928,32 @@
             </div>
         </div>
 
-        <!-- 🌟 แท็บแสดงผลการกรองข้อมูลรวม (ปีงบประมาณ 2569-2571 + หน่วยงาน + ผู้ประสานงาน + แชร์ + รีเฟรช) 🌟 -->
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
+        <!-- 🌟 แถบหัวเรื่อง + ตัวกรองหลัก (ปีงบประมาณ + หน่วยงาน + ผู้ประสานงาน + รีเฟรช) 🌟 -->
+        <div class="bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl shadow-sm border border-gray-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
             <div>
-                <h2 id="dashboard-title" class="text-lg font-bold text-blue-900 flex items-center gap-2">
+                <h2 id="dashboard-title" class="text-base sm:text-lg font-bold text-blue-900 flex items-center gap-2">
                     📊 สรุปภาพรวม SRTD (ทุกปีงบประมาณ)
                 </h2>
-                <p id="lastSyncTime" class="text-xs text-gray-500 mt-1">🕒 อัปเดตล่าสุด: กำลังโหลดข้อมูล...</p>
+                <p id="lastSyncTime" class="text-xs text-gray-500 mt-0.5">🕒 อัปเดตล่าสุด: กำลังโหลดข้อมูล...</p>
             </div>
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full xl:w-auto no-print flex-wrap">
-                <button type="button" id="btnManualRefresh" onclick="manualRefreshData()" class="px-3.5 py-2 bg-white hover:bg-blue-50 text-blue-800 border-2 border-blue-200 rounded-lg text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">
-                    <span>🔄</span> รีเฟรช
-                </button>
-                <button type="button" onclick="copyShareableFilterUrl()" title="คัดลอกลิงก์ที่จำตัวกรองปัจจุบัน" class="px-3.5 py-2 bg-white hover:bg-indigo-50 text-indigo-800 border-2 border-indigo-200 rounded-lg text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap">
-                    <span>🔗</span> แชร์มุมมองนี้
-                </button>
-                <select id="globalFilterYear" onchange="applyGlobalFilter()" class="w-full sm:w-auto border-2 border-indigo-200 rounded-lg px-3.5 py-2 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-indigo-50 font-bold text-indigo-900 shadow-sm transition hover:bg-indigo-100 cursor-pointer">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto no-print flex-wrap">
+                <select id="globalFilterYear" onchange="applyGlobalFilter()" class="w-full sm:w-auto border border-indigo-200 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-indigo-50/80 font-bold text-indigo-900 shadow-xs transition hover:bg-indigo-100 cursor-pointer">
                     <option value="" selected>📅 รวมทุกปีงบประมาณ</option>
                     <option value="2569">📅 ปีงบประมาณ พ.ศ. 2569</option>
                     <option value="2570">📅 ปีงบประมาณ พ.ศ. 2570</option>
                     <option value="2571">📅 ปีงบประมาณ พ.ศ. 2571</option>
                 </select>
-                <select id="globalFilterCategory" onchange="applyGlobalFilter()" class="w-full sm:w-auto border-2 border-blue-200 rounded-lg px-3.5 py-2 text-sm focus:ring-yellow-500 focus:border-blue-500 bg-blue-50 font-bold text-blue-900 shadow-sm transition hover:bg-blue-100 cursor-pointer">
+                <select id="globalFilterCategory" onchange="applyGlobalFilter()" class="w-full sm:w-auto border border-blue-200 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:ring-yellow-500 focus:border-blue-500 bg-blue-50/80 font-bold text-blue-900 shadow-xs transition hover:bg-blue-100 cursor-pointer">
                     <option value="">🌍 ภาพรวม (กกท. และ สมาคมกีฬาฯ)</option>
                     <option value="กกท.">🏢 โดย การกีฬาแห่งประเทศไทย</option>
                     <option value="สมาคมกีฬา">🏅 โดย สมาคมกีฬาแห่งประเทศไทย</option>
                 </select>
-                <select id="globalFilterCoordinator" onchange="applyGlobalFilter()" class="w-full sm:w-auto border-2 border-purple-200 rounded-lg px-3.5 py-2 text-sm focus:ring-purple-500 focus:border-purple-500 bg-purple-50 font-bold text-purple-900 shadow-sm transition hover:bg-purple-100 cursor-pointer">
+                <select id="globalFilterCoordinator" onchange="applyGlobalFilter()" class="hidden w-full sm:w-auto border border-purple-200 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:ring-purple-500 focus:border-purple-500 bg-purple-50/80 font-bold text-purple-900 shadow-xs transition hover:bg-purple-100 cursor-pointer">
                     <option value="">👤 ผู้ประสานงานทั้งหมด (9 ท่าน)</option>
                 </select>
+                <button type="button" id="btnManualRefresh" onclick="manualRefreshData()" class="px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 rounded-lg text-xs sm:text-sm font-bold shadow-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span>🔄</span> รีเฟรช
+                </button>
             </div>
         </div>
 
@@ -988,14 +1032,15 @@
                         <span class="text-xs font-medium text-gray-500">🏅 ความครอบคลุมสมาคมกีฬาฯ</span>
                         <span id="exec-assoc-pct" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">0%</span>
                     </div>
-                    <h3 id="exec-assoc-main" class="text-2xl font-bold text-amber-700 mt-1">0 <span class="text-base text-gray-400 font-medium">/ 87 สมาคม</span></h3>
-                    <button type="button" id="btnOpenInactiveAssocs" onclick="openInactiveAssocsModal()" class="mt-2 text-left text-xs font-bold text-indigo-700 hover:text-indigo-900 hover:underline no-print">
-                        ดูสมาคมที่ยังไม่มีโครงการ (87) →
+                    <h3 id="exec-assoc-main" class="text-2xl font-bold text-amber-700 mt-1 tabular-nums">0 <span class="text-base text-gray-400 font-medium">/ 93 สมาคม</span></h3>
+                    <button type="button" id="btnOpenInactiveAssocs" onclick="openInactiveAssocsModal()" class="hidden mt-2 text-left text-xs font-bold text-indigo-700 hover:text-indigo-900 hover:underline no-print">
+                        ดูสมาคมที่ยังไม่มีโครงการ (93) →
                     </button>
+                    <p id="exec-assoc-guest-note" class="hidden mt-2 text-[11px] text-gray-400">สมาคมกีฬาที่มีโครงการในช่วงที่เลือก</p>
                 </div>
             </div>
 
-            <!-- Action Alerts Bar (แจ้งเตือนจุดคอขวดที่ต้องเร่งติดตาม) -->
+            <!-- Action Alerts Bar (แจ้งเตือนจุดคอขวด — แสดงเฉพาะผู้ใช้งานที่ Login) -->
             <div id="executive-alerts-bar" class="hidden bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 shadow-sm no-print">
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
                     <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5 whitespace-nowrap">🚨 รายการที่ควรติดตาม / ตรวจสอบ (คลิกเพื่อกรองในตาราง):</span>
@@ -1003,282 +1048,296 @@
                 </div>
             </div>
 
-            <!-- แถบพับ/กางรายละเอียดส่วนต่างๆ (ช่วยให้ผู้บริหารดูแบบกระชับได้) -->
-            <div id="dashboardDetailToggleBar" class="flex flex-wrap items-center gap-2 text-xs no-print">
-                <span class="text-gray-500 font-medium">มุมมองรายละเอียด:</span>
-                <button type="button" onclick="toggleDashboardSection('dashboard-cards-container', this)" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 font-semibold transition">👁️ ซ่อน/แสดง งบรายหน่วยงาน</button>
-                <button type="button" onclick="toggleDashboardSection('personnel-role-summary', this)" class="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 font-semibold transition">👁️ ซ่อน/แสดง ประเภทบุคลากร</button>
-                <button type="button" onclick="toggleDashboardSection('training-level-summary', this)" class="px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 font-semibold transition">👁️ ซ่อน/แสดง ระดับ L1–L3</button>
-                <button type="button" onclick="toggleDashboardSection('timeline-section', this)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-semibold transition">👁️ ซ่อน/แสดง แผนผังเวลา</button>
-            </div>
-
-            <div id="dashboard-cards-container" class="space-y-6">
-                <!-- ชุดที่ 1: กกท. -->
-                <div id="cards-sat-section" class="space-y-3 print:break-inside-avoid">
-                    <h3 class="font-bold text-blue-800 flex items-center gap-2">🏢 การกีฬาแห่งประเทศไทย (กกท.)</h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                            <p class="text-sm text-gray-500 font-medium">งบประมาณอนุมัติรวม</p>
-                            <h3 id="card-sat-approved" class="text-2xl font-bold text-gray-800 mt-1">0 บาท</h3>
-                        </div>
-                        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                            <p class="text-sm text-gray-500 font-medium">งบประมาณที่ใช้ไป</p>
-                            <h3 id="card-sat-used" class="text-2xl font-bold text-orange-500 mt-1">0 บาท</h3>
-                        </div>
-                        <div class="bg-white p-5 rounded-xl shadow-sm border-b-4 border-yellow-500 relative overflow-hidden">
-                            <p class="text-sm text-gray-500 font-medium">งบประมาณคงเหลือ</p>
-                            <h3 id="card-sat-remaining" class="text-2xl font-bold text-blue-600 mt-1">0 บาท</h3>
-                        </div>
-                        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                            <p class="text-sm text-gray-500 font-medium">ผู้ผ่านการอบรม / เป้าหมาย</p>
-                            <h3 id="card-sat-participants" class="text-2xl font-bold text-green-600 mt-1">0 <span class="text-lg text-gray-400 font-medium">/ 0 คน</span></h3>
-                        </div>
+            <!-- 🌟 Unified Tabbed Insights Panel (รวม 5 ส่วนวิเคราะห์ + ปุ่มพับเก็บอัจฉริยะตามบทบาท) 🌟 -->
+            <div id="dashboard-insights-panel" class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden print:border-0">
+                <div class="px-4 py-2.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 no-print">
+                    <div class="flex items-center gap-1.5 overflow-x-auto py-0.5">
+                        <button type="button" id="btn-insight-charts" onclick="switchDashboardInsightTab('charts', true)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-900 text-white shadow-xs transition whitespace-nowrap">📊 กราฟสถานะ</button>
+                        <button type="button" id="btn-insight-agency" onclick="switchDashboardInsightTab('agency', true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-white hover:text-blue-900 border border-transparent hover:border-gray-200 transition whitespace-nowrap">🏢 งบแยกหน่วยงาน</button>
+                        <button type="button" id="btn-insight-roles" onclick="switchDashboardInsightTab('roles', true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-white hover:text-blue-900 border border-transparent hover:border-gray-200 transition whitespace-nowrap">👥 ประเภทบุคลากร</button>
+                        <button type="button" id="btn-insight-levels" onclick="switchDashboardInsightTab('levels', true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-white hover:text-blue-900 border border-transparent hover:border-gray-200 transition whitespace-nowrap">🎓 ระดับ L1–L3</button>
+                        <button type="button" id="btn-insight-timeline" onclick="switchDashboardInsightTab('timeline', true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-white hover:text-blue-900 border border-transparent hover:border-gray-200 transition whitespace-nowrap">🗓️ แผนผังเวลา</button>
                     </div>
+                    <button type="button" id="btnToggleInsightsPanel" onclick="toggleInsightsPanelCollapse()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition whitespace-nowrap shrink-0">▲ พับเก็บ</button>
                 </div>
 
-                <!-- ชุดที่ 2: สมาคมกีฬาฯ -->
-                <div id="cards-assoc-section" class="space-y-3 print:break-inside-avoid">
-                    <h3 class="font-bold text-blue-800 flex items-center gap-2">🏅 สมาคมกีฬาแห่งประเทศไทย</h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                            <p class="text-sm text-gray-500 font-medium">งบประมาณอนุมัติรวม</p>
-                            <h3 id="card-assoc-approved" class="text-2xl font-bold text-gray-800 mt-1">0 บาท</h3>
+                <div id="dashboard-insights-body" class="p-4 sm:p-5">
+                    <!-- Insight Pane 1: กราฟสถานะ (Interactive) -->
+                    <div id="insight-pane-charts" class="grid grid-cols-1 lg:grid-cols-2 gap-5 print:grid-cols-1 print:break-inside-avoid">
+                        <div class="bg-slate-50/50 p-4 rounded-xl border border-gray-100 chart-cursor-pointer">
+                            <h3 class="font-bold text-blue-900 text-sm sm:text-base mb-0.5">สัดส่วนสถานะการดำเนินงาน</h3>
+                            <p class="text-xs text-gray-400 mb-3 no-print">💡 คลิกที่กราฟเพื่อกรองข้อมูลในตารางด้านล่าง</p>
+                            <div class="relative h-60 flex justify-center"><canvas id="opStatusChart"></canvas></div>
                         </div>
-                        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                            <p class="text-sm text-gray-500 font-medium">งบประมาณที่ใช้ไป</p>
-                            <h3 id="card-assoc-used" class="text-2xl font-bold text-orange-500 mt-1">0 บาท</h3>
-                        </div>
-                        <div class="bg-white p-5 rounded-xl shadow-sm border-b-4 border-yellow-500 relative overflow-hidden">
-                            <p class="text-sm text-gray-500 font-medium">งบประมาณคงเหลือ</p>
-                            <h3 id="card-assoc-remaining" class="text-2xl font-bold text-blue-600 mt-1">0 บาท</h3>
-                        </div>
-                        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                            <p class="text-sm text-gray-500 font-medium">ผู้ผ่านการอบรม / เป้าหมาย</p>
-                            <h3 id="card-assoc-participants" class="text-2xl font-bold text-green-600 mt-1">0 <span class="text-lg text-gray-400 font-medium">/ 0 คน</span></h3>
+                        <div class="bg-slate-50/50 p-4 rounded-xl border border-gray-100 chart-cursor-pointer">
+                            <h3 class="font-bold text-blue-900 text-sm sm:text-base mb-0.5">สัดส่วนสถานะการเบิกจ่าย</h3>
+                            <p class="text-xs text-gray-400 mb-3 no-print">💡 คลิกที่กราฟเพื่อกรองข้อมูลในตารางด้านล่าง</p>
+                            <div class="relative h-60 flex justify-center"><canvas id="payStatusChart"></canvas></div>
                         </div>
                     </div>
-                </div>
-            </div>
 
-            <!-- สรุปจำนวนบุคลากรสมาคมกีฬาฯ จำแนกตามประเภท (Keyword Matching แบบไม่นับซ้ำ) -->
-            <div id="personnel-role-summary" class="space-y-3 print:break-inside-avoid">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <h3 class="font-bold text-blue-800 flex items-center gap-2">👥 สรุปจำนวนบุคลากรสมาคมกีฬาฯ จำแนกตามประเภท (ผ่านจริง / เป้าหมาย)</h3>
-                    <span class="text-xs text-gray-500 no-print">💡 คลิกที่การ์ดเพื่อกรองดูรายการ • เฉพาะสมาคมกีฬาฯ และตัดโครงการยกเลิกออก (นับไม่ซ้ำ: ต่างประเทศ &gt; บุคลากรเฉพาะทาง &gt; ผู้ตัดสิน &gt; ผู้ฝึกสอน)</span>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                    <div onclick="handleRoleCardClick('referee', 'ผู้ตัดสิน')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-indigo-500 cursor-pointer hover:shadow-md hover:bg-indigo-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">⚖️ ผู้ตัดสิน</p>
-                            <span id="card-role-referee-count" class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-role-referee" class="text-2xl font-bold text-indigo-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                    <div onclick="handleRoleCardClick('coach', 'ผู้ฝึกสอน')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-emerald-500 cursor-pointer hover:shadow-md hover:bg-emerald-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">📣 ผู้ฝึกสอน</p>
-                            <span id="card-role-coach-count" class="text-xs font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-role-coach" class="text-2xl font-bold text-emerald-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                    <div onclick="handleRoleCardClick('abroad', 'ส่งไปต่างประเทศ')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-sky-500 cursor-pointer hover:shadow-md hover:bg-sky-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">✈️ ส่งไปต่างประเทศ</p>
-                            <span id="card-role-abroad-count" class="text-xs font-semibold bg-sky-50 text-sky-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-role-abroad" class="text-2xl font-bold text-sky-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                    <div onclick="handleRoleCardClick('specialist', 'บุคลากรกีฬาเฉพาะทาง')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-purple-500 cursor-pointer hover:shadow-md hover:bg-purple-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">🎯 บุคลากรเฉพาะทาง</p>
-                            <span id="card-role-specialist-count" class="text-xs font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-role-specialist" class="text-2xl font-bold text-purple-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                    <div onclick="handleRoleCardClick('other', 'อื่นๆ / ไม่ระบุ')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-gray-400 cursor-pointer hover:shadow-md hover:bg-gray-50 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">📌 อื่นๆ / ไม่ระบุ</p>
-                            <span id="card-role-other-count" class="text-xs font-semibold bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-role-other" class="text-2xl font-bold text-gray-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                </div>
-            </div>
+                    <!-- Insight Pane 2: งบแยกหน่วยงาน กกท. / สมาคมกีฬาฯ -->
+                    <div id="insight-pane-agency" class="hidden">
+                        <div id="dashboard-cards-container" class="space-y-5">
+                            <!-- ชุดที่ 1: กกท. -->
+                            <div id="cards-sat-section" class="space-y-2.5 print:break-inside-avoid">
+                                <h3 class="font-bold text-blue-800 text-sm sm:text-base flex items-center gap-2">🏢 การกีฬาแห่งประเทศไทย (กกท.)</h3>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200">
+                                        <p class="text-xs text-gray-500 font-medium">งบประมาณอนุมัติรวม</p>
+                                        <h3 id="card-sat-approved" class="text-xl font-bold text-gray-800 mt-1 tabular-nums">0 บาท</h3>
+                                    </div>
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200">
+                                        <p class="text-xs text-gray-500 font-medium">งบประมาณที่ใช้ไป</p>
+                                        <h3 id="card-sat-used" class="text-xl font-bold text-orange-500 mt-1 tabular-nums">0 บาท</h3>
+                                    </div>
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-b-4 border-b-yellow-500">
+                                        <p class="text-xs text-gray-500 font-medium">งบประมาณคงเหลือ</p>
+                                        <h3 id="card-sat-remaining" class="text-xl font-bold text-blue-600 mt-1 tabular-nums">0 บาท</h3>
+                                    </div>
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200">
+                                        <p class="text-xs text-gray-500 font-medium">ผู้ผ่านการอบรม / เป้าหมาย</p>
+                                        <h3 id="card-sat-participants" class="text-xl font-bold text-green-600 mt-1 tabular-nums">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
+                                    </div>
+                                </div>
+                            </div>
 
-            <!-- สรุปจำนวนโครงการและบุคลากรจำแนกตามระดับหลักสูตร (L1 / L2 / L3 / อื่นๆ / รอระบุระดับ) -->
-            <div id="training-level-summary" class="space-y-3 print:break-inside-avoid">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <h3 class="font-bold text-blue-800 flex items-center gap-2">🎓 สรุปหลักสูตรการฝึกอบรมจำแนกตามระดับ (ผ่านจริง / เป้าหมาย)</h3>
-                    <span class="text-xs text-gray-500 no-print">💡 คลิกที่การ์ดเพื่อกรองดูรายการ (รวม กกท. และ สมาคมกีฬาฯ • ตัดรายการยกเลิกออก)</span>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                    <div onclick="handleTrainingLevelCardClick('L1', 'ระดับ L1 (พื้นฐาน)')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-emerald-500 cursor-pointer hover:shadow-md hover:bg-emerald-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">🟢 L1 พื้นฐาน</p>
-                            <span id="card-tier-L1-count" class="text-xs font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                            <!-- ชุดที่ 2: สมาคมกีฬาฯ -->
+                            <div id="cards-assoc-section" class="space-y-2.5 print:break-inside-avoid">
+                                <h3 class="font-bold text-blue-800 text-sm sm:text-base flex items-center gap-2">🏅 สมาคมกีฬาแห่งประเทศไทย</h3>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200">
+                                        <p class="text-xs text-gray-500 font-medium">งบประมาณอนุมัติรวม</p>
+                                        <h3 id="card-assoc-approved" class="text-xl font-bold text-gray-800 mt-1 tabular-nums">0 บาท</h3>
+                                    </div>
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200">
+                                        <p class="text-xs text-gray-500 font-medium">งบประมาณที่ใช้ไป</p>
+                                        <h3 id="card-assoc-used" class="text-xl font-bold text-orange-500 mt-1 tabular-nums">0 บาท</h3>
+                                    </div>
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-b-4 border-b-yellow-500">
+                                        <p class="text-xs text-gray-500 font-medium">งบประมาณคงเหลือ</p>
+                                        <h3 id="card-assoc-remaining" class="text-xl font-bold text-blue-600 mt-1 tabular-nums">0 บาท</h3>
+                                    </div>
+                                    <div class="bg-white p-4 rounded-xl shadow-xs border border-gray-200">
+                                        <p class="text-xs text-gray-500 font-medium">ผู้ผ่านการอบรม / เป้าหมาย</p>
+                                        <h3 id="card-assoc-participants" class="text-xl font-bold text-green-600 mt-1 tabular-nums">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <h3 id="card-tier-L1" class="text-2xl font-bold text-emerald-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
                     </div>
-                    <div onclick="handleTrainingLevelCardClick('L2', 'ระดับ L2 (กลาง)')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-amber-500 cursor-pointer hover:shadow-md hover:bg-amber-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">🟡 L2 กลาง</p>
-                            <span id="card-tier-L2-count" class="text-xs font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-tier-L2" class="text-2xl font-bold text-amber-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                    <div onclick="handleTrainingLevelCardClick('L3', 'ระดับ L3 (สูง)')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-purple-500 cursor-pointer hover:shadow-md hover:bg-purple-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">🟣 L3 สูง</p>
-                            <span id="card-tier-L3-count" class="text-xs font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-tier-L3" class="text-2xl font-bold text-purple-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                    <div onclick="handleTrainingLevelCardClick('อื่นๆ', 'ระดับอื่นๆ / ผู้บริหาร')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-slate-400 cursor-pointer hover:shadow-md hover:bg-slate-50 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">⚪ อื่นๆ / ผู้บริหาร</p>
-                            <span id="card-tier-other-count" class="text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-tier-other" class="text-2xl font-bold text-slate-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                    <div onclick="handleTrainingLevelCardClick('unassigned', 'รอระบุระดับหลักสูตร')" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 border-l-4 border-l-rose-500 cursor-pointer hover:shadow-md hover:bg-rose-50/30 transition">
-                        <div class="flex justify-between items-center gap-1">
-                            <p class="text-sm text-gray-600 font-medium">⚠️ รอระบุระดับ</p>
-                            <span id="card-tier-unassigned-count" class="text-xs font-semibold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
-                        </div>
-                        <h3 id="card-tier-unassigned" class="text-2xl font-bold text-rose-700 mt-2">0 <span class="text-base text-gray-400 font-medium">/ 0 คน</span></h3>
-                    </div>
-                </div>
-            </div>
 
-            <!-- 🌟 แผนผังระยะเวลาดำเนินโครงการตามปีงบประมาณ (ต.ค. – ก.ย.) 🌟 -->
-            <div id="timeline-section" class="bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col print:break-inside-avoid">
-                <div class="p-4 border-b border-gray-100 flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-                    <h3 class="font-bold text-blue-900 flex items-center gap-2">🗓️ แผนผังระยะเวลาดำเนินโครงการ (ปีงบประมาณ ต.ค. – ก.ย.)</h3>
-                    <div class="flex gap-4 text-xs text-gray-500">
-                        <div class="flex items-center gap-1"><div class="w-3 h-3 bg-blue-500 rounded-sm"></div> อยู่ระหว่างดำเนินการ</div>
-                        <div class="flex items-center gap-1"><div class="w-3 h-3 bg-green-500 rounded-sm"></div> เสร็จสิ้น</div>
-                        <div class="flex items-center gap-1"><div class="w-3 h-3 bg-red-500 rounded-sm"></div> ยกเลิก</div>
-                        <div class="flex items-center gap-1"><div class="w-3 h-3 bg-rose-700 rounded-sm"></div> ไม่ส่งจัดอบรม</div>
+                    <!-- Insight Pane 3: สรุปจำนวนบุคลากรตามประเภท -->
+                    <div id="insight-pane-roles" class="hidden">
+                        <div id="personnel-role-summary" class="space-y-3 print:break-inside-avoid">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                                <h3 class="font-bold text-blue-800 text-sm sm:text-base flex items-center gap-2">👥 สรุปจำนวนบุคลากรสมาคมกีฬาฯ จำแนกตามประเภท (ผ่านจริง / เป้าหมาย)</h3>
+                                <span class="text-xs text-gray-500 no-print">💡 คลิกที่การ์ดเพื่อกรองดูรายการ • เฉพาะสมาคมกีฬาฯ และตัดโครงการยกเลิกออก</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                                <div onclick="handleRoleCardClick('referee', 'ผู้ตัดสิน')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-indigo-500 cursor-pointer hover:shadow-md hover:bg-indigo-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">⚖️ ผู้ตัดสิน</p>
+                                        <span id="card-role-referee-count" class="text-[11px] font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-role-referee" class="text-xl font-bold text-indigo-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleRoleCardClick('coach', 'ผู้ฝึกสอน')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-emerald-500 cursor-pointer hover:shadow-md hover:bg-emerald-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">📣 ผู้ฝึกสอน</p>
+                                        <span id="card-role-coach-count" class="text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-role-coach" class="text-xl font-bold text-emerald-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleRoleCardClick('abroad', 'ส่งไปต่างประเทศ')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-sky-500 cursor-pointer hover:shadow-md hover:bg-sky-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">✈️ ส่งไปต่างประเทศ</p>
+                                        <span id="card-role-abroad-count" class="text-[11px] font-semibold bg-sky-50 text-sky-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-role-abroad" class="text-xl font-bold text-sky-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleRoleCardClick('specialist', 'บุคลากรกีฬาเฉพาะทาง')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-purple-500 cursor-pointer hover:shadow-md hover:bg-purple-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">🎯 บุคลากรเฉพาะทาง</p>
+                                        <span id="card-role-specialist-count" class="text-[11px] font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-role-specialist" class="text-xl font-bold text-purple-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleRoleCardClick('other', 'อื่นๆ / ไม่ระบุ')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-gray-400 cursor-pointer hover:shadow-md hover:bg-gray-50 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">📌 อื่นๆ / ไม่ระบุ</p>
+                                        <span id="card-role-other-count" class="text-[11px] font-semibold bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-role-other" class="text-xl font-bold text-gray-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                </div>
-                <div class="overflow-x-auto p-4">
-                    <table class="w-full text-left text-xs border-collapse">
-                        <thead>
-                            <tr class="bg-gray-50 text-gray-600 border-b">
-                                <th class="p-2 border-r min-w-[200px] max-w-[250px]">ชื่อโครงการ / รหัส</th>
-                                <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">ต.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">พ.ย.</th>
-                                <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">ธ.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%]">ม.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%]">ก.พ.</th>
-                                <th class="p-2 border-r text-center w-[6%]">มี.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%]">เม.ย.</th>
-                                <th class="p-2 border-r text-center w-[6%]">พ.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%]">มิ.ย.</th>
-                                <th class="p-2 border-r text-center w-[6%]">ก.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%]">ส.ค.</th>
-                                <th class="p-2 border-r text-center w-[6%]">ก.ย.</th>
-                            </tr>
-                        </thead>
-                        <tbody id="timelineBody" class="divide-y divide-gray-100">
-                            <tr><td colspan="13" class="p-4 text-center text-gray-400">กำลังโหลดแผนผังเวลา...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="p-3 border-t border-gray-100 flex flex-col sm:flex-row justify-between items-center bg-gray-50 text-xs text-gray-500 rounded-b-xl">
-                    <div id="timeline-pagination-info">กำลังคำนวณข้อมูล...</div>
-                    <div class="flex space-x-2 mt-2 sm:mt-0 no-print">
-                        <button onclick="changePage(-1)" id="btn-prev-timeline" class="px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">◀ ก่อนหน้า</button>
-                        <span id="timeline-page-num" class="px-2 py-1 font-bold text-blue-800">หน้า 1/1</span>
-                        <button onclick="changePage(1)" id="btn-next-timeline" class="px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">ถัดไป ▶</button>
-                    </div>
-                </div>
-            </div>
 
-            <!-- กราฟสถานะ (Interactive) -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 print:grid-cols-1 print:break-inside-avoid">
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 chart-cursor-pointer">
-                    <h3 class="font-bold text-blue-900 mb-1">สัดส่วนสถานะการดำเนินงาน</h3>
-                    <p class="text-xs text-gray-400 mb-4 no-print">💡 คลิกที่กราฟเพื่อกรองข้อมูลในตารางด้านล่าง</p>
-                    <div class="relative h-64 flex justify-center"><canvas id="opStatusChart"></canvas></div>
-                </div>
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 chart-cursor-pointer">
-                    <h3 class="font-bold text-blue-900 mb-1">สัดส่วนสถานะการเบิกจ่าย</h3>
-                    <p class="text-xs text-gray-400 mb-4 no-print">💡 คลิกที่กราฟเพื่อกรองข้อมูลในตารางด้านล่าง</p>
-                    <div class="relative h-64 flex justify-center"><canvas id="payStatusChart"></canvas></div>
+                    <!-- Insight Pane 4: สรุปหลักสูตรตามระดับ L1-L3 -->
+                    <div id="insight-pane-levels" class="hidden">
+                        <div id="training-level-summary" class="space-y-3 print:break-inside-avoid">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                                <h3 class="font-bold text-blue-800 text-sm sm:text-base flex items-center gap-2">🎓 สรุปหลักสูตรการฝึกอบรมจำแนกตามระดับ (ผ่านจริง / เป้าหมาย)</h3>
+                                <span class="text-xs text-gray-500 no-print">💡 คลิกที่การ์ดเพื่อกรองดูรายการ (รวม กกท. และ สมาคมกีฬาฯ • ตัดรายการยกเลิกออก)</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                                <div onclick="handleTrainingLevelCardClick('L1', 'ระดับ L1 (พื้นฐาน)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-emerald-500 cursor-pointer hover:shadow-md hover:bg-emerald-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">🟢 L1 พื้นฐาน</p>
+                                        <span id="card-tier-L1-count" class="text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-tier-L1" class="text-xl font-bold text-emerald-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleTrainingLevelCardClick('L2', 'ระดับ L2 (กลาง)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-amber-500 cursor-pointer hover:shadow-md hover:bg-amber-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">🟡 L2 กลาง</p>
+                                        <span id="card-tier-L2-count" class="text-[11px] font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-tier-L2" class="text-xl font-bold text-amber-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleTrainingLevelCardClick('L3', 'ระดับ L3 (สูง)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-purple-500 cursor-pointer hover:shadow-md hover:bg-purple-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">🟣 L3 สูง</p>
+                                        <span id="card-tier-L3-count" class="text-[11px] font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-tier-L3" class="text-xl font-bold text-purple-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleTrainingLevelCardClick('อื่นๆ', 'ระดับอื่นๆ / ผู้บริหาร')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-slate-400 cursor-pointer hover:shadow-md hover:bg-slate-50 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">⚪ อื่นๆ / ผู้บริหาร</p>
+                                        <span id="card-tier-other-count" class="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-tier-other" class="text-xl font-bold text-slate-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                                <div onclick="handleTrainingLevelCardClick('unassigned', 'รอระบุระดับหลักสูตร')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-rose-500 cursor-pointer hover:shadow-md hover:bg-rose-50/30 transition">
+                                    <div class="flex justify-between items-center gap-1">
+                                        <p class="text-xs sm:text-sm text-gray-600 font-medium">⚠️ รอระบุระดับ</p>
+                                        <span id="card-tier-unassigned-count" class="text-[11px] font-semibold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
+                                    </div>
+                                    <h3 id="card-tier-unassigned" class="text-xl font-bold text-rose-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Insight Pane 5: แผนผังระยะเวลาดำเนินโครงการ -->
+                    <div id="insight-pane-timeline" class="hidden">
+                        <div id="timeline-section" class="bg-white rounded-xl border border-gray-200 flex flex-col print:break-inside-avoid">
+                            <div class="p-3.5 border-b border-gray-100 flex flex-col sm:flex-row justify-between sm:items-center gap-2">
+                                <h3 class="font-bold text-blue-900 text-sm sm:text-base flex items-center gap-2">🗓️ แผนผังระยะเวลาดำเนินโครงการ (ปีงบประมาณ ต.ค. – ก.ย.)</h3>
+                                <div class="flex flex-wrap gap-3 text-xs text-gray-500">
+                                    <div class="flex items-center gap-1"><div class="w-3 h-3 bg-blue-500 rounded-sm"></div> อยู่ระหว่างดำเนินการ</div>
+                                    <div class="flex items-center gap-1"><div class="w-3 h-3 bg-green-500 rounded-sm"></div> เสร็จสิ้น</div>
+                                    <div class="flex items-center gap-1"><div class="w-3 h-3 bg-red-500 rounded-sm"></div> ยกเลิก</div>
+                                    <div class="flex items-center gap-1"><div class="w-3 h-3 bg-rose-700 rounded-sm"></div> ไม่ส่งจัดอบรม</div>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto p-3">
+                                <table class="w-full text-left text-xs border-collapse">
+                                    <thead>
+                                        <tr class="bg-gray-50 text-gray-600 border-b">
+                                            <th class="p-2 border-r min-w-[200px] max-w-[250px]">ชื่อโครงการ / รหัส</th>
+                                            <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">ต.ค.</th>
+                                            <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">พ.ย.</th>
+                                            <th class="p-2 border-r text-center w-[6%] bg-indigo-50/50 text-indigo-800">ธ.ค.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">ม.ค.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">ก.พ.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">มี.ค.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">เม.ย.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">พ.ค.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">มิ.ย.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">ก.ค.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">ส.ค.</th>
+                                            <th class="p-2 border-r text-center w-[6%]">ก.ย.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="timelineBody" class="divide-y divide-gray-100">
+                                        <tr><td colspan="13" class="p-4 text-center text-gray-400">กำลังโหลดแผนผังเวลา...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="p-3 border-t border-gray-100 flex flex-col sm:flex-row justify-between items-center bg-gray-50 text-xs text-gray-500 rounded-b-xl">
+                                <div id="timeline-pagination-info">กำลังคำนวณข้อมูล...</div>
+                                <div class="flex space-x-2 mt-2 sm:mt-0 no-print">
+                                    <button onclick="changePage(-1)" id="btn-prev-timeline" class="px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">◀ ก่อนหน้า</button>
+                                    <span id="timeline-page-num" class="px-2 py-1 font-bold text-blue-800">หน้า 1/1</span>
+                                    <button onclick="changePage(1)" id="btn-next-timeline" class="px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">ถัดไป ▶</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <!-- 🌟 โซนตาราง / Kanban Board พร้อมตัวกรองสมาคมกีฬา/หลักสูตร กกท., แถบสรุปเฉพาะสมาคม และปุ่ม Export Excel 🌟 -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-visible flex flex-col print:break-inside-avoid relative">
-                <div class="p-4 border-b border-gray-100 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 bg-gray-50 rounded-t-xl">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-visible flex flex-col print:break-inside-avoid relative">
+                <!-- แถวหัวตาราง: ชื่อเรื่อง + สลับมุมมอง + ปุ่มถังขยะ + Export -->
+                <div class="px-4 py-3 border-b border-gray-100 flex flex-wrap justify-between items-center gap-2.5 bg-gray-50 rounded-t-xl">
                     <div class="flex items-center gap-3 flex-wrap">
-                        <h3 class="font-bold text-blue-900 text-lg whitespace-nowrap">รายการโครงการ</h3>
-                        <button id="btnClearChartFilter" onclick="clearChartFilter()" class="hidden px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-full transition no-print items-center gap-1 shadow-sm border border-red-200">
+                        <h3 class="font-bold text-blue-900 text-base sm:text-lg whitespace-nowrap">📋 รายการโครงการ</h3>
+                        <button id="btnClearChartFilter" onclick="clearChartFilter()" class="hidden px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-full transition no-print items-center gap-1 shadow-xs border border-red-200">
                             ❌ ยกเลิกตัวกรอง
                         </button>
                     </div>
-
-                    <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto no-print">
-                        <!-- ตัวกรองอัจฉริยะ สมาคมกีฬา / หลักสูตร กกท. (พิมพ์ค้นหาได้) -->
-                        <div id="subCategoryComboWrapper" class="relative w-full sm:w-64">
-                            <input type="hidden" id="subCategoryFilter" value="">
-                            <input type="text" id="subCategorySearchInput" autocomplete="off" placeholder="🏅 ค้นหาหรือเลือกสมาคมกีฬา..." class="w-full border-2 border-blue-200 rounded-lg pl-3 pr-14 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-blue-900 shadow-sm outline-none transition">
-                            <button type="button" id="btnClearSubCombo" onclick="clearSubCategoryFilter()" title="ล้างการเลือก" class="hidden absolute right-7 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500 px-1 text-sm font-bold leading-none">✕</button>
-                            <button type="button" id="btnToggleSubCombo" onclick="toggleSubCategoryDropdown()" title="เปิด/ปิดรายการ" class="absolute right-2 top-1/2 -translate-y-1/2 text-blue-700 hover:text-blue-900 px-1 text-xs leading-none">▼</button>
-                            <div id="subCategoryDropdownList" class="hidden absolute left-0 right-0 mt-1 bg-white border border-blue-200 rounded-xl shadow-xl z-[200] max-h-72 overflow-y-auto divide-y divide-gray-100 text-sm"></div>
+                    <div class="flex items-center gap-2 flex-wrap no-print">
+                        <div class="flex bg-gray-200 p-0.5 rounded-lg border border-gray-300">
+                            <button id="btn-view-table" onclick="switchDataView('table')" class="px-3 py-1 bg-white shadow-xs rounded-md text-xs sm:text-sm font-bold text-blue-800 transition whitespace-nowrap">📋 ตาราง</button>
+                            <button id="btn-view-kanban" onclick="switchDataView('kanban')" class="px-3 py-1 text-xs sm:text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md transition whitespace-nowrap">🗂️ บอร์ด</button>
                         </div>
-
-                        <!-- ตัวกรองระดับหลักสูตรการฝึกอบรม -->
-                        <select id="trainingLevelFilter" onchange="applyTableSearch()" class="border-2 border-indigo-200 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-indigo-900 shadow-sm cursor-pointer w-full sm:w-44">
-                            <option value="">🎓 ทุกระดับหลักสูตร</option>
-                            <option value="L1">🟢 L1 - ระดับพื้นฐาน</option>
-                            <option value="L2">🟡 L2 - ระดับกลาง</option>
-                            <option value="L3">🟣 L3 - ระดับสูง</option>
-                            <option value="อื่นๆ">⚪ อื่นๆ / ผู้บริหาร</option>
-                            <option value="unassigned">⚠️ รอระบุระดับ</option>
-                        </select>
-
-                        <!-- ตัวกรองสถานะงาน & เบิกจ่าย -->
-                        <select id="opStatusTableFilter" onchange="applyTableSearch()" class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white font-medium text-gray-700 shadow-sm cursor-pointer w-full sm:w-44">
-                            <option value="">📊 ทุกสถานะงาน</option>
-                            <option value="ตรวจคำขอ (โดยกองทุน)">1. ตรวจคำขอ (โดยกองทุน)</option>
-                            <option value="ตรวจคำขอ (โดยผจก.)">2. ตรวจคำขอ (โดยผจก.)</option>
-                            <option value="ส่งกลับเพื่อปรับปรุง (โดยผจก.)">3. ส่งกลับเพื่อปรับปรุง (โดยผจก.)</option>
-                            <option value="เสร็จสิ้นการพิจารณา (MOU แล้ว)">4. เสร็จสิ้นการพิจารณา (MOU แล้ว)</option>
-                            <option value="ดำเนินงาน (โดย กกท.)">5. ดำเนินงาน (โดย กกท.)</option>
-                            <option value="ดำเนินงาน (โดยสมาคม)">5. ดำเนินงาน (โดยสมาคม)</option>
-                            <option value="ดำเนินงานเสร็จสิ้น">6. ดำเนินงานเสร็จสิ้น</option>
-                            <option value="ยกเลิก">7. ยกเลิก</option>
-                            <option value="ไม่ส่งจัดอบรม">8. ไม่ส่งจัดอบรม</option>
-                        </select>
-
-                        <select id="payStatusTableFilter" onchange="applyTableSearch()" class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white font-medium text-gray-700 shadow-sm cursor-pointer w-full sm:w-44">
-                            <option value="">💳 ทุกสถานะเบิกจ่าย</option>
-                            <option value="อยู่ระหว่างดำเนินงาน">1. อยู่ระหว่างดำเนินงาน</option>
-                            <option value="รอเบิกจ่าย (สมาคม)">2. รอเบิกจ่าย (สมาคม)</option>
-                            <option value="รอเบิกจ่าย (กกท.)">2. รอเบิกจ่าย (กกท.)</option>
-                            <option value="ส่งเบิกจ่าย">3. ส่งเบิกจ่าย</option>
-                            <option value="โอนเงินแล้ว">4. โอนเงินแล้ว</option>
-                            <option value="ส่งเงินคืน">5. ส่งเงินคืน</option>
-                            <option value="ไม่มีการเบิกจ่าย">6. ไม่มีการเบิกจ่าย</option>
-                        </select>
-
-                        <div class="flex bg-gray-200 p-1 rounded-lg border border-gray-300 w-full sm:w-auto justify-center">
-                            <button id="btn-view-table" onclick="switchDataView('table')" class="px-3.5 py-1 bg-white shadow-sm rounded-md text-sm font-bold text-blue-800 w-1/2 sm:w-auto transition whitespace-nowrap">📋 ตาราง</button>
-                            <button id="btn-view-kanban" onclick="switchDataView('kanban')" class="px-3.5 py-1 text-sm font-medium text-gray-600 hover:text-blue-800 rounded-md w-1/2 sm:w-auto transition whitespace-nowrap">🗂️ บอร์ด</button>
-                        </div>
-
-                        <input type="text" id="searchInput" oninput="applyTableSearch()" placeholder="🔍 ค้นหา ID, หลักสูตร, สถานที่..." class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-yellow-500 focus:border-yellow-500 w-full sm:w-52">
-
-                        <button type="button" id="btnOpenTrashTable" onclick="openTrashModal()" class="hidden bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-sm font-bold shadow-sm transition whitespace-nowrap flex items-center justify-center gap-1.5 w-full sm:w-auto">
+                        <button type="button" id="btnOpenTrashTable" onclick="openTrashModal()" class="hidden bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold shadow-xs transition whitespace-nowrap flex items-center gap-1">
                             <span>🗑️</span> ถังขยะ
                         </button>
-
-                        <button type="button" id="btnExportFiltered" onclick="exportFilteredProjects()" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-500 text-emerald-700 px-3.5 py-1.5 rounded-lg text-sm font-bold shadow-sm transition whitespace-nowrap flex items-center justify-center gap-1.5 w-full sm:w-auto">
+                        <button type="button" id="btnExportFiltered" onclick="exportFilteredProjects()" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-500 text-emerald-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold shadow-xs transition whitespace-nowrap flex items-center gap-1">
                             <span>📥</span> Export Excel
                         </button>
                     </div>
+                </div>
+
+                <!-- แถวตัวกรองตาราง 1 บรรทัดจัดระเบียบ -->
+                <div class="px-4 py-2.5 border-b border-gray-100 bg-white grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 no-print">
+                    <div id="subCategoryComboWrapper" class="relative w-full">
+                        <input type="hidden" id="subCategoryFilter" value="">
+                        <input type="text" id="subCategorySearchInput" autocomplete="off" placeholder="🏅 ค้นหาหรือเลือกสมาคมกีฬา..." class="w-full border border-blue-200 rounded-lg pl-3 pr-12 py-1.5 text-xs sm:text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-blue-900 shadow-xs outline-none transition">
+                        <button type="button" id="btnClearSubCombo" onclick="clearSubCategoryFilter()" title="ล้างการเลือก" class="hidden absolute right-7 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500 px-1 text-sm font-bold leading-none">✕</button>
+                        <button type="button" id="btnToggleSubCombo" onclick="toggleSubCategoryDropdown()" title="เปิด/ปิดรายการ" class="absolute right-2 top-1/2 -translate-y-1/2 text-blue-700 hover:text-blue-900 px-1 text-xs leading-none">▼</button>
+                        <div id="subCategoryDropdownList" class="hidden absolute left-0 right-0 mt-1 bg-white border border-blue-200 rounded-xl shadow-xl z-[200] max-h-72 overflow-y-auto divide-y divide-gray-100 text-sm"></div>
+                    </div>
+
+                    <select id="trainingLevelFilter" onchange="applyTableSearch()" class="w-full border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm focus:ring-yellow-500 focus:border-yellow-500 bg-white font-medium text-indigo-900 shadow-xs cursor-pointer">
+                        <option value="">🎓 ทุกระดับหลักสูตร</option>
+                        <option value="L1">🟢 L1 - ระดับพื้นฐาน</option>
+                        <option value="L2">🟡 L2 - ระดับกลาง</option>
+                        <option value="L3">🟣 L3 - ระดับสูง</option>
+                        <option value="อื่นๆ">⚪ อื่นๆ / ผู้บริหาร</option>
+                        <option value="unassigned">⚠️ รอระบุระดับ</option>
+                    </select>
+
+                    <select id="opStatusTableFilter" onchange="applyTableSearch()" class="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm bg-white font-medium text-gray-700 shadow-xs cursor-pointer">
+                        <option value="">📊 ทุกสถานะงาน</option>
+                        <option value="ตรวจคำขอ (โดยกองทุน)">1. ตรวจคำขอ (โดยกองทุน)</option>
+                        <option value="ตรวจคำขอ (โดยผจก.)">2. ตรวจคำขอ (โดยผจก.)</option>
+                        <option value="ส่งกลับเพื่อปรับปรุง (โดยผจก.)">3. ส่งกลับเพื่อปรับปรุง (โดยผจก.)</option>
+                        <option value="เสร็จสิ้นการพิจารณา (MOU แล้ว)">4. เสร็จสิ้นการพิจารณา (MOU แล้ว)</option>
+                        <option value="ดำเนินงาน (โดย กกท.)">5. ดำเนินงาน (โดย กกท.)</option>
+                        <option value="ดำเนินงาน (โดยสมาคม)">5. ดำเนินงาน (โดยสมาคม)</option>
+                        <option value="ดำเนินงานเสร็จสิ้น">6. ดำเนินงานเสร็จสิ้น</option>
+                        <option value="ยกเลิก">7. ยกเลิก</option>
+                        <option value="ไม่ส่งจัดอบรม">8. ไม่ส่งจัดอบรม</option>
+                    </select>
+
+                    <select id="payStatusTableFilter" onchange="applyTableSearch()" class="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm bg-white font-medium text-gray-700 shadow-xs cursor-pointer">
+                        <option value="">💳 ทุกสถานะเบิกจ่าย</option>
+                        <option value="อยู่ระหว่างดำเนินงาน">1. อยู่ระหว่างดำเนินงาน</option>
+                        <option value="รอเบิกจ่าย (สมาคม)">2. รอเบิกจ่าย (สมาคม)</option>
+                        <option value="รอเบิกจ่าย (กกท.)">2. รอเบิกจ่าย (กกท.)</option>
+                        <option value="ส่งเบิกจ่าย">3. ส่งเบิกจ่าย</option>
+                        <option value="โอนเงินแล้ว">4. โอนเงินแล้ว</option>
+                        <option value="ส่งเงินคืน">5. ส่งเงินคืน</option>
+                        <option value="ไม่มีการเบิกจ่าย">6. ไม่มีการเบิกจ่าย</option>
+                    </select>
+
+                    <input type="text" id="searchInput" oninput="applyTableSearch()" placeholder="🔍 ค้นหา ID, หลักสูตร, สถานที่..." class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-xs sm:text-sm focus:ring-yellow-500 focus:border-yellow-500">
                 </div>
 
                 <!-- 🌟 แถบสรุปเฉพาะสมาคมกีฬา / หลักสูตร (แสดงอัตโนมัติเมื่อเลือกตัวกรอง) 🌟 -->
@@ -3823,6 +3882,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const btnForm = document.getElementById('btn-form');
             const btnAudit = document.getElementById('btn-audit');
             const btnUsers = document.getElementById('btn-users');
+            const btnNavTrash = document.getElementById('btn-nav-trash');
+            const navGroupTracking = document.getElementById('nav-group-tracking');
+            const navGroupManage = document.getElementById('nav-group-manage');
+            const btnExportExecPdf = document.getElementById('btn-export-exec-pdf');
+            const profileRoleDesc = document.getElementById('nav-profile-role-desc');
             const scopeBanner = document.getElementById('staffScopeBanner');
             const scopeText = document.getElementById('staffScopeText');
 
@@ -3834,10 +3898,21 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     const roleTag = isAdmin() ? 'ADMIN' : isExecutive() ? 'ผู้บริหาร' : 'STAFF';
                     navBadge.innerText = `${roleIcon} ${currentUser.displayName} (${roleTag})`;
                 }
+                if (profileRoleDesc) {
+                    profileRoleDesc.innerText = isAdmin()
+                        ? 'ผู้ดูแลระบบหลัก — จัดการข้อมูลทั้งหมด & ผู้ใช้งาน'
+                        : isExecutive()
+                            ? 'ผู้บริหาร — ดูภาพรวม, ติดตามงาน 9 ท่าน และประวัติบุคลากร'
+                            : `เจ้าหน้าที่ — รับผิดชอบ ${(currentUser.allowedAssociations || []).length} สมาคม${currentUser.allowSat ? ' + กกท.' : ''}`;
+                }
+                const canWrite = canWriteAnyProject();
+                if (navGroupTracking) navGroupTracking.classList.remove('hidden');
+                if (navGroupManage) navGroupManage.classList.remove('hidden');
+                if (btnExportExecPdf) btnExportExecPdf.classList.remove('hidden');
                 if (btnTracker) btnTracker.classList.toggle('hidden', !canViewTracker());
                 if (btnPersonnel) btnPersonnel.classList.remove('hidden');
-                const canWrite = canWriteAnyProject();
                 if (btnForm) btnForm.classList.toggle('hidden', !canWrite);
+                if (btnNavTrash) btnNavTrash.classList.toggle('hidden', !canWrite);
                 if (btnAudit) btnAudit.classList.remove('hidden');
                 if (btnUsers) btnUsers.classList.toggle('hidden', !isAdmin());
                 const btnTrashTable = document.getElementById('btnOpenTrashTable');
@@ -3865,9 +3940,13 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             } else {
                 if (loginBtn) loginBtn.classList.remove('hidden');
                 if (authControls) authControls.classList.add('hidden');
+                if (navGroupTracking) navGroupTracking.classList.add('hidden');
+                if (navGroupManage) navGroupManage.classList.add('hidden');
+                if (btnExportExecPdf) btnExportExecPdf.classList.add('hidden');
                 if (btnTracker) btnTracker.classList.add('hidden');
                 if (btnPersonnel) btnPersonnel.classList.add('hidden');
                 if (btnForm) btnForm.classList.add('hidden');
+                if (btnNavTrash) btnNavTrash.classList.add('hidden');
                 if (btnAudit) btnAudit.classList.add('hidden');
                 if (btnUsers) btnUsers.classList.add('hidden');
                 const btnTrashTable = document.getElementById('btnOpenTrashTable');
@@ -3893,11 +3972,12 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             const coordFilterEl = document.getElementById('globalFilterCoordinator');
             if (coordFilterEl) {
-                const hideCoord = isStaff();
+                const hideCoord = !isLoggedIn() || isStaff();
                 coordFilterEl.classList.toggle('hidden', hideCoord);
                 if (hideCoord) coordFilterEl.value = '';
             }
 
+            if (typeof applyRoleDashboardDefaults === 'function') applyRoleDashboardDefaults();
             applyCategoryFilterConstraintsForUser();
             applyFormCategoryConstraints();
             if (typeof updateLegacyAssocMigrateBanner === 'function') updateLegacyAssocMigrateBanner();
@@ -4462,8 +4542,63 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }
         });
 
+        function closeAllNavDropdowns() {
+            document.querySelectorAll('.nav-dropdown-menu').forEach(el => el.classList.add('hidden'));
+        }
+
+        function toggleNavDropdown(groupKey, evt) {
+            if (evt && evt.stopPropagation) evt.stopPropagation();
+            const target = document.getElementById(`nav-menu-${groupKey}`);
+            if (!target) return;
+            const willOpen = target.classList.contains('hidden');
+            closeAllNavDropdowns();
+            if (willOpen) target.classList.remove('hidden');
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest || !e.target.closest('#nav-group-analytics, #nav-group-tracking, #nav-group-manage, #nav-group-export, #user-auth-controls')) {
+                closeAllNavDropdowns();
+            }
+        });
+
+        function syncNavbarActiveState(tabName) {
+            const btnDash = document.getElementById('btn-dashboard');
+            if (btnDash) {
+                btnDash.className = tabName === 'dashboard'
+                    ? 'px-3 py-1.5 rounded-lg font-bold text-xs lg:text-sm bg-yellow-400 text-blue-950 shadow-xs transition whitespace-nowrap'
+                    : 'px-3 py-1.5 rounded-lg font-medium text-xs lg:text-sm text-white hover:bg-blue-700/70 transition whitespace-nowrap';
+            }
+            const groupMap = {
+                analytics: ['analytics', 'map'],
+                tracking: ['personnel', 'tracker'],
+                manage: ['form', 'audit', 'users']
+            };
+            Object.keys(groupMap).forEach(gKey => {
+                const trigger = document.getElementById(`btn-nav-${gKey}`);
+                if (!trigger) return;
+                const isGroupActive = groupMap[gKey].includes(tabName);
+                trigger.className = isGroupActive
+                    ? 'px-3 py-1.5 rounded-lg font-bold text-xs lg:text-sm bg-yellow-400 text-blue-950 shadow-xs transition whitespace-nowrap flex items-center gap-1'
+                    : 'px-3 py-1.5 rounded-lg font-medium text-xs lg:text-sm text-white hover:bg-blue-700/70 transition whitespace-nowrap flex items-center gap-1';
+            });
+            ['analytics', 'map', 'tracker', 'personnel', 'form', 'audit', 'users'].forEach(t => {
+                const itemBtn = document.getElementById(`btn-${t}`);
+                if (!itemBtn) return;
+                const isHidden = itemBtn.classList.contains('hidden');
+                const isActive = (t === tabName);
+                const baseCls = t === 'form'
+                    ? 'w-full text-left px-3.5 py-2 text-xs sm:text-sm flex items-center gap-2 transition '
+                    : 'w-full text-left px-3.5 py-2 text-xs sm:text-sm flex items-center gap-2 transition ';
+                itemBtn.className = baseCls + (isActive
+                    ? 'bg-blue-50 text-blue-900 font-bold'
+                    : (t === 'form' ? 'font-bold text-blue-800 hover:bg-blue-50' : 'font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900'))
+                    + (isHidden ? ' hidden' : '');
+            });
+        }
+
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                closeAllNavDropdowns();
                 if (!document.getElementById('trashModal').classList.contains('hidden')) closeTrashModal();
                 if (!document.getElementById('deleteProjectModal').classList.contains('hidden')) closeDeleteProjectModal();
                 if (!document.getElementById('editProjectModal').classList.contains('hidden')) closeEditModal();
@@ -4499,22 +4634,11 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             ['dashboard', 'analytics', 'map', 'tracker', 'personnel', 'form', 'audit', 'users'].forEach(t => {
                 const sec = document.getElementById(`tab-${t}`);
                 if (sec) sec.classList.add('hidden');
-                const btn = document.getElementById(`btn-${t}`);
-                if (btn) {
-                    btn.className = "px-3 sm:px-4 py-2 rounded-md font-medium text-xs sm:text-sm text-white hover:text-yellow-400 transition";
-                    if (t === 'tracker' && !canViewTracker()) btn.classList.add('hidden');
-                    if (t === 'personnel' && !isLoggedIn()) btn.classList.add('hidden');
-                    if (t === 'form' && !canWriteAnyProject()) btn.classList.add('hidden');
-                    if (t === 'audit' && !isLoggedIn()) btn.classList.add('hidden');
-                    if (t === 'users' && !isAdmin()) btn.classList.add('hidden');
-                }
             });
             const targetSec = document.getElementById(`tab-${tabName}`);
             if (targetSec) targetSec.classList.remove('hidden');
-            const activeBtn = document.getElementById(`btn-${tabName}`);
-            if (activeBtn) {
-                activeBtn.className = "px-3 sm:px-4 py-2 rounded-md font-bold text-xs sm:text-sm bg-yellow-500 text-blue-900 shadow transition";
-            }
+            closeAllNavDropdowns();
+            syncNavbarActiveState(tabName);
 
             if (tabName === 'form') {
                 applyFormCategoryConstraints();
@@ -4827,13 +4951,78 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             `;
         }
 
+        let activeDashboardInsightTab = 'charts';
+        let dashboardInsightsCollapsed = false;
+        let lastAppliedDashboardRole = null;
+
+        function switchDashboardInsightTab(tabKey, autoExpand = true) {
+            const validTabs = ['charts', 'agency', 'roles', 'levels', 'timeline'];
+            const nextTab = validTabs.includes(tabKey) ? tabKey : 'charts';
+            activeDashboardInsightTab = nextTab;
+
+            validTabs.forEach(k => {
+                document.getElementById(`insight-pane-${k}`)?.classList.toggle('hidden', k !== nextTab);
+                const btn = document.getElementById(`btn-insight-${k}`);
+                if (btn) {
+                    btn.className = k === nextTab
+                        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-900 text-white shadow-xs transition whitespace-nowrap'
+                        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-white hover:text-blue-900 border border-transparent hover:border-gray-200 transition whitespace-nowrap';
+                }
+            });
+
+            if (autoExpand && dashboardInsightsCollapsed) {
+                toggleInsightsPanelCollapse(false);
+            }
+            if (nextTab === 'charts') {
+                requestAnimationFrame(() => {
+                    if (opChartInstance) opChartInstance.resize();
+                    if (payChartInstance) payChartInstance.resize();
+                });
+            }
+        }
+
+        function toggleInsightsPanelCollapse(forceCollapse) {
+            const body = document.getElementById('dashboard-insights-body');
+            const btn = document.getElementById('btnToggleInsightsPanel');
+            if (!body) return;
+            const willCollapse = (typeof forceCollapse === 'boolean') ? forceCollapse : !dashboardInsightsCollapsed;
+            dashboardInsightsCollapsed = willCollapse;
+            body.classList.toggle('hidden', willCollapse);
+            if (btn) {
+                btn.innerText = willCollapse ? '▼ กางมุมมองวิเคราะห์' : '▲ พับเก็บ';
+                btn.classList.toggle('bg-blue-50', willCollapse);
+                btn.classList.toggle('text-blue-900', willCollapse);
+                btn.classList.toggle('border-blue-300', willCollapse);
+            }
+            if (!willCollapse && activeDashboardInsightTab === 'charts') {
+                requestAnimationFrame(() => {
+                    if (opChartInstance) opChartInstance.resize();
+                    if (payChartInstance) payChartInstance.resize();
+                });
+            }
+        }
+
+        function applyRoleDashboardDefaults() {
+            const roleKey = isLoggedIn() ? currentUser.role : 'GUEST';
+            if (roleKey === lastAppliedDashboardRole) return;
+            lastAppliedDashboardRole = roleKey;
+            if (roleKey === 'STAFF') {
+                toggleInsightsPanelCollapse(true);
+            } else {
+                switchDashboardInsightTab('charts', false);
+                toggleInsightsPanelCollapse(false);
+            }
+        }
+
         function toggleDashboardSection(sectionId, btnEl) {
-            const el = document.getElementById(sectionId);
-            if (!el) return;
-            const willHide = !el.classList.contains('hidden');
-            el.classList.toggle('hidden', willHide);
-            if (btnEl) {
-                btnEl.classList.toggle('opacity-60', willHide);
+            const mapToTab = {
+                'dashboard-cards-container': 'agency',
+                'personnel-role-summary': 'roles',
+                'training-level-summary': 'levels',
+                'timeline-section': 'timeline'
+            };
+            if (mapToTab[sectionId]) {
+                switchDashboardInsightTab(mapToTab[sectionId], true);
             }
         }
 
@@ -4966,25 +5155,38 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const elAssocMain = document.getElementById('exec-assoc-main');
             const elAssocPct = document.getElementById('exec-assoc-pct');
             const btnInactive = document.getElementById('btnOpenInactiveAssocs');
+            const guestAssocNote = document.getElementById('exec-assoc-guest-note');
+            const loggedInView = isLoggedIn();
             if (totalScope === 0) {
                 if (elAssocMain) elAssocMain.innerHTML = `- <span class="text-sm text-gray-400 font-normal">(โหมด กกท.)</span>`;
                 if (elAssocPct) elAssocPct.innerText = '-';
                 if (btnInactive) btnInactive.classList.add('hidden');
+                if (guestAssocNote) guestAssocNote.classList.add('hidden');
             } else {
                 if (elAssocMain) elAssocMain.innerHTML = `${activeScope} <span class="text-base text-gray-400 font-medium">/ ${totalScope} สมาคม</span>`;
                 if (elAssocPct) elAssocPct.innerText = `${covPct}%`;
                 if (btnInactive) {
-                    btnInactive.classList.remove('hidden');
-                    btnInactive.innerText = cov.inactiveAssociations.length > 0
-                        ? `ดูสมาคมที่ยังไม่มีโครงการ (${cov.inactiveAssociations.length}) →`
-                        : `✅ ครบทุกสมาคมในขอบเขตนี้แล้ว`;
+                    btnInactive.classList.toggle('hidden', !loggedInView);
+                    if (loggedInView) {
+                        btnInactive.innerText = cov.inactiveAssociations.length > 0
+                            ? `ดูสมาคมที่ยังไม่มีโครงการ (${cov.inactiveAssociations.length}) →`
+                            : `✅ ครบทุกสมาคมในขอบเขตนี้แล้ว`;
+                    }
+                }
+                if (guestAssocNote) {
+                    guestAssocNote.classList.toggle('hidden', loggedInView);
                 }
             }
 
-            // Bottleneck Alerts Bar
+            // Bottleneck Alerts Bar (ซ่อนสำหรับ Guest เพื่อความสะอาดตาและเป็นข้อมูลภายใน)
             const alertsBar = document.getElementById('executive-alerts-bar');
             const alertsPills = document.getElementById('executive-alerts-pills');
             if (alertsBar && alertsPills) {
+                if (!loggedInView) {
+                    alertsPills.innerHTML = '';
+                    alertsBar.classList.add('hidden');
+                    return;
+                }
                 const { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems } = getBottleneckCountsAndLists(list);
                 const pills = [];
                 if (returnedItems.length > 0) {
@@ -5152,7 +5354,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     <div class="bg-blue-50/70 border border-blue-100 rounded-xl p-4 space-y-1.5">
                         <div class="text-xs text-blue-700 font-semibold">${escapeHtml(item.Main_Category || '-')}</div>
                         <div class="text-base font-bold text-blue-950">${escapeHtml(item.Sub_Category || '-')}</div>
-                        ${isAssoc ? `<div class="text-xs text-gray-600">👤 ผู้ประสานงานกองฯ: <b>${escapeHtml(coordName)}</b></div>` : ''}
+                        ${isAssoc && isLoggedIn() ? `<div class="text-xs text-gray-600">👤 ผู้ประสานงานกองฯ: <b>${escapeHtml(coordName)}</b></div>` : ''}
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
                         <div class="p-3 rounded-lg bg-gray-50 border border-gray-100"><div class="text-xs text-gray-400">ระดับโครงการ / หลักสูตร</div><div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(projLevel)} • ${escapeHtml(getTrainingLevelDisplayLabel(effTrain.level))}</div></div>
@@ -5174,7 +5376,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         </div>
                     </div>
                     <div class="flex flex-wrap justify-between items-center text-xs text-gray-500 border-t border-gray-100 pt-2 gap-2">
-                        <div>🕒 อัปเดตล่าสุด: <b>${escapeHtml(item.Last_Updated || '-')}</b> ${item.Updated_By ? `• โดย <b>${escapeHtml(item.Updated_By)}</b>` : ''}</div>
+                        <div>🕒 อัปเดตล่าสุด: <b>${escapeHtml(item.Last_Updated || '-')}</b> ${isLoggedIn() && item.Updated_By ? `• โดย <b>${escapeHtml(item.Updated_By)}</b>` : ''}</div>
                         ${item.Evidence_File ? `<a href="${escapeHtml(item.Evidence_File)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-bold hover:underline">📄 เปิดไฟล์หลักฐานเดิม ↗</a>` : ''}
                     </div>
                 `;
@@ -7377,7 +7579,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     paymentCellHtml = `<span class="inline-block px-2 py-1 text-xs rounded-full ${payClass}">${escapeHtml(item.Payment_Status || '-')}</span>`;
                 }
 
-                const updatedByHtml = item.Updated_By
+                const updatedByHtml = (isLoggedIn() && item.Updated_By)
                     ? `<div class="text-[10px] text-gray-400 font-sans mt-1 truncate max-w-[155px]" title="แก้ไขล่าสุดโดย: ${escapeHtml(item.Updated_By)}">👤 ${escapeHtml(item.Updated_By)}</div>`
                     : '';
 
@@ -7428,7 +7630,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         <div class="text-right"><span class="text-gray-400">คงเหลือ:</span> <b class="${remaining < 0 ? 'text-red-600' : 'text-blue-700'}">${remaining.toLocaleString()} ฿</b></div>
                     </div>
                     ${mobileStatusBlockHtml}
-                    ${item.Updated_By ? `<div class="text-[11px] text-gray-400 truncate">👤 อัปเดตล่าสุดโดย: ${escapeHtml(item.Updated_By)}</div>` : ''}
+                    ${(loggedInUser && item.Updated_By) ? `<div class="text-[11px] text-gray-400 truncate">👤 อัปเดตล่าสุดโดย: ${escapeHtml(item.Updated_By)}</div>` : ''}
                     ${loggedInUser ? `<button type="button" onclick="openTraineesModal('${safeId}')" class="w-full min-h-[38px] px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition no-print">👥 รายชื่อผู้ผ่านการอบรม${trCountBadge}</button>` : ''}
                     <div class="grid ${canEditRow ? 'grid-cols-4' : 'grid-cols-1'} gap-1.5 pt-1.5 border-t border-gray-100 no-print">
                         <button type="button" onclick="openProjectDetailModal('${safeId}')" class="min-h-[42px] px-1.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition">👁️ ดู</button>
