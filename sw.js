@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sat-tracking-v25';
+const CACHE_NAME = 'sat-tracking-v26';
 
 const PRECACHE_ASSETS = [
     './',
