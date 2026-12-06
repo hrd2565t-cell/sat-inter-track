@@ -2317,10 +2317,6 @@
             if (result && result.status === 'conflict') {
                 const msg = result.message || 'ข้อมูลโครงการนี้เพิ่งถูกแก้ไขโดยเจ้าหน้าที่ท่านอื่น';
                 if (confirm(`⚠️ พบการแก้ไขซ้ำซ้อน (Conflict)\n\n${msg}\n\nต้องการรีโหลดข้อมูลล่าสุดมาแสดงตอนนี้หรือไม่?`)) {
-                    if (isRename && typeof traineeCountsMap !== 'undefined' && traineeCountsMap[origProjectId]) {
-                        traineeCountsMap[newProjectId] = traineeCountsMap[origProjectId];
-                        delete traineeCountsMap[origProjectId];
-                    }
                     closeEditModal();
                     loadData(3, true, true, false);
                 }
@@ -6810,10 +6806,6 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     if (rmIdx !== -1) globalData.splice(rmIdx, 1);
                     if (typeof traineeCountsMap !== 'undefined') delete traineeCountsMap[projectId];
                     closeDeleteProjectModal();
-                    if (isRename && typeof traineeCountsMap !== 'undefined' && traineeCountsMap[origProjectId]) {
-                        traineeCountsMap[newProjectId] = traineeCountsMap[origProjectId];
-                        delete traineeCountsMap[origProjectId];
-                    }
                     closeEditModal();
                     closeProjectDetailModal();
                     refreshDashboardAfterEdit();
@@ -6823,6 +6815,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     alert('ไม่สามารถลบรายการได้: ' + (result.message || 'ไม่ทราบสาเหตุ'));
                 }
             } catch (error) {
+                console.error('deleteProject error:', error);
                 alert('ส่งคำขอลบข้อมูลไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
             } finally {
                 btn.innerText = origText;
@@ -6948,6 +6941,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     alert('เกิดข้อผิดพลาดในการบันทึก: ' + result.message);
                 }
             } catch (error) {
+                console.error('editProjectForm error:', error);
                 alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
             } finally {
                 btn.innerText = originalText;
@@ -7249,6 +7243,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     renderPaginatedView(); 
                 }
             } catch (error) {
+                console.error('updatePaymentStatus error:', error);
                 alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
                 overlay.classList.add('hidden');
                 renderPaginatedView(); 
@@ -7342,6 +7337,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     renderPaginatedView();
                 }
             } catch (error) {
+                console.error('updateOperationStatus error:', error);
                 alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
                 overlay.classList.add('hidden');
                 renderPaginatedView();
@@ -7404,6 +7400,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     renderPaginatedView();
                 }
             } catch (error) {
+                console.error('updateTrainingLevel error:', error);
                 alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
                 overlay.classList.add('hidden');
                 renderPaginatedView();

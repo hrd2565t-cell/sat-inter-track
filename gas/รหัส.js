@@ -409,6 +409,24 @@ function formatAuditCell(val, tz) {
   return String(val === null || val === undefined ? "" : val).trim();
 }
 
+function formatTimestampCell(val, tz) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, tz, "yyyy-MM-dd HH:mm:ss");
+  }
+  return String(val === null || val === undefined ? "" : val).trim();
+}
+
+function isSameTimestampCell(val, expectedStr, tz, sheetTz) {
+  const exp = String(expectedStr === null || expectedStr === undefined ? "" : expectedStr).trim();
+  if (!exp) return true;
+  const formatted = formatTimestampCell(val, tz);
+  if (!formatted || formatted === exp) return true;
+  if (val instanceof Date && sheetTz && sheetTz !== tz) {
+    if (formatTimestampCell(val, sheetTz) === exp) return true;
+  }
+  return false;
+}
+
 function computeProjectDiff(oldObj, newObj) {
   const diffs = [];
   TRACKED_AUDIT_FIELDS.forEach(f => {
@@ -2880,6 +2898,7 @@ function doPost(e) {
     const lastUpdatedColIdx = headers.indexOf("Last_Updated");
     const updatedByColIdx = headers.indexOf("Updated_By");
     const tz = Session.getScriptTimeZone();
+    const sheetTz = ss.getSpreadsheetTimeZone();
 
     // ตรวจสิทธิ์ รหัสซ้ำ และ Optimistic Conflict ทุกแถวแบบ Atomic ก่อนเขียนลงชีตแม้แต่แถวเดียว
     const forbiddenList = [];
@@ -2918,8 +2937,8 @@ function doPost(e) {
           renameErrors.push(`รหัสโครงการใหม่ "${cleanId}" มีอยู่ในระบบแล้ว ไม่สามารถบันทึกทับได้`);
         }
         if (!isBatch && !conflictInfo && item.expectedLastUpdated && lastUpdatedColIdx !== -1) {
-          const curLastUpd = formatAuditCell(values[origIdx][lastUpdatedColIdx], tz);
-          if (curLastUpd && curLastUpd !== String(item.expectedLastUpdated).trim()) {
+          if (!isSameTimestampCell(values[origIdx][lastUpdatedColIdx], item.expectedLastUpdated, tz, sheetTz)) {
+            const curLastUpd = formatTimestampCell(values[origIdx][lastUpdatedColIdx], tz);
             const curBy = updatedByColIdx !== -1 ? String(values[origIdx][updatedByColIdx] || "").trim() : "";
             conflictInfo = { id: origId, updatedBy: curBy, lastUpdated: curLastUpd };
           }
@@ -2933,8 +2952,8 @@ function doPost(e) {
               forbiddenList.push(`${cleanId} (ข้อมูลเดิมเป็นของ ${oldSub || oldMain})`);
             }
             if (!isBatch && !conflictInfo && item.expectedLastUpdated && lastUpdatedColIdx !== -1) {
-              const curLastUpd = formatAuditCell(values[i][lastUpdatedColIdx], tz);
-              if (curLastUpd && curLastUpd !== String(item.expectedLastUpdated).trim()) {
+              if (!isSameTimestampCell(values[i][lastUpdatedColIdx], item.expectedLastUpdated, tz, sheetTz)) {
+                const curLastUpd = formatTimestampCell(values[i][lastUpdatedColIdx], tz);
                 const curBy = updatedByColIdx !== -1 ? String(values[i][updatedByColIdx] || "").trim() : "";
                 conflictInfo = { id: cleanId, updatedBy: curBy, lastUpdated: curLastUpd };
               }
