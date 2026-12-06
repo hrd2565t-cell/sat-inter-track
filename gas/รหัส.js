@@ -902,14 +902,26 @@ function cascadeRestoreProjectTrainees(projectId) {
 
 // ======================== Personnel Analytics & History Engine (Phase 3B) ========================
 
-function inferTrainingLevelGas(savedLevel, subCategory, projectName) {
-  const saved = String(savedLevel || "").trim();
-  if (saved === "L1" || saved === "L2" || saved === "L3" || saved === "อื่นๆ") return saved;
-  const text = (String(subCategory || "") + " " + String(projectName || "")).toLowerCase();
-  if (/(?:level\s*3|\blv\.?\s*3\b|\bl3\b|ระดับ\s*3|ระดับสูง|ขั้นสูง|license\s*a\b|a-license|a license|\bcafc\b|\b3\s*ดาว)/i.test(text)) return "L3";
-  if (/(?:level\s*2|\blv\.?\s*2\b|\bl2\b|ระดับ\s*2|ระดับกลาง|ขั้นกลาง|license\s*b\b|b-license|b license|\b2\s*ดาว)/i.test(text)) return "L2";
-  if (/(?:level\s*1|\blv\.?\s*1\b|\bl1\b|ระดับ\s*1|ระดับต้น|ขั้นต้น|พื้นฐาน|เบื้องต้น|license\s*c\b|c-license|c license|\b1\s*ดาว)/i.test(text)) return "L1";
-  if (/(?:ผู้บริหาร|ceo|executive|toecs|world|camp|นานาชาติ|ผู้ตัดสิน|กรรมการ|เฉพาะทาง|อบรมหลักสูตร|พัฒนาศักยภาพ|สัมมนา|ประชุม|นิเทศ|ติดตาม)/i.test(text)) return "อื่นๆ";
+function normalizeTrainingLevelGas(val) {
+  const s = String(val || "").replace(/\s+/g, " ").trim();
+  if (!s || s === "-") return "";
+  if (/^l3$|^lv\.?\s*3$|^level\s*(?:3|iii)$|^ระดับ\s*l?3$|^ระดับสูง$/i.test(s)) return "L3";
+  if (/^l2$|^lv\.?\s*2$|^level\s*(?:2|ii)$|^ระดับ\s*l?2$|^ระดับกลาง$/i.test(s)) return "L2";
+  if (/^l1$|^lv\.?\s*1$|^level\s*(?:1|i)$|^ระดับ\s*l?1$|^ระดับพื้นฐาน$|^พื้นฐาน$|^ขั้นต้น$|^ระดับต้น$/i.test(s)) return "L1";
+  if (/^อื่น\s*ๆ(?:\s*\/\s*ผู้บริหาร)?$|^ระดับอื่น\s*ๆ$|^ผู้บริหาร$/i.test(s)) return "อื่นๆ";
+  return "";
+}
+
+function inferTrainingLevelGas(savedLevel, subCategory, projectName, projectActivity) {
+  const saved = normalizeTrainingLevelGas(savedLevel);
+  if (saved) return saved;
+  const s = `${projectName || ""} ${subCategory || ""} ${projectActivity || ""}`.trim();
+  const act = String(projectActivity || "").trim();
+  if (!s && !act) return "unassigned";
+  if (/\bl3\b|\blv\.?\s*3\b|level\s*(?:3\b|iii\b)|\bliii\b|(?:ระดับ|ขั้น|ชั้น)(?:ที่)?\s*3(?!\d)|ระดับสูง|ขั้นสูง|ชั้นสูง|license\s*a\b|\ba[\s-]*license\b|\bpro[\s-]*license\b|3\s*ดาว|\b3[\s-]*star\b|\bgrade\s*a\b/i.test(s)) return "L3";
+  if (/\bl2\b|\blv\.?\s*2\b|level\s*(?:2\b|ii\b)|\blii\b|(?:ระดับ|ขั้น|ชั้น)(?:ที่)?\s*2(?!\d)|ระดับกลาง|ขั้นกลาง|ชั้นกลาง|license\s*b\b|\bb[\s-]*license\b|2\s*ดาว|\b2[\s-]*star\b|\bgrade\s*b\b/i.test(s)) return "L2";
+  if (/\bl1\b|\blv\.?\s*1\b|level\s*(?:1\b|i\b)(?!\s*[iv])|(?:ระดับ|ขั้น|ชั้น)(?:ที่)?\s*1(?!\d)|ระดับพื้นฐาน|พื้นฐาน|ขั้นต้น|ระดับต้น|ชั้นต้น|เบื้องต้น|license\s*c\b|\bc[\s-]*license\b|\bt[\s-]*license\b|\bg[\s-]*license\b|1\s*ดาว|\b1[\s-]*star\b|\bintroductory\b|\bbeginner\b|\bfoundation\b/i.test(s)) return "L1";
+  if (act === "ส่งไปต่างประเทศ" || /ผู้บริหาร|บริหารจัดการ|ธรรมาภิบาล|ผู้นำกีฬา|toecs|olympic\s*academy|\bioa\b|สัมมนา|seminar|refresh(?:er)?|รีเฟรช|ทบทวน|ฟื้นฟู|นักจัดระดับ|classifier|วิทยาศาสตร์การกีฬา|\bworld\b/i.test(s)) return "อื่นๆ";
   return "unassigned";
 }
 
@@ -963,16 +975,17 @@ function loadProjectMetaMap(ss) {
     if (endVal instanceof Date) endVal = Utilities.formatDate(endVal, tz, "yyyy-MM-dd");
     else endVal = String(endVal || "").trim();
     const savedTLevel = tLevelIdx !== -1 ? String(values[r][tLevelIdx] || "").trim() : "";
+    const projActivity = actIdx !== -1 ? String(values[r][actIdx] || "").trim() : "";
 
     map[pid] = {
       projectId: pid,
       mainCategory: mainCat,
       subCategory: subCat,
-      projectActivity: actIdx !== -1 ? String(values[r][actIdx] || "").trim() : "",
+      projectActivity: projActivity,
       projectName: projName,
       startDate: startVal,
       endDate: endVal,
-      trainingLevel: inferTrainingLevelGas(savedTLevel, subCat, projName),
+      trainingLevel: inferTrainingLevelGas(savedTLevel, subCat, projName, projActivity),
       fiscalYear: getProjectFiscalYearGas(pid, startVal)
     };
   }
