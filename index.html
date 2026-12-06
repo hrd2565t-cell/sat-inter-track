@@ -5489,6 +5489,37 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             return ASSOC_TO_COORDINATOR[String(assocName || '').trim()] || '-';
         }
 
+        function getCoordinatorShortDisplay(fullCoordName) {
+            const clean = String(fullCoordName || '').trim();
+            if (!clean || clean === '-') return '-';
+            const nickMatch = clean.match(/\(([^()]+)\)\s*$/);
+            return nickMatch ? nickMatch[1].trim() : clean;
+        }
+
+        function getProjectCoordinatorTagInfo(item) {
+            if (!item) return { text: '-', title: '', cls: 'text-gray-400' };
+            if ((item.Main_Category || '').includes('สมาคมกีฬา')) {
+                const fullCoord = getCoordinatorForAssociation(item.Sub_Category);
+                if (fullCoord && fullCoord !== '-') {
+                    return {
+                        text: `👤 ผู้ประสานงาน: ${getCoordinatorShortDisplay(fullCoord)}`,
+                        title: `ผู้ประสานงาน: ${fullCoord}`,
+                        cls: 'text-indigo-700/80'
+                    };
+                }
+                return {
+                    text: '📌 รอจัดสรรผู้ประสานงาน',
+                    title: 'สมาคมนี้ยังไม่ได้ระบุผู้ประสานงาน',
+                    cls: 'text-amber-700'
+                };
+            }
+            return {
+                text: '🏢 ดำเนินการโดย กกท.',
+                title: 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย',
+                cls: 'text-blue-700/80'
+            };
+        }
+
         const UNASSIGNED_COORD_KEY = '__UNASSIGNED__';
         function getUnassignedAssociations() {
             return associations.filter(a => !ASSOC_TO_COORDINATOR[a]);
@@ -6338,7 +6369,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         </div>
                     </div>
                     <div class="flex flex-wrap justify-between items-center text-xs text-gray-500 border-t border-gray-100 pt-2 gap-2">
-                        <div>🕒 อัปเดตล่าสุด: <b>${escapeHtml(item.Last_Updated || '-')}</b> ${isLoggedIn() && item.Updated_By ? `• โดย <b>${escapeHtml(item.Updated_By)}</b>` : ''}</div>
+                        <div>🕒 อัปเดตล่าสุด: <b>${escapeHtml(item.Last_Updated || '-')}</b> ${isAdmin() && item.Updated_By ? `• โดย <b>${escapeHtml(item.Updated_By)}</b>` : ''}</div>
                         ${item.Evidence_File ? `<a href="${escapeHtml(item.Evidence_File)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 font-bold hover:underline">📄 เปิดไฟล์หลักฐานเดิม ↗</a>` : ''}
                     </div>
                 `;
@@ -7425,7 +7456,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }
             updateEditProjectIdPreview();
             const updEl = document.getElementById('editUpdatedByDisplay');
-            if (updEl) updEl.innerText = item.Updated_By ? `• แก้ไขล่าสุดโดย: ${item.Updated_By}` : '';
+            if (updEl) updEl.innerText = (isAdmin() && item.Updated_By) ? `• แก้ไขล่าสุดโดย: ${item.Updated_By}` : '';
 
             const mainCat = item.Main_Category || '';
             document.getElementById('editMainCategory').value = mainCat;
@@ -8777,8 +8808,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     paymentCellHtml = `<span class="inline-block px-2 py-1 text-xs rounded-full ${payClass}">${escapeHtml(item.Payment_Status || '-')}</span>`;
                 }
 
-                const updatedByHtml = (isLoggedIn() && item.Updated_By)
-                    ? `<div class="text-[10px] text-gray-400 font-sans mt-1 truncate max-w-[155px]" title="แก้ไขล่าสุดโดย: ${escapeHtml(item.Updated_By)}">👤 ${escapeHtml(item.Updated_By)}</div>`
+                const coordTag = getProjectCoordinatorTagInfo(item);
+                const updatedByHtml = isLoggedIn()
+                    ? `<div class="text-[10px] ${coordTag.cls} font-sans font-medium mt-1 truncate max-w-[165px]" title="${escapeHtml(coordTag.title)}">${escapeHtml(coordTag.text)}</div>`
                     : '';
 
                 let mobileStatusBlockHtml = '';
@@ -8828,7 +8860,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         <div class="text-right"><span class="text-gray-400">คงเหลือ:</span> <b class="${remaining < 0 ? 'text-red-600' : 'text-blue-700'}">${remaining.toLocaleString()} ฿</b></div>
                     </div>
                     ${mobileStatusBlockHtml}
-                    ${(loggedInUser && item.Updated_By) ? `<div class="text-[11px] text-gray-400 truncate">👤 อัปเดตล่าสุดโดย: ${escapeHtml(item.Updated_By)}</div>` : ''}
+                    ${loggedInUser ? `<div class="text-[11px] ${coordTag.cls} font-medium truncate" title="${escapeHtml(coordTag.title)}">${escapeHtml(coordTag.text)}</div>` : ''}
                     ${loggedInUser ? `<button type="button" onclick="openTraineesModal('${safeId}')" class="w-full min-h-[38px] px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition no-print">👥 รายชื่อผู้ผ่านการอบรม${trCountBadge}</button>` : ''}
                     <div class="grid ${canEditRow ? 'grid-cols-4' : 'grid-cols-1'} gap-1.5 pt-1.5 border-t border-gray-100 no-print">
                         <button type="button" onclick="openProjectDetailModal('${safeId}')" class="min-h-[42px] px-1.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition">👁️ ดู</button>
