@@ -6,6 +6,8 @@ const USERS_SHEET_NAME = "Users";
 const SESSIONS_SHEET_NAME = "Sessions";
 const AUDIT_SHEET_NAME = "Audit_Log";
 const DELETED_SHEET_NAME = "Deleted_Projects";
+const MASTER_CONFIG_SHEET_NAME = "Master_Config";
+const MASTER_CONFIG_HEADERS = ["Key", "Value_JSON", "Last_Updated", "Updated_By"];
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ชั่วโมง (สำหรับเครื่องส่วนกลาง)
 const REMEMBER_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 วัน (จดจำการเข้าสู่ระบบ)
 const SLIDING_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000; // ต่ออายุอัตโนมัติเมื่อเหลือ < 60 วัน
@@ -1483,11 +1485,12 @@ function doGet(e) {
     }
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const masterConfig = loadMasterConfigCore(ss);
     const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
     const data = sheet.getDataRange().getValues();
 
     if (data.length === 0 || String(data[0][0] || "").trim() === "") {
-      return createJsonResponse({ status: 'success', data: [] });
+      return createJsonResponse({ status: 'success', data: [], masterConfig: masterConfig });
     }
 
     const headers = data.shift();
@@ -1510,7 +1513,7 @@ function doGet(e) {
         return obj;
       });
 
-    const jsonOut = JSON.stringify({ status: 'success', data: result });
+    const jsonOut = JSON.stringify({ status: 'success', data: result, masterConfig: masterConfig });
     writeCachedDataJson(jsonOut);
     return ContentService
       .createTextOutput(jsonOut)
@@ -1694,6 +1697,294 @@ function fixBuddhistEraDatesCore(ss, actorUser) {
     message: fixedRows > 0
       ? `แปลงปี พ.ศ. → ค.ศ. ใน Google Sheet เรียบร้อยแล้ว ${fixedRows} โครงการ (${fixedCells} ช่อง)`
       : 'ไม่พบวันที่ปี พ.ศ. ที่ต้องแปลงแล้ว'
+  };
+}
+
+// ======================== Master Data Config (Master_Config Sheet) ========================
+
+function ensureMasterConfigSheet(ss) {
+  let sheet = ss.getSheetByName(MASTER_CONFIG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(MASTER_CONFIG_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, MASTER_CONFIG_HEADERS.length).setValues([MASTER_CONFIG_HEADERS]);
+    sheet.getRange(1, 1, 1, MASTER_CONFIG_HEADERS.length).setFontWeight("bold").setBackground("#e0e7ff");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function loadMasterConfigCore(ss) {
+  const result = {
+    associations: null,
+    coordinatorsMap: null,
+    fiscalYears: null,
+    lastUpdated: "",
+    updatedBy: ""
+  };
+  if (!ss) return result;
+  const sheet = ss.getSheetByName(MASTER_CONFIG_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() <= 1) return result;
+
+  const tz = Session.getScriptTimeZone();
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const keyIdx = headers.indexOf("Key");
+  const valIdx = headers.indexOf("Value_JSON");
+  const updIdx = headers.indexOf("Last_Updated");
+  const byIdx = headers.indexOf("Updated_By");
+  if (keyIdx === -1 || valIdx === -1) return result;
+
+  for (let r = 1; r < values.length; r++) {
+    const key = String(values[r][keyIdx] || "").trim();
+    const rawJson = String(values[r][valIdx] || "").trim();
+    if (!key || !rawJson) continue;
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (key === "associations" && Array.isArray(parsed)) {
+        const cleanAssocs = Array.from(new Set(parsed.map(v => String(v || "").replace(/\s+/g, " ").trim()).filter(Boolean)));
+        if (cleanAssocs.length > 0) result.associations = cleanAssocs;
+      } else if (key === "coordinatorsMap" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        result.coordinatorsMap = parsed;
+      } else if (key === "fiscalYears" && Array.isArray(parsed)) {
+        const cleanYears = Array.from(new Set(parsed.map(v => String(v || "").trim()).filter(y => /^25\d{2}$/.test(y)))).sort();
+        if (cleanYears.length > 0) result.fiscalYears = cleanYears;
+      }
+      if (updIdx !== -1 && values[r][updIdx] !== "") {
+        const rowUpd = formatTimestampCell(values[r][updIdx], tz);
+        if (rowUpd && (!result.lastUpdated || rowUpd > result.lastUpdated)) {
+          result.lastUpdated = rowUpd;
+          if (byIdx !== -1) result.updatedBy = String(values[r][byIdx] || "").trim();
+        }
+      }
+    } catch (e) {}
+  }
+  return result;
+}
+
+function renameAssocSubColumnByMap(sheet, renameMap, nowStr, actorLabel) {
+  if (!sheet || sheet.getLastRow() <= 1) return 0;
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const mainIdx = headers.indexOf("Main_Category");
+  const subIdx = headers.indexOf("Sub_Category");
+  const lastUpdIdx = headers.indexOf("Last_Updated");
+  const updByIdx = headers.indexOf("Updated_By");
+  if (mainIdx === -1 || subIdx === -1) return 0;
+
+  let changedCount = 0;
+  for (let r = 1; r < values.length; r++) {
+    const mainVal = String(values[r][mainIdx] || "").trim();
+    if (!mainVal.includes("สมาคมกีฬา")) continue;
+    const rawSub = String(values[r][subIdx] || "").trim();
+    if (rawSub && Object.prototype.hasOwnProperty.call(renameMap, rawSub)) {
+      const nextSub = renameMap[rawSub];
+      if (nextSub && nextSub !== rawSub) {
+        sheet.getRange(r + 1, subIdx + 1).setValue(nextSub);
+        if (lastUpdIdx !== -1 && nowStr) sheet.getRange(r + 1, lastUpdIdx + 1).setValue(nowStr);
+        if (updByIdx !== -1 && actorLabel) sheet.getRange(r + 1, updByIdx + 1).setValue(actorLabel);
+        changedCount++;
+      }
+    }
+  }
+  return changedCount;
+}
+
+function cascadeAssociationRenamesInSpreadsheet(ss, renamePairs, nowStr, actorLabel) {
+  const renameMap = {};
+  (Array.isArray(renamePairs) ? renamePairs : []).forEach(pair => {
+    if (!pair || typeof pair !== "object") return;
+    const fromName = String(pair.from || "").replace(/\s+/g, " ").trim();
+    const toName = String(pair.to || "").replace(/\s+/g, " ").trim();
+    if (fromName && toName && fromName !== toName) {
+      renameMap[fromName] = toName;
+    }
+  });
+  const renameKeys = Object.keys(renameMap);
+  if (renameKeys.length === 0) {
+    return { updatedDataRows: 0, updatedDeletedRows: 0, updatedUserRows: 0 };
+  }
+
+  const dataSheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  const updatedDataRows = renameAssocSubColumnByMap(dataSheet, renameMap, nowStr, actorLabel);
+
+  const deletedSheet = ss.getSheetByName(DELETED_SHEET_NAME);
+  const updatedDeletedRows = renameAssocSubColumnByMap(deletedSheet, renameMap, "", "");
+
+  let updatedUserRows = 0;
+  const usersSheet = ss.getSheetByName(USERS_SHEET_NAME);
+  if (usersSheet && usersSheet.getLastRow() > 1) {
+    const uValues = usersSheet.getDataRange().getValues();
+    const uHeaders = uValues[0].map(h => String(h || "").trim());
+    const allowedIdx = uHeaders.indexOf("Allowed_Associations");
+    if (allowedIdx !== -1) {
+      for (let r = 1; r < uValues.length; r++) {
+        const rawCell = String(uValues[r][allowedIdx] || "").trim();
+        if (!rawCell || rawCell === "ALL") continue;
+        let origList = [];
+        if (rawCell.charAt(0) === "[") {
+          try {
+            const parsed = JSON.parse(rawCell);
+            if (Array.isArray(parsed)) origList = parsed.map(v => String(v || "").trim()).filter(Boolean);
+          } catch (e) {}
+        }
+        if (origList.length === 0) {
+          origList = rawCell.split(/\r?\n|\|/).map(v => v.trim()).filter(Boolean);
+        }
+        const nextList = Array.from(new Set(origList.map(v => renameMap[v] || v).filter(Boolean)));
+        if (origList.length !== nextList.length || origList.some((v, idx) => v !== nextList[idx])) {
+          usersSheet.getRange(r + 1, allowedIdx + 1).setValue(JSON.stringify(nextList));
+          updatedUserRows++;
+        }
+      }
+    }
+  }
+
+  return {
+    updatedDataRows: updatedDataRows,
+    updatedDeletedRows: updatedDeletedRows,
+    updatedUserRows: updatedUserRows
+  };
+}
+
+function saveMasterConfigCore(ss, cfg, actorUser) {
+  if (!cfg || typeof cfg !== "object") {
+    return { status: 'error', message: 'ไม่พบข้อมูล Master Data สำหรับบันทึก' };
+  }
+
+  // 1. Validate & normalize associations
+  const rawAssocs = Array.isArray(cfg.associations) ? cfg.associations : [];
+  const cleanAssocs = Array.from(new Set(
+    rawAssocs.map(v => String(v || "").replace(/\s+/g, " ").trim()).filter(Boolean)
+  )).sort((a, b) => a.localeCompare(b, 'th'));
+
+  if (cleanAssocs.length === 0) {
+    return { status: 'error', message: 'ต้องมีรายชื่อสมาคมกีฬาฯ อย่างน้อย 1 สมาคม' };
+  }
+  const assocSet = new Set(cleanAssocs);
+
+  // 2. Validate & normalize coordinatorsMap (1 association -> at most 1 coordinator)
+  const rawCoordMap = (cfg.coordinatorsMap && typeof cfg.coordinatorsMap === "object" && !Array.isArray(cfg.coordinatorsMap))
+    ? cfg.coordinatorsMap
+    : null;
+  if (!rawCoordMap) {
+    return { status: 'error', message: 'รูปแบบข้อมูลผู้ประสานงานไม่ถูกต้อง' };
+  }
+
+  const assignedOwners = {};
+  const duplicateOwners = [];
+  const cleanCoordMap = {};
+  Object.keys(rawCoordMap).forEach(rawCoordName => {
+    const coordName = String(rawCoordName || "").replace(/\s+/g, " ").trim();
+    if (!coordName) return;
+    const rawList = Array.isArray(rawCoordMap[rawCoordName]) ? rawCoordMap[rawCoordName] : [];
+    const list = [];
+    const seenLocal = new Set();
+    rawList.forEach(rawAssoc => {
+      const assocName = String(rawAssoc || "").replace(/\s+/g, " ").trim();
+      if (!assocName || !assocSet.has(assocName) || seenLocal.has(assocName)) return;
+      seenLocal.add(assocName);
+      if (Object.prototype.hasOwnProperty.call(assignedOwners, assocName)) {
+        duplicateOwners.push(`${assocName} (${assignedOwners[assocName]} / ${coordName})`);
+      } else {
+        assignedOwners[assocName] = coordName;
+        list.push(assocName);
+      }
+    });
+    cleanCoordMap[coordName] = list;
+  });
+
+  if (duplicateOwners.length > 0) {
+    return { status: 'error', message: `พบสมาคมถูกกำหนดให้ผู้ประสานงานมากกว่า 1 ท่าน: ${duplicateOwners.slice(0, 3).join(', ')}` };
+  }
+
+  // 3. Validate & normalize fiscalYears
+  const rawYears = Array.isArray(cfg.fiscalYears) ? cfg.fiscalYears : [];
+  const cleanYears = Array.from(new Set(
+    rawYears.map(y => String(y || "").trim()).filter(Boolean)
+  ));
+  const invalidYears = cleanYears.filter(y => !/^25\d{2}$/.test(y) || Number(y) < 2565 || Number(y) > 2599);
+  if (invalidYears.length > 0) {
+    return { status: 'error', message: `ปีงบประมาณไม่ถูกต้อง (ต้องเป็น พ.ศ. 2565–2599): ${invalidYears.join(', ')}` };
+  }
+  if (cleanYears.length === 0) {
+    return { status: 'error', message: 'ต้องมีปีงบประมาณที่รองรับอย่างน้อย 1 ปี' };
+  }
+  cleanYears.sort();
+
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const username = actorUser ? actorUser.username : "system";
+  const displayName = actorUser ? actorUser.displayName : "System";
+  const role = actorUser ? actorUser.role : "ADMIN";
+  const actorLabel = `${displayName} (${username})`;
+
+  const sheet = ensureMasterConfigSheet(ss);
+  const rowsToSave = [
+    ["associations", JSON.stringify(cleanAssocs), nowStr, actorLabel],
+    ["coordinatorsMap", JSON.stringify(cleanCoordMap), nowStr, actorLabel],
+    ["fiscalYears", JSON.stringify(cleanYears), nowStr, actorLabel]
+  ];
+
+  const existing = sheet.getDataRange().getValues();
+  const headers = existing[0].map(h => String(h || "").trim());
+  const keyColIdx = headers.indexOf("Key");
+  const keyToRow = {};
+  for (let r = 1; r < existing.length; r++) {
+    const k = keyColIdx !== -1 ? String(existing[r][keyColIdx] || "").trim() : "";
+    if (k) keyToRow[k] = r + 1;
+  }
+
+  rowsToSave.forEach(rowArr => {
+    const k = rowArr[0];
+    if (keyToRow[k]) {
+      sheet.getRange(keyToRow[k], 1, 1, MASTER_CONFIG_HEADERS.length).setValues([rowArr]);
+    } else {
+      sheet.appendRow(rowArr);
+    }
+  });
+  sheet.getRange(2, 1, Math.max(sheet.getLastRow() - 1, 1), 2).setNumberFormat("@");
+
+  let cascadeSummary = { updatedDataRows: 0, updatedDeletedRows: 0, updatedUserRows: 0 };
+  if (Array.isArray(cfg.renamePairs) && cfg.renamePairs.length > 0) {
+    cascadeSummary = cascadeAssociationRenamesInSpreadsheet(ss, cfg.renamePairs, nowStr, actorLabel);
+  }
+
+  const coordCount = Object.keys(cleanCoordMap).length;
+  const unassignedCount = cleanAssocs.filter(a => !assignedOwners[a]).length;
+  const cascadeParts = [];
+  if (cascadeSummary.updatedDataRows > 0) cascadeParts.push(`Data ${cascadeSummary.updatedDataRows} แถว`);
+  if (cascadeSummary.updatedDeletedRows > 0) cascadeParts.push(`Deleted_Projects ${cascadeSummary.updatedDeletedRows} แถว`);
+  if (cascadeSummary.updatedUserRows > 0) cascadeParts.push(`Users ${cascadeSummary.updatedUserRows} บัญชี`);
+  const cascadeNote = cascadeParts.length > 0 ? ` | อัปเดตชื่อโครงการเดิม: ${cascadeParts.join(', ')}` : '';
+
+  appendAuditLogs(ss, [{
+    timestamp: nowStr,
+    username: username,
+    displayName: displayName,
+    role: role,
+    action: "UPDATE_MASTER_CONFIG",
+    projectId: "SYSTEM",
+    mainCategory: "ระบบกลาง",
+    subCategory: "ตั้งค่า Master Data",
+    changedFields: `บันทึก Master Data: ${cleanAssocs.length} สมาคม (รอจัดสรร ${unassignedCount}), ผู้ประสานงาน ${coordCount} ท่าน, ปีงบ [${cleanYears.join(', ')}]${cascadeNote}`
+  }]);
+
+  SpreadsheetApp.flush();
+  invalidateDataCache();
+
+  return {
+    status: 'success',
+    message: `บันทึกข้อมูล Master Data เรียบร้อยแล้ว (${cleanAssocs.length} สมาคม, ผู้ประสานงาน ${coordCount} ท่าน, ${cleanYears.length} ปีงบประมาณ)${cascadeNote}`,
+    masterConfig: {
+      associations: cleanAssocs,
+      coordinatorsMap: cleanCoordMap,
+      fiscalYears: cleanYears,
+      lastUpdated: nowStr,
+      updatedBy: actorLabel
+    },
+    cascadeSummary: cascadeSummary
   };
 }
 
@@ -2906,6 +3197,22 @@ function doPost(e) {
       });
     }
 
+    // 7.14c บันทึกการตั้งค่า Master Data (saveMasterConfig — ADMIN เท่านั้น)
+    if (action === "saveMasterConfig") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนแก้ไขข้อมูล Master Data' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่สามารถแก้ไข Master Data ได้' });
+      }
+      return withWriteLock(() => {
+        const cfgPayload = (payload && payload.config && typeof payload.config === "object") ? payload.config : payload;
+        const result = saveMasterConfigCore(ss, cfgPayload, user);
+        return createJsonResponse(result);
+      });
+    }
+
     // 7.15 สถิติและทะเบียนประวัติบุคลากรกีฬา + หน้าใหม่ vs เดิม (getPersonnelAnalytics — Read-Only + PDPA)
     if (action === "getPersonnelAnalytics") {
       const user = verifyToken(ss, payload && payload.token);
@@ -2941,6 +3248,10 @@ function doPost(e) {
 
       const projectMetaMap = loadProjectMetaMap(ss);
       const allRecords = loadAllTraineeRecords(ss, projectMetaMap);
+      const masterCfg = loadMasterConfigCore(ss);
+      const supportedYears = (masterCfg && Array.isArray(masterCfg.fiscalYears) && masterCfg.fiscalYears.length > 0)
+        ? masterCfg.fiscalYears
+        : ["2569", "2570", "2571"];
       const scopeFilterFn = (user.role === "ADMIN" || user.role === "EXECUTIVE")
         ? (() => true)
         : ((r) => canUserAccessScope(user, r.mainCategory, r.subCategory));
@@ -2954,7 +3265,7 @@ function doPost(e) {
         statusFilter: filters.statusFilter,
         searchQuery: filters.searchQuery,
         searchCitizenHash: searchCidHash,
-        supportedYears: ["2569", "2570", "2571"]
+        supportedYears: supportedYears
       });
 
       const outObj = {
