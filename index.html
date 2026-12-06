@@ -911,6 +911,32 @@
         </div>
     </div>
 
+    <!-- Data Quality Guard Modal (ตรวจสุขภาพข้อมูลวันที่ & ปีงบประมาณ) -->
+    <div id="dataQualityModal" onclick="if(event.target.id === 'dataQualityModal') closeDataQualityModal()" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-[1010] flex items-center justify-center hidden print:hidden p-3 sm:p-4">
+        <div id="dataQualityModalContent" class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col transform transition-all scale-95 opacity-0 duration-200 overflow-hidden">
+            <div class="bg-gradient-to-r from-amber-800 via-orange-700 to-rose-700 text-white px-5 py-4 flex justify-between items-center border-b-4 border-yellow-400">
+                <div>
+                    <h3 class="text-base sm:text-lg font-bold flex items-center gap-2">🩺 ตรวจสุขภาพข้อมูลโครงการ (Data Quality Guard)</h3>
+                    <p id="dataQualitySubtitle" class="text-xs text-amber-100 mt-0.5">ตรวจสอบวันที่ปี พ.ศ. วันสิ้นสุดย้อนหลัง และรหัสโครงการที่ไม่ตรงปีงบประมาณ</p>
+                </div>
+                <button type="button" onclick="closeDataQualityModal()" class="text-white/80 hover:text-white text-2xl font-bold leading-none px-2 py-1 rounded-lg hover:bg-white/10 transition shrink-0">&times;</button>
+            </div>
+            <div class="px-4 sm:px-5 pt-3 bg-gray-50 border-b border-gray-200 flex gap-2 overflow-x-auto">
+                <button type="button" id="btn-dq-tab-buddhist" onclick="switchDataQualityTab('buddhist')" class="pb-2.5 px-2 border-b-2 border-amber-700 text-amber-900 font-bold text-xs sm:text-sm whitespace-nowrap transition">📅 ปี พ.ศ. ในวันที่ (<span id="dqCountBuddhist">0</span>)</button>
+                <button type="button" id="btn-dq-tab-inverted" onclick="switchDataQualityTab('inverted')" class="pb-2.5 px-2 border-b-2 border-transparent text-gray-500 hover:text-rose-700 font-semibold text-xs sm:text-sm whitespace-nowrap transition">⚠️ วันสิ้นสุดก่อนวันเริ่ม (<span id="dqCountInverted">0</span>)</button>
+                <button type="button" id="btn-dq-tab-fyMismatch" onclick="switchDataQualityTab('fyMismatch')" class="pb-2.5 px-2 border-b-2 border-transparent text-gray-500 hover:text-blue-800 font-semibold text-xs sm:text-sm whitespace-nowrap transition">📆 ปีงบฯ ไม่ตรงวันเริ่ม (<span id="dqCountFy">0</span>)</button>
+            </div>
+            <div id="dqFixBuddhistBar" class="hidden px-4 sm:px-5 py-3 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                <div class="text-amber-950 font-medium">พบโครงการที่กรอกวันที่เป็นปี พ.ศ. — สามารถกดแปลงเป็นปี ค.ศ. (เช่น 2569 → 2026) ลง Google Sheet ได้ทันที</div>
+                <button type="button" id="btnRunFixBuddhistDates" onclick="runFixBuddhistDatesFromUI()" class="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold shadow-xs transition whitespace-nowrap shrink-0">✨ แปลง พ.ศ. → ค.ศ. อัตโนมัติใน Google Sheet</button>
+            </div>
+            <div id="dataQualityModalBody" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-2.5 text-sm bg-slate-50/40"></div>
+            <div class="px-5 py-3 bg-gray-50 border-t border-gray-200 flex justify-end">
+                <button type="button" onclick="closeDataQualityModal()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl text-xs sm:text-sm font-bold transition">ปิด</button>
+            </div>
+        </div>
+    </div>
+
     <main class="max-w-7xl mx-auto p-3 sm:p-4 md:p-6 space-y-5 md:space-y-6 relative z-10">
 
         <!-- 🌟 แถบชวนติดตั้งแอป SRTD (แสดงเฉพาะบนมือถือ/แท็บเล็ต เมื่อยังไม่ได้เปิดผ่านโหมด App) 🌟 -->
@@ -2510,6 +2536,28 @@
             if (!s || s === '-') return '';
             const match = s.match(/^(\d{4}-\d{2}-\d{2})/);
             return match ? match[1] : '';
+        }
+
+        function normalizeDateToAD(val) {
+            const s = String(val || '').trim();
+            if (!s || s === '-') return s;
+            const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (isoMatch) {
+                let y = parseInt(isoMatch[1], 10);
+                const m = isoMatch[2].padStart(2, '0');
+                const d = isoMatch[3].padStart(2, '0');
+                if (y >= 2400 && y <= 2700) y -= 543;
+                return `${y}-${m}-${d}`;
+            }
+            const slashMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+            if (slashMatch) {
+                let y = parseInt(slashMatch[3], 10);
+                const m = slashMatch[2].padStart(2, '0');
+                const d = slashMatch[1].padStart(2, '0');
+                if (y >= 2400 && y <= 2700) y -= 543;
+                return `${y}-${m}-${d}`;
+            }
+            return s;
         }
 
         // แปลงวันที่แบบ Local Time ป้องกันปัญหาคลาดเคลื่อนจาก Timezone
@@ -4208,6 +4256,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (typeof personnelAnalyticsCache !== 'undefined') personnelAnalyticsCache = null;
             if (typeof closeTraineesModal === 'function') closeTraineesModal();
             if (typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
+            if (typeof closeDataQualityModal === 'function') closeDataQualityModal();
             auditLogsCache = [];
             usersCache = [];
             updateAuthUI();
@@ -4292,7 +4341,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             if (action === 'UPDATE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">✏️ แก้ไข</span>`;
             if (action === 'DELETE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">🗑️ ลบรายการ</span>`;
             if (action === 'RESTORE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">♻️ กู้คืนรายการ</span>`;
-            if (action === 'MIGRATE_ASSOCIATIONS') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">🏷️ อัปเดต 93 สมาคม</span>`;
+            if (action === 'MIGRATE_ASSOCIATIONS') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">🏷️ อัปเดตชื่อสมาคม</span>`;
+            if (action === 'FIX_BUDDHIST_DATES') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800">🩺 แปลงวันที่ พ.ศ.→ค.ศ.</span>`;
             if (action === 'IMPORT_TRAINEES') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">👥 นำเข้ารายชื่อ</span>`;
             if (action === 'CREATE_TRAINEE' || action === 'UPDATE_TRAINEE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-cyan-100 text-cyan-800">👤 รายชื่อบุคคล</span>`;
             if (action === 'DELETE_TRAINEE') return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">🗑️ ลบรายชื่อ</span>`;
@@ -4759,6 +4809,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 const persM = document.getElementById('personnelDetailModal');
                 if (persM && !persM.classList.contains('hidden') && typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
                 if (!document.getElementById('inactiveAssocsModal').classList.contains('hidden')) closeInactiveAssocsModal();
+                const dqM = document.getElementById('dataQualityModal');
+                if (dqM && !dqM.classList.contains('hidden') && typeof closeDataQualityModal === 'function') closeDataQualityModal();
                 const iosM = document.getElementById('iosInstallModal');
                 if (iosM && !iosM.classList.contains('hidden')) closeIosInstallModal();
                 const moreM = document.getElementById('mobileMoreSheet');
@@ -5364,6 +5416,14 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 if (unassignedTierItems.length > 0) {
                     pills.push(`<button type="button" onclick="handleAlertFilterClick('unassigned_tier', 'รอระบุระดับหลักสูตร (L1–L3)')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition shadow-xs">⚠️ รอระบุระดับหลักสูตร: ${unassignedTierItems.length}</button>`);
                 }
+                const dq = computeDataQualityIssues(list);
+                const urgentDateErrs = dq.buddhistDates.length + dq.invertedDates.length;
+                if (urgentDateErrs > 0) {
+                    const initTab = dq.buddhistDates.length > 0 ? 'buddhist' : 'inverted';
+                    pills.push(`<button type="button" onclick="openDataQualityModal('${initTab}')" class="px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-xs font-bold transition shadow-xs">🩺 ตรวจพบวันที่ผิดรูปแบบ: ${urgentDateErrs} รายการ →</button>`);
+                } else if (dq.fyMismatch.length > 0) {
+                    pills.push(`<button type="button" onclick="openDataQualityModal('fyMismatch')" class="px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-bold transition shadow-xs">🩺 ตรวจสุขภาพข้อมูล (ปีงบไม่ตรงวันเริ่ม: ${dq.fyMismatch.length})</button>`);
+                }
                 if (pills.length > 0) {
                     alertsPills.innerHTML = pills.join('');
                     alertsBar.classList.remove('hidden');
@@ -5383,6 +5443,222 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
             applyTableSearch();
             document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // ======================== Data Quality Guard (Phase 4 Step 1) ========================
+        let activeDataQualityTab = 'buddhist';
+
+        function computeDataQualityIssues(dataset) {
+            const buddhistDates = [];
+            const invertedDates = [];
+            const fyMismatch = [];
+
+            (Array.isArray(dataset) ? dataset : []).forEach(item => {
+                const startIso = formatDateForInput(item.Start_Date);
+                const endIso = formatDateForInput(item.End_Date);
+                const startY = startIso ? parseInt(startIso.slice(0, 4), 10) : 0;
+                const endY = endIso ? parseInt(endIso.slice(0, 4), 10) : 0;
+                const isBuddhistStart = startY >= 2400 && startY <= 2700;
+                const isBuddhistEnd = endY >= 2400 && endY <= 2700;
+
+                if (isBuddhistStart || isBuddhistEnd) {
+                    buddhistDates.push({
+                        item,
+                        startIso: startIso || '-',
+                        endIso: endIso || '-',
+                        fixedStart: isBuddhistStart ? normalizeDateToAD(startIso) : (startIso || '-'),
+                        fixedEnd: isBuddhistEnd ? normalizeDateToAD(endIso) : (endIso || '-')
+                    });
+                } else if (startIso && endIso && endIso < startIso) {
+                    invertedDates.push({ item, startIso, endIso });
+                }
+
+                if (startIso && !isBuddhistStart && typeof getFiscalYearFromProjectId === 'function' && typeof getThaiFiscalYearFromDateStr === 'function') {
+                    const idFy = getFiscalYearFromProjectId(item.ID);
+                    const dateFy = getThaiFiscalYearFromDateStr(startIso);
+                    if (idFy && dateFy && idFy !== dateFy) {
+                        fyMismatch.push({ item, startIso, idFy, dateFy });
+                    }
+                }
+            });
+
+            return { buddhistDates, invertedDates, fyMismatch };
+        }
+
+        function openDataQualityModal(initialTab = 'buddhist') {
+            if (!isLoggedIn()) { openLoginModal(); return; }
+            activeDataQualityTab = ['buddhist', 'inverted', 'fyMismatch'].includes(initialTab) ? initialTab : 'buddhist';
+            renderDataQualityModalBody();
+            const modal = document.getElementById('dataQualityModal');
+            const content = document.getElementById('dataQualityModalContent');
+            if (!modal || !content) return;
+            modal.classList.remove('hidden');
+            setTimeout(() => content.classList.remove('scale-95', 'opacity-0'), 10);
+        }
+
+        function closeDataQualityModal() {
+            const modal = document.getElementById('dataQualityModal');
+            const content = document.getElementById('dataQualityModalContent');
+            if (!modal || modal.classList.contains('hidden')) return;
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => modal.classList.add('hidden'), 200);
+        }
+
+        function switchDataQualityTab(tabKey) {
+            if (!['buddhist', 'inverted', 'fyMismatch'].includes(tabKey)) return;
+            activeDataQualityTab = tabKey;
+            renderDataQualityModalBody();
+        }
+
+        function renderDataQualityModalBody() {
+            const scoped = getAccessibleData(globalData);
+            const dq = computeDataQualityIssues(scoped);
+            const cBud = document.getElementById('dqCountBuddhist');
+            const cInv = document.getElementById('dqCountInverted');
+            const cFy = document.getElementById('dqCountFy');
+            if (cBud) cBud.innerText = dq.buddhistDates.length;
+            if (cInv) cInv.innerText = dq.invertedDates.length;
+            if (cFy) cFy.innerText = dq.fyMismatch.length;
+
+            if (activeDataQualityTab === 'buddhist' && dq.buddhistDates.length === 0) {
+                if (dq.invertedDates.length > 0) activeDataQualityTab = 'inverted';
+                else if (dq.fyMismatch.length > 0) activeDataQualityTab = 'fyMismatch';
+            }
+
+            ['buddhist', 'inverted', 'fyMismatch'].forEach(k => {
+                const btn = document.getElementById(`btn-dq-tab-${k}`);
+                if (!btn) return;
+                btn.className = k === activeDataQualityTab
+                    ? 'pb-2.5 px-2 border-b-2 border-amber-700 text-amber-900 font-bold text-xs sm:text-sm whitespace-nowrap transition'
+                    : 'pb-2.5 px-2 border-b-2 border-transparent text-gray-500 hover:text-amber-800 font-semibold text-xs sm:text-sm whitespace-nowrap transition';
+            });
+
+            const fixBar = document.getElementById('dqFixBuddhistBar');
+            if (fixBar) {
+                fixBar.classList.toggle('hidden', !(activeDataQualityTab === 'buddhist' && dq.buddhistDates.length > 0 && isAdmin()));
+            }
+
+            const body = document.getElementById('dataQualityModalBody');
+            if (!body) return;
+
+            const renderEmpty = msg => `<div class="bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-500 font-medium">✅ ${msg}</div>`;
+
+            if (activeDataQualityTab === 'buddhist') {
+                if (dq.buddhistDates.length === 0) {
+                    body.innerHTML = renderEmpty('ไม่พบโครงการที่กรอกวันที่เป็นปี พ.ศ. ในขอบเขตข้อมูลของคุณ');
+                    return;
+                }
+                body.innerHTML = dq.buddhistDates.map((entry, idx) => {
+                    const it = entry.item;
+                    const safeId = escapeJsString(it.ID);
+                    const canEdit = canUserEditItem(it);
+                    return `<div class="bg-white border border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-bold text-gray-400">#${idx + 1}</span>
+                                <span class="font-mono text-xs font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded">${escapeHtml(it.ID)}</span>
+                                ${getFiscalYearBadgeHtml(it)}
+                                <span class="text-xs font-semibold text-gray-800 truncate">${escapeHtml(it.Sub_Category || it.Main_Category || '-')}</span>
+                            </div>
+                            <div class="text-xs text-gray-600">
+                                เดิม: <span class="font-mono text-rose-700 font-bold">${escapeHtml(entry.startIso)} → ${escapeHtml(entry.endIso)}</span>
+                                <span class="mx-1.5 text-gray-400">|</span>
+                                แปลงเป็น ค.ศ.: <span class="font-mono text-emerald-700 font-bold">${escapeHtml(entry.fixedStart)} → ${escapeHtml(entry.fixedEnd)}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${canEdit ? `<button type="button" onclick="closeDataQualityModal(); openEditModal('${safeId}');" class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition whitespace-nowrap">✏️ แก้ไข</button>` : ''}
+                        </div>
+                    </div>`;
+                }).join('');
+            } else if (activeDataQualityTab === 'inverted') {
+                if (dq.invertedDates.length === 0) {
+                    body.innerHTML = renderEmpty('ไม่พบโครงการที่วันสิ้นสุดน้อยกว่าวันเริ่มต้น');
+                    return;
+                }
+                body.innerHTML = dq.invertedDates.map((entry, idx) => {
+                    const it = entry.item;
+                    const safeId = escapeJsString(it.ID);
+                    const canEdit = canUserEditItem(it);
+                    return `<div class="bg-white border border-rose-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-bold text-gray-400">#${idx + 1}</span>
+                                <span class="font-mono text-xs font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded">${escapeHtml(it.ID)}</span>
+                                ${getFiscalYearBadgeHtml(it)}
+                                <span class="text-xs font-semibold text-gray-800 truncate">${escapeHtml(it.Sub_Category || it.Main_Category || '-')}</span>
+                            </div>
+                            <div class="text-xs text-rose-700 font-semibold font-mono">
+                                วันเริ่มต้น ${escapeHtml(entry.startIso)} &gt; วันสิ้นสุด ${escapeHtml(entry.endIso)}
+                            </div>
+                            ${it.Project_Name && it.Project_Name !== '-' ? `<div class="text-xs text-gray-500 truncate">${escapeHtml(it.Project_Name)}</div>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${canEdit ? `<button type="button" onclick="closeDataQualityModal(); openEditModal('${safeId}');" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition whitespace-nowrap">✏️ แก้ไขวันที่</button>` : '<span class="text-xs text-gray-400">นอกสิทธิ์แก้ไข</span>'}
+                        </div>
+                    </div>`;
+                }).join('');
+            } else {
+                if (dq.fyMismatch.length === 0) {
+                    body.innerHTML = renderEmpty('ทุกโครงการมีรหัสปีงบประมาณสอดคล้องกับวันเริ่มต้นอบรม');
+                    return;
+                }
+                body.innerHTML = dq.fyMismatch.map((entry, idx) => {
+                    const it = entry.item;
+                    const safeId = escapeJsString(it.ID);
+                    const canEdit = canUserEditItem(it);
+                    return `<div class="bg-white border border-blue-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-bold text-gray-400">#${idx + 1}</span>
+                                <span class="font-mono text-xs font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded">${escapeHtml(it.ID)}</span>
+                                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-bold">รหัสปี ${escapeHtml(entry.idFy)} แต่วันเริ่มตกปีงบ ${escapeHtml(entry.dateFy)}</span>
+                            </div>
+                            <div class="text-xs text-gray-700 font-medium truncate">${escapeHtml(it.Sub_Category || it.Main_Category || '-')} • <span class="font-mono">เริ่ม ${escapeHtml(entry.startIso)}</span></div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${canEdit ? `<button type="button" onclick="closeDataQualityModal(); openEditModal('${safeId}');" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition whitespace-nowrap">✏️ ตรวจสอบ/แก้ไข</button>` : ''}
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+        }
+
+        async function runFixBuddhistDatesFromUI() {
+            if (!isAdmin()) { showToast('เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น', true); return; }
+            const dq = computeDataQualityIssues(globalData);
+            if (dq.buddhistDates.length === 0) {
+                showToast('ไม่พบวันที่ปี พ.ศ. ที่ต้องแปลงแล้ว');
+                renderDataQualityModalBody();
+                return;
+            }
+            if (!confirm(`ยืนยันแปลงวันที่ปี พ.ศ. → ค.ศ. ใน Google Sheet จำนวน ${dq.buddhistDates.length} โครงการหรือไม่?\n\n(ระบบจะบันทึก Audit Log ให้ครบถ้วน)`)) return;
+
+            const btn = document.getElementById('btnRunFixBuddhistDates');
+            const origText = btn ? btn.innerText : '';
+            if (btn) { btn.disabled = true; btn.innerText = '⏳ กำลังแปลงวันที่ใน Google Sheet...'; }
+
+            try {
+                const res = await fetchWithRetry(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'fixBuddhistEraDates', token: authToken }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                }, 4, 1500, btn);
+
+                if (handleUnauthorizedResponse(res)) return;
+                if (res && res.status === 'success') {
+                    await loadData(3, true, false, false);
+                    renderDataQualityModalBody();
+                    showToast(res.message || 'แปลงวันที่ปี พ.ศ. → ค.ศ. สำเร็จแล้ว');
+                } else {
+                    alert((res && res.message) || 'แปลงวันที่ไม่สำเร็จ');
+                }
+            } catch (err) {
+                console.error('runFixBuddhistDatesFromUI error:', err);
+                alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = origText; }
+            }
         }
 
         function sortTableBy(key) {
@@ -6882,8 +7158,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             const mainCat = sanitizeGeneralWord(document.getElementById('editMainCategory').value).trim();
             const isAssociation = mainCat.includes('สมาคมกีฬา');
-            const startDateVal = document.getElementById('editStartDate').value || '-';
-            const endDateVal = document.getElementById('editEndDate').value || '-';
+            const startDateVal = normalizeDateToAD(document.getElementById('editStartDate').value) || '-';
+            const endDateVal = normalizeDateToAD(document.getElementById('editEndDate').value) || '-';
             const approvedBudgetVal = parseSafeNumber(document.getElementById('editApprovedBudget').value);
             const usedBudgetVal = parseSafeNumber(document.getElementById('editUsedBudget').value);
 
@@ -8701,8 +8977,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const isAssociation = document.getElementById('mainCategory').value.includes('สมาคมกีฬา');
             const selectedPrefix = document.getElementById('projectIdPrefix').value;
             const finalProjectId = (selectedPrefix + document.getElementById('projectIdInput').value).trim();
-            const startDateVal = document.getElementById('startDate').value;
-            const endDateVal = document.getElementById('endDate').value;
+            const startDateVal = normalizeDateToAD(document.getElementById('startDate').value);
+            const endDateVal = normalizeDateToAD(document.getElementById('endDate').value);
             const approvedBudgetVal = parseSafeNumber(document.getElementById('approvedBudget').value);
             const usedBudgetVal = parseSafeNumber(document.getElementById('usedBudget').value);
 
@@ -10941,7 +11217,7 @@ tfoot td { background: #eff6ff; font-weight: 700; color: #1e3a8a; }
                         projectLevel: normalizeProjectLevel(row["ระดับโครงการ"] || ""),
                         trainingLevel: normalizeTrainingLevel(row["ระดับหลักสูตร (L1/L2/L3/อื่นๆ)"] || row["ระดับหลักสูตร"] || ""),
                         projectActivity: sanitizeGeneralWord(String(row["กิจกรรม"] || "-")).trim(), projectName: sanitizeGeneralWord(String(row["ชื่อรายการย่อย"] || "-")).trim(), location: sanitizeGeneralWord(String(row["สถานที่"] || "-")).trim(),
-                        startDate: row["วันที่เริ่มต้น (YYYY-MM-DD)"] || "-", endDate: row["วันที่สิ้นสุด (YYYY-MM-DD)"] || "-", targetPeople: parseSafeNumber(row["เป้าหมาย(คน)"]), passedPeople: parseSafeNumber(row["ผ่านการอบรม(คน)"]),
+                        startDate: normalizeDateToAD(row["วันที่เริ่มต้น (YYYY-MM-DD)"] || "-"), endDate: normalizeDateToAD(row["วันที่สิ้นสุด (YYYY-MM-DD)"] || "-"), targetPeople: parseSafeNumber(row["เป้าหมาย(คน)"]), passedPeople: parseSafeNumber(row["ผ่านการอบรม(คน)"]),
                         approvedBudget: parseSafeNumber(row["งบอนุมัติ(บาท)"]), usedBudget: parseSafeNumber(row["งบใช้จริง(บาท)"]), operationStatus: normalizeOperationStatus(row["สถานะการดำเนินงาน"] || DEFAULT_OP_STATUS, sanitizeGeneralWord(String(row["หมวดหมู่หลัก"] || "")).trim()), paymentStatus: normalizePaymentStatus(row["สถานะการเบิกจ่าย"] || "", sanitizeGeneralWord(String(row["หมวดหมู่หลัก"] || "")).trim(), row["สถานะการดำเนินงาน"] || DEFAULT_OP_STATUS)
                     };
                 }).filter(item => item.projectId);

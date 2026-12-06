@@ -427,6 +427,36 @@ function isSameTimestampCell(val, expectedStr, tz, sheetTz) {
   return false;
 }
 
+function normalizeDateStringToAD(val, tz) {
+  if (val instanceof Date) {
+    const iso = Utilities.formatDate(val, tz || Session.getScriptTimeZone(), "yyyy-MM-dd");
+    const y = parseInt(iso.slice(0, 4), 10);
+    if (y >= 2400 && y <= 2700) {
+      return `${y - 543}${iso.slice(4)}`;
+    }
+    return iso;
+  }
+  const s = String(val === null || val === undefined ? "" : val).trim();
+  if (!s || s === "-") return s;
+  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    let y = parseInt(isoMatch[1], 10);
+    const m = isoMatch[2].padStart(2, "0");
+    const d = isoMatch[3].padStart(2, "0");
+    if (y >= 2400 && y <= 2700) y -= 543;
+    return `${y}-${m}-${d}`;
+  }
+  const slashMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slashMatch) {
+    let y = parseInt(slashMatch[3], 10);
+    const m = slashMatch[2].padStart(2, "0");
+    const d = slashMatch[1].padStart(2, "0");
+    if (y >= 2400 && y <= 2700) y -= 543;
+    return `${y}-${m}-${d}`;
+  }
+  return s;
+}
+
 function computeProjectDiff(oldObj, newObj) {
   const diffs = [];
   TRACKED_AUDIT_FIELDS.forEach(f => {
@@ -1569,8 +1599,8 @@ function migrateLegacyAssociationNamesCore(ss, actorUser) {
     action: "MIGRATE_ASSOCIATIONS",
     projectId: "SYSTEM",
     mainCategory: "สมาคมกีฬาแห่งประเทศไทย",
-    subCategory: "อัปเดต 93 สมาคม",
-    changedFields: `อัปเดตชื่อสมาคมกีฬา 6 สมาคมเดิม → ชื่อทางการใหม่ (ชีต Data: ${updatedDataRows} แถว, Deleted_Projects: ${updatedDeletedRows} แถว, Users: ${updatedUserRows} บัญชี)`
+    subCategory: "อัปเดตชื่อสมาคมกีฬา",
+    changedFields: `อัปเดตชื่อสมาคมกีฬาเดิม → ชื่อทางการใหม่ (ชีต Data: ${updatedDataRows} แถว, Deleted_Projects: ${updatedDeletedRows} แถว, Users: ${updatedUserRows} บัญชี)`
   }]);
 
   SpreadsheetApp.flush();
@@ -1582,6 +1612,88 @@ function migrateLegacyAssociationNamesCore(ss, actorUser) {
     updatedDataRows: updatedDataRows,
     updatedDeletedRows: updatedDeletedRows,
     updatedUserRows: updatedUserRows
+  };
+}
+
+function fixBuddhistEraDatesCore(ss, actorUser) {
+  const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  if (!sheet || sheet.getLastRow() <= 1) {
+    return { status: 'success', fixedRows: 0, fixedCells: 0, fixedIds: [], message: 'ไม่พบข้อมูลโครงการที่ต้องแปลงปี พ.ศ.' };
+  }
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const idIdx = headers.indexOf("ID");
+  const startIdx = headers.indexOf("Start_Date");
+  const endIdx = headers.indexOf("End_Date");
+  const lastUpdIdx = headers.indexOf("Last_Updated");
+  const updByIdx = headers.indexOf("Updated_By");
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const username = actorUser ? actorUser.username : "system";
+  const displayName = actorUser ? actorUser.displayName : "System Fix";
+  const role = actorUser ? actorUser.role : "ADMIN";
+  const actorLabel = `${displayName} (${username})`;
+
+  let fixedRows = 0;
+  let fixedCells = 0;
+  const fixedIds = [];
+
+  for (let r = 1; r < values.length; r++) {
+    const pid = idIdx !== -1 ? String(values[r][idIdx] || "").trim() : "";
+    if (!pid) continue;
+    let rowChanged = false;
+    [startIdx, endIdx].forEach(cIdx => {
+      if (cIdx === -1) return;
+      const rawVal = values[r][cIdx];
+      let beforeIso = "";
+      if (rawVal instanceof Date) {
+        beforeIso = Utilities.formatDate(rawVal, tz, "yyyy-MM-dd");
+      } else {
+        beforeIso = String(rawVal === null || rawVal === undefined ? "" : rawVal).trim();
+      }
+      const yrMatch = beforeIso.match(/^(\d{4})-/);
+      const yr = yrMatch ? parseInt(yrMatch[1], 10) : 0;
+      if (yr >= 2400 && yr <= 2700) {
+        const nextIso = normalizeDateStringToAD(rawVal, tz);
+        if (nextIso && nextIso !== beforeIso) {
+          sheet.getRange(r + 1, cIdx + 1).setValue(nextIso);
+          fixedCells++;
+          rowChanged = true;
+        }
+      }
+    });
+    if (rowChanged) {
+      if (lastUpdIdx !== -1) sheet.getRange(r + 1, lastUpdIdx + 1).setValue(nowStr);
+      if (updByIdx !== -1) sheet.getRange(r + 1, updByIdx + 1).setValue(actorLabel);
+      fixedRows++;
+      fixedIds.push(pid);
+    }
+  }
+
+  if (fixedRows > 0) {
+    appendAuditLogs(ss, [{
+      timestamp: nowStr,
+      username: username,
+      displayName: displayName,
+      role: role,
+      action: "FIX_BUDDHIST_DATES",
+      projectId: "SYSTEM",
+      mainCategory: "คุณภาพข้อมูลวันที่",
+      subCategory: "แปลง พ.ศ. → ค.ศ.",
+      changedFields: `แปลงวันที่ พ.ศ. → ค.ศ. ในชีต Data จำนวน ${fixedRows} โครงการ (${fixedCells} ช่อง): ${fixedIds.slice(0, 10).join(', ')}${fixedIds.length > 10 ? ` และอีก ${fixedIds.length - 10} รายการ` : ''}`
+    }]);
+    SpreadsheetApp.flush();
+    invalidateDataCache();
+  }
+
+  return {
+    status: 'success',
+    fixedRows: fixedRows,
+    fixedCells: fixedCells,
+    fixedIds: fixedIds,
+    message: fixedRows > 0
+      ? `แปลงปี พ.ศ. → ค.ศ. ใน Google Sheet เรียบร้อยแล้ว ${fixedRows} โครงการ (${fixedCells} ช่อง)`
+      : 'ไม่พบวันที่ปี พ.ศ. ที่ต้องแปลงแล้ว'
   };
 }
 
@@ -2779,6 +2891,21 @@ function doPost(e) {
       });
     }
 
+    // 7.14b แปลงวันที่ปี พ.ศ. -> ค.ศ. ทั้งชีต Data (ADMIN เท่านั้น)
+    if (action === "fixBuddhistEraDates") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนแก้ไขข้อมูลวันที่' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่สามารถแปลงวันที่ทั้งชีตได้' });
+      }
+      return withWriteLock(() => {
+        const summary = fixBuddhistEraDatesCore(ss, user);
+        return createJsonResponse(summary);
+      });
+    }
+
     // 7.15 สถิติและทะเบียนประวัติบุคลากรกีฬา + หน้าใหม่ vs เดิม (getPersonnelAnalytics — Read-Only + PDPA)
     if (action === "getPersonnelAnalytics") {
       const user = verifyToken(ss, payload && payload.token);
@@ -3067,8 +3194,8 @@ function doPost(e) {
           case "Project_Activity": cellVal = sanitizeText(item.projectActivity) || "-"; break;
           case "Project_Name": cellVal = sanitizeText(item.projectName) || "-"; break;
           case "Location": cellVal = sanitizeText(item.location) || "-"; break;
-          case "Start_Date": cellVal = item.startDate || "-"; break;
-          case "End_Date": cellVal = item.endDate || "-"; break;
+          case "Start_Date": cellVal = normalizeDateStringToAD(item.startDate, tz) || "-"; break;
+          case "End_Date": cellVal = normalizeDateStringToAD(item.endDate, tz) || "-"; break;
           case "Target_People": cellVal = toSafeNumber(item.targetPeople); break;
           case "Passed_People": cellVal = toSafeNumber(item.passedPeople); break;
           case "Approved_Budget": cellVal = toSafeNumber(item.approvedBudget); break;
@@ -3187,108 +3314,4 @@ function doPost(e) {
   } catch (error) {
     return createJsonResponse({ status: 'error', message: error.toString() });
   }
-}
-
-// ======================== Legacy Association Names Migration ========================
-
-function normalizeAssocSubColumnInSheet(sheet, tz, nowStr, actorLabel) {
-  if (!sheet || sheet.getLastRow() <= 1) return 0;
-  const values = sheet.getDataRange().getValues();
-  const headers = values[0].map(h => String(h || "").trim());
-  const mainIdx = headers.indexOf("Main_Category");
-  const subIdx = headers.indexOf("Sub_Category");
-  const lastUpdIdx = headers.indexOf("Last_Updated");
-  const updByIdx = headers.indexOf("Updated_By");
-  if (mainIdx === -1 || subIdx === -1) return 0;
-
-  let changedCount = 0;
-  for (let r = 1; r < values.length; r++) {
-    const mainVal = String(values[r][mainIdx] || "").trim();
-    if (!mainVal.includes("สมาคมกีฬา")) continue;
-    const rawSub = String(values[r][subIdx] || "");
-    const nextSub = normalizeAssociationName(rawSub);
-    if (nextSub && rawSub !== nextSub) {
-      sheet.getRange(r + 1, subIdx + 1).setValue(nextSub);
-      if (lastUpdIdx !== -1 && nowStr) sheet.getRange(r + 1, lastUpdIdx + 1).setValue(nowStr);
-      if (updByIdx !== -1 && actorLabel) sheet.getRange(r + 1, updByIdx + 1).setValue(actorLabel);
-      changedCount++;
-    }
-  }
-  return changedCount;
-}
-
-function migrateLegacyAssociationNamesCore(ss, actorUser) {
-  const tz = Session.getScriptTimeZone();
-  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
-  const username = actorUser ? actorUser.username : "system";
-  const displayName = actorUser ? actorUser.displayName : "System Migration";
-  const role = actorUser ? actorUser.role : "ADMIN";
-  const actorLabel = `${displayName} (${username})`;
-
-  const dataSheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
-  const updatedDataRows = normalizeAssocSubColumnInSheet(dataSheet, tz, nowStr, actorLabel);
-
-  const deletedSheet = ss.getSheetByName(DELETED_SHEET_NAME);
-  const updatedDeletedRows = normalizeAssocSubColumnInSheet(deletedSheet, tz, "", "");
-
-  let updatedUserRows = 0;
-  const usersSheet = ss.getSheetByName(USERS_SHEET_NAME);
-  if (usersSheet && usersSheet.getLastRow() > 1) {
-    const uValues = usersSheet.getDataRange().getValues();
-    const uHeaders = uValues[0].map(h => String(h || "").trim());
-    const allowedIdx = uHeaders.indexOf("Allowed_Associations");
-    if (allowedIdx !== -1) {
-      for (let r = 1; r < uValues.length; r++) {
-        const rawCell = String(uValues[r][allowedIdx] || "").trim();
-        if (!rawCell || rawCell === "ALL") continue;
-        let origList = [];
-        if (rawCell.charAt(0) === "[") {
-          try {
-            const parsed = JSON.parse(rawCell);
-            if (Array.isArray(parsed)) origList = parsed.map(v => String(v || "").trim()).filter(Boolean);
-          } catch (e) {}
-        }
-        if (origList.length === 0) {
-          origList = rawCell.split(/\r?\n|\|/).map(v => v.trim()).filter(Boolean);
-        }
-        const nextList = Array.from(new Set(origList.map(v => normalizeAssociationName(v)).filter(Boolean)));
-        if (origList.length !== nextList.length || origList.some((v, idx) => v !== nextList[idx])) {
-          usersSheet.getRange(r + 1, allowedIdx + 1).setValue(JSON.stringify(nextList));
-          updatedUserRows++;
-        }
-      }
-    }
-  }
-
-  appendAuditLogs(ss, [{
-    timestamp: nowStr,
-    username: username,
-    displayName: displayName,
-    role: role,
-    action: "MIGRATE_ASSOCIATIONS",
-    projectId: "SYSTEM",
-    mainCategory: "สมาคมกีฬาแห่งประเทศไทย",
-    subCategory: "อัปเดต 93 สมาคม",
-    changedFields: `อัปเดตชื่อสมาคมกีฬา 6 สมาคมเดิม → ชื่อทางการใหม่ (ชีต Data: ${updatedDataRows} แถว, Deleted_Projects: ${updatedDeletedRows} แถว, Users: ${updatedUserRows} บัญชี)`
-  }]);
-
-  SpreadsheetApp.flush();
-  invalidateDataCache();
-
-  return {
-    status: 'success',
-    message: `อัปเดตชื่อสมาคมกีฬาเรียบร้อยแล้ว (Data: ${updatedDataRows} โครงการ, ถังขยะ: ${updatedDeletedRows} รายการ, ผู้ใช้: ${updatedUserRows} บัญชี)`,
-    updatedDataRows: updatedDataRows,
-    updatedDeletedRows: updatedDeletedRows,
-    updatedUserRows: updatedUserRows
-  };
-}
-
-function runMigrateLegacyAssociationNames() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  return withWriteLock(() => migrateLegacyAssociationNamesCore(ss, {
-    username: "script_owner",
-    displayName: "Apps Script Owner",
-    role: "ADMIN"
-  }));
 }
