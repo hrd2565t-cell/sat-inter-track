@@ -455,12 +455,22 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-blue-50 p-4 rounded-xl border border-blue-100">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เริ่มต้น</label>
-                        <input type="date" id="editStartDate" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เริ่มต้น <span class="text-xs text-gray-500 font-normal">(พ.ศ.)</span></label>
+                        <div class="relative">
+                            <input type="text" id="editStartDateThai" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="วว/ดด/พ.ศ. เช่น 19/03/2570" class="w-full border border-gray-300 rounded-lg p-2.5 pr-10 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white font-mono">
+                            <span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-blue-700 text-base">📅</span>
+                            <input type="date" id="editStartDate" tabindex="-1" aria-label="เลือกวันที่เริ่มต้นจากปฏิทิน" onclick="if(this.showPicker)try{this.showPicker();}catch(e){}" class="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 opacity-0 cursor-pointer z-10">
+                        </div>
+                        <p id="editStartDateThaiHint" class="text-[11px] mt-1 text-gray-500 min-h-[16px]">ตัวอย่าง: 19/03/2570 (หรือกด 📅 เลือกจากปฏิทิน)</p>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">วันที่สิ้นสุด</label>
-                        <input type="date" id="editEndDate" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">วันที่สิ้นสุด <span class="text-xs text-gray-500 font-normal">(พ.ศ.)</span></label>
+                        <div class="relative">
+                            <input type="text" id="editEndDateThai" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="วว/ดด/พ.ศ. เช่น 21/03/2570" class="w-full border border-gray-300 rounded-lg p-2.5 pr-10 text-sm focus:ring-blue-500 focus:border-blue-500 bg-white font-mono">
+                            <span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-blue-700 text-base">📅</span>
+                            <input type="date" id="editEndDate" tabindex="-1" aria-label="เลือกวันที่สิ้นสุดจากปฏิทิน" onclick="if(this.showPicker)try{this.showPicker();}catch(e){}" class="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 opacity-0 cursor-pointer z-10">
+                        </div>
+                        <p id="editEndDateThaiHint" class="text-[11px] mt-1 text-gray-500 min-h-[16px]">ตัวอย่าง: 21/03/2570 (หรือกด 📅 เลือกจากปฏิทิน)</p>
                     </div>
                 </div>
                 <p id="editFyMismatchHint" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium"></p>
@@ -2016,12 +2026,22 @@
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-blue-50/70 p-4 rounded-lg border border-blue-100">
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เริ่มต้น <span class="text-red-500">*</span></label>
-                                    <input type="date" id="startDate" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เริ่มต้น <span class="text-red-500">*</span> <span class="text-xs text-gray-500 font-normal">(พ.ศ.)</span></label>
+                                    <div class="relative">
+                                        <input type="text" id="startDateThai" inputmode="numeric" maxlength="10" autocomplete="off" required placeholder="วว/ดด/พ.ศ. เช่น 19/03/2570" class="w-full border border-gray-300 rounded-lg p-2.5 pr-10 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white font-mono">
+                                        <span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-blue-700 text-base">📅</span>
+                                        <input type="date" id="startDate" tabindex="-1" aria-label="เลือกวันที่เริ่มต้นจากปฏิทิน" onclick="if(this.showPicker)try{this.showPicker();}catch(e){}" class="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 opacity-0 cursor-pointer z-10">
+                                    </div>
+                                    <p id="startDateThaiHint" class="text-[11px] mt-1 text-gray-500 min-h-[16px]">ตัวอย่าง: 19/03/2570 (หรือกด 📅 เลือกจากปฏิทิน)</p>
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700 mb-1">วันที่สิ้นสุด <span class="text-red-500">*</span></label>
-                                    <input type="date" id="endDate" required class="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">วันที่สิ้นสุด <span class="text-red-500">*</span> <span class="text-xs text-gray-500 font-normal">(พ.ศ.)</span></label>
+                                    <div class="relative">
+                                        <input type="text" id="endDateThai" inputmode="numeric" maxlength="10" autocomplete="off" required placeholder="วว/ดด/พ.ศ. เช่น 21/03/2570" class="w-full border border-gray-300 rounded-lg p-2.5 pr-10 focus:ring-blue-500 focus:border-blue-500 transition-all bg-white font-mono">
+                                        <span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-blue-700 text-base">📅</span>
+                                        <input type="date" id="endDate" tabindex="-1" aria-label="เลือกวันที่สิ้นสุดจากปฏิทิน" onclick="if(this.showPicker)try{this.showPicker();}catch(e){}" class="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 opacity-0 cursor-pointer z-10">
+                                    </div>
+                                    <p id="endDateThaiHint" class="text-[11px] mt-1 text-gray-500 min-h-[16px]">ตัวอย่าง: 21/03/2570 (หรือกด 📅 เลือกจากปฏิทิน)</p>
                                 </div>
                             </div>
                             <p id="formFyMismatchHint" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium"></p>
@@ -2559,6 +2579,232 @@
             }
             return s;
         }
+
+        const THAI_SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+        function formatIsoToThaiShort(val) {
+            const s = String(val || '').trim();
+            if (!s || s === '-') return '-';
+            const iso = normalizeDateToAD(formatDateForInput(s) || s);
+            const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (!m) return s;
+            const yAD = parseInt(m[1], 10);
+            const mo = parseInt(m[2], 10);
+            const d = parseInt(m[3], 10);
+            if (!yAD || mo < 1 || mo > 12 || d < 1 || d > 31) return s;
+            const yBE = yAD >= 2400 ? yAD : (yAD + 543);
+            return `${d} ${THAI_SHORT_MONTHS[mo - 1]} ${yBE}`;
+        }
+
+        function formatIsoToThaiSlash(val) {
+            const s = String(val || '').trim();
+            if (!s || s === '-') return '';
+            const iso = normalizeDateToAD(formatDateForInput(s) || s);
+            const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (!m) return '';
+            const yAD = parseInt(m[1], 10);
+            const yBE = yAD >= 2400 ? yAD : (yAD + 543);
+            return `${m[3]}/${m[2]}/${yBE}`;
+        }
+
+        function parseThaiOrAdDateInput(rawStr) {
+            const s = String(rawStr || '').trim();
+            if (!s || s === '-') return { ok: true, empty: true, iso: '' };
+
+            let d, m, yInput;
+            const dmySep = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
+            const dmyCompact = s.match(/^(\d{2})(\d{2})(\d{4})$/);
+            const isoPat = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+
+            if (dmySep) {
+                d = parseInt(dmySep[1], 10);
+                m = parseInt(dmySep[2], 10);
+                yInput = parseInt(dmySep[3], 10);
+            } else if (dmyCompact) {
+                d = parseInt(dmyCompact[1], 10);
+                m = parseInt(dmyCompact[2], 10);
+                yInput = parseInt(dmyCompact[3], 10);
+            } else if (isoPat) {
+                yInput = parseInt(isoPat[1], 10);
+                m = parseInt(isoPat[2], 10);
+                d = parseInt(isoPat[3], 10);
+            } else {
+                return { ok: false, error: 'รูปแบบไม่ถูกต้อง (พิมพ์ วว/ดด/พ.ศ. เช่น 19/03/2570)' };
+            }
+
+            let wasAD = false;
+            let yAD = yInput;
+            if (yInput >= 2400 && yInput <= 2700) {
+                yAD = yInput - 543;
+            } else if (yInput >= 1950 && yInput <= 2399) {
+                yAD = yInput;
+                wasAD = true;
+            } else {
+                return { ok: false, error: 'ปีต้องเป็น พ.ศ. (เช่น 2569–2575) หรือ ค.ศ. (เช่น 2026–2032)' };
+            }
+
+            if (m < 1 || m > 12 || d < 1 || d > 31) {
+                return { ok: false, error: 'วันที่หรือเดือนไม่ถูกต้อง' };
+            }
+            const dt = new Date(yAD, m - 1, d);
+            if (dt.getFullYear() !== yAD || dt.getMonth() !== (m - 1) || dt.getDate() !== d) {
+                return { ok: false, error: `ไม่มีวันที่ ${d} ในเดือนที่เลือกตามปฏิทินจริง` };
+            }
+
+            const mmStr = String(m).padStart(2, '0');
+            const ddStr = String(d).padStart(2, '0');
+            const iso = `${yAD}-${mmStr}-${ddStr}`;
+            const yBE = yAD + 543;
+            const fy = m >= 10 ? (yAD + 544) : (yAD + 543);
+            return {
+                ok: true,
+                empty: false,
+                iso,
+                thaiSlash: `${ddStr}/${mmStr}/${yBE}`,
+                thaiShort: `${d} ${THAI_SHORT_MONTHS[m - 1]} ${yBE}`,
+                wasAD,
+                fy
+            };
+        }
+
+        function autoFormatThaiDateTyping(inputEl, isDeleting = false) {
+            if (!inputEl || isDeleting) return;
+            const raw = String(inputEl.value || '');
+            if (raw.includes('-') && /^\d{4}-/.test(raw)) return;
+            const digits = raw.replace(/\D/g, '').slice(0, 8);
+            let formatted = digits;
+            if (digits.length > 4) {
+                formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+            } else if (digits.length > 2) {
+                formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+            }
+            if (formatted !== raw) {
+                inputEl.value = formatted;
+            }
+        }
+
+        const THAI_DATE_PAIRS = [
+            { isoId: 'startDate', thaiId: 'startDateThai', hintId: 'startDateThaiHint', required: true },
+            { isoId: 'endDate', thaiId: 'endDateThai', hintId: 'endDateThaiHint', required: true },
+            { isoId: 'editStartDate', thaiId: 'editStartDateThai', hintId: 'editStartDateThaiHint', required: false },
+            { isoId: 'editEndDate', thaiId: 'editEndDateThai', hintId: 'editEndDateThaiHint', required: false }
+        ];
+
+        function updateThaiDateHint(isoId, parseResult) {
+            const pair = THAI_DATE_PAIRS.find(p => p.isoId === isoId);
+            if (!pair) return;
+            const hintEl = document.getElementById(pair.hintId);
+            if (!hintEl) return;
+
+            if (!parseResult || parseResult.empty) {
+                hintEl.className = 'text-[11px] mt-1 text-gray-500 min-h-[16px]';
+                hintEl.innerText = 'ตัวอย่าง: 19/03/2570 (หรือกด 📅 เลือกจากปฏิทิน)';
+                return;
+            }
+            if (!parseResult.ok) {
+                hintEl.className = 'text-[11px] mt-1 text-rose-600 font-semibold min-h-[16px]';
+                hintEl.innerText = `❌ ${parseResult.error}`;
+                return;
+            }
+            hintEl.className = 'text-[11px] mt-1 text-emerald-700 font-semibold min-h-[16px]';
+            hintEl.innerText = `🗓️ ${parseResult.thaiShort} (ปีงบ ${parseResult.fy})${parseResult.wasAD ? ' • แปลง ค.ศ.→พ.ศ. ให้แล้ว' : ''}`;
+        }
+
+        function setDateFieldValue(isoId, isoVal) {
+            const pair = THAI_DATE_PAIRS.find(p => p.isoId === isoId);
+            const isoEl = document.getElementById(isoId);
+            const cleanIso = formatDateForInput(normalizeDateToAD(isoVal));
+            if (isoEl) isoEl.value = cleanIso;
+            if (!pair) return;
+            const thaiEl = document.getElementById(pair.thaiId);
+            if (thaiEl) {
+                thaiEl.value = formatIsoToThaiSlash(cleanIso);
+                thaiEl.setCustomValidity('');
+                thaiEl.classList.remove('border-rose-400', 'bg-rose-50/40');
+            }
+            const parsed = cleanIso ? parseThaiOrAdDateInput(cleanIso) : { ok: true, empty: true, iso: '' };
+            updateThaiDateHint(isoId, parsed);
+        }
+
+        function syncThaiDateFromText(isoId, reformatOnBlur = false) {
+            const pair = THAI_DATE_PAIRS.find(p => p.isoId === isoId);
+            if (!pair) return { ok: true, empty: true, iso: '' };
+            const isoEl = document.getElementById(isoId);
+            const thaiEl = document.getElementById(pair.thaiId);
+            if (!isoEl || !thaiEl) return { ok: true, empty: true, iso: '' };
+
+            const raw = String(thaiEl.value || '').trim();
+            if (!raw) {
+                isoEl.value = '';
+                thaiEl.setCustomValidity('');
+                thaiEl.classList.remove('border-rose-400', 'bg-rose-50/40');
+                updateThaiDateHint(isoId, { ok: true, empty: true, iso: '' });
+                if (isoId === 'startDate' && typeof updateFormFyMismatchHint === 'function') updateFormFyMismatchHint();
+                if (isoId === 'editStartDate' && typeof updateEditFyMismatchHint === 'function') updateEditFyMismatchHint();
+                return { ok: true, empty: true, iso: '' };
+            }
+
+            const res = parseThaiOrAdDateInput(raw);
+            if (res.ok) {
+                isoEl.value = res.iso;
+                thaiEl.setCustomValidity('');
+                thaiEl.classList.remove('border-rose-400', 'bg-rose-50/40');
+                if (reformatOnBlur || res.wasAD) {
+                    thaiEl.value = res.thaiSlash;
+                }
+                updateThaiDateHint(isoId, res);
+            } else {
+                const isPartial = !reformatOnBlur && raw.length < 10 && /^[\d\/\-\.]+$/.test(raw);
+                if (isPartial) {
+                    isoEl.value = '';
+                    thaiEl.setCustomValidity('กรุณากรอกวันที่ พ.ศ. ให้ครบ 8 หลัก (เช่น 19/03/2570)');
+                    updateThaiDateHint(isoId, { ok: true, empty: true, iso: '' });
+                } else {
+                    isoEl.value = '';
+                    thaiEl.setCustomValidity(res.error || 'วันที่ไม่ถูกต้อง');
+                    thaiEl.classList.add('border-rose-400', 'bg-rose-50/40');
+                    updateThaiDateHint(isoId, res);
+                }
+            }
+            if (isoId === 'startDate' && typeof updateFormFyMismatchHint === 'function') updateFormFyMismatchHint();
+            if (isoId === 'editStartDate' && typeof updateEditFyMismatchHint === 'function') updateEditFyMismatchHint();
+            return res;
+        }
+
+        function syncAllThaiDateDisplays() {
+            THAI_DATE_PAIRS.forEach(pair => {
+                const isoEl = document.getElementById(pair.isoId);
+                setDateFieldValue(pair.isoId, isoEl ? isoEl.value : '');
+            });
+        }
+
+        function initThaiDatePickers() {
+            THAI_DATE_PAIRS.forEach(pair => {
+                const isoEl = document.getElementById(pair.isoId);
+                const thaiEl = document.getElementById(pair.thaiId);
+                if (!isoEl || !thaiEl || thaiEl.dataset.boundThaiPicker === '1') return;
+                thaiEl.dataset.boundThaiPicker = '1';
+
+                thaiEl.addEventListener('input', (e) => {
+                    const isDeleting = e && typeof e.inputType === 'string' && e.inputType.startsWith('delete');
+                    autoFormatThaiDateTyping(thaiEl, isDeleting);
+                    syncThaiDateFromText(pair.isoId, false);
+                });
+                thaiEl.addEventListener('blur', () => {
+                    syncThaiDateFromText(pair.isoId, true);
+                });
+                isoEl.addEventListener('change', () => {
+                    setDateFieldValue(pair.isoId, isoEl.value);
+                    if (pair.isoId === 'startDate' && typeof updateFormFyMismatchHint === 'function') updateFormFyMismatchHint();
+                    if (pair.isoId === 'editStartDate' && typeof updateEditFyMismatchHint === 'function') updateEditFyMismatchHint();
+                    if ((pair.isoId === 'startDate' || pair.isoId === 'endDate') && typeof scheduleFormDraftSave === 'function') {
+                        scheduleFormDraftSave();
+                    }
+                });
+            });
+            syncAllThaiDateDisplays();
+        }
+        initThaiDatePickers();
 
         // แปลงวันที่แบบ Local Time ป้องกันปัญหาคลาดเคลื่อนจาก Timezone
         function parseDateSafe(dateStr) {
@@ -3313,7 +3559,7 @@
                     </td>
                     <td>${actText}</td>
                     <td>${escapeHtml(item.Location || '-')}</td>
-                    <td class="text-center small-date">${escapeHtml(item.Start_Date || '-')}<br>ถึง<br>${escapeHtml(item.End_Date || '-')}</td>
+                    <td class="text-center small-date">${escapeHtml(formatIsoToThaiShort(item.Start_Date))}<br>ถึง<br>${escapeHtml(formatIsoToThaiShort(item.End_Date))}</td>
                     <td class="text-center"><b>${passed.toLocaleString()}</b> / ${target.toLocaleString()}</td>
                     <td class="text-right">${app.toLocaleString()}</td>
                     <td class="text-right">${used.toLocaleString()}</td>
@@ -3617,7 +3863,7 @@
                     <td class="mono">${escapeHtml(item.ID || '')}</td>
                     <td>${escapeHtml(item.Sub_Category || '-')}</td>
                     <td>${escapeHtml(reason)}</td>
-                    <td class="text-center">${escapeHtml(item.End_Date || '-')}</td>
+                    <td class="text-center">${escapeHtml(formatIsoToThaiShort(item.End_Date))}</td>
                     <td class="text-right">${parseSafeNumber(item.Approved_Budget).toLocaleString()}</td>
                     <td>${escapeHtml(item.Operation_Status || '-')}</td>
                 </tr>`).join('') || '<tr><td colspan="7" class="text-center" style="color:#059669">✅ ไม่พบรายการส่งกลับหรือเลยกำหนดในขอบเขตนี้</td></tr>';
@@ -5802,7 +6048,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         <div class="p-3 rounded-lg bg-gray-50 border border-gray-100"><div class="text-xs text-gray-400">กิจกรรม</div><div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(item.Project_Activity || '-')}</div></div>
                         <div class="p-3 rounded-lg bg-gray-50 border border-gray-100 sm:col-span-2"><div class="text-xs text-gray-400">ชื่อรายการโครงการย่อย</div><div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(item.Project_Name || '-')}</div></div>
                         <div class="p-3 rounded-lg bg-gray-50 border border-gray-100"><div class="text-xs text-gray-400">📍 สถานที่จัดอบรม</div><div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(item.Location || '-')}</div></div>
-                        <div class="p-3 rounded-lg bg-gray-50 border border-gray-100"><div class="text-xs text-gray-400">📅 ระยะเวลาดำเนินงาน</div><div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(item.Start_Date || '-')} ถึง ${escapeHtml(item.End_Date || '-')}</div></div>
+                        <div class="p-3 rounded-lg bg-gray-50 border border-gray-100"><div class="text-xs text-gray-400">📅 ระยะเวลาดำเนินงาน</div><div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(formatIsoToThaiShort(item.Start_Date))} ถึง ${escapeHtml(formatIsoToThaiShort(item.End_Date))}</div></div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
@@ -6943,8 +7189,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             }
 
             document.getElementById('editLocation').value = (item.Location && item.Location !== '-') ? item.Location : '';
-            document.getElementById('editStartDate').value = formatDateForInput(item.Start_Date);
-            document.getElementById('editEndDate').value = formatDateForInput(item.End_Date);
+            setDateFieldValue('editStartDate', item.Start_Date);
+            setDateFieldValue('editEndDate', item.End_Date);
 
             document.getElementById('editTargetPeople').value = formatNumberInput(parseSafeNumber(item.Target_People)) || '0';
             document.getElementById('editPassedPeople').value = formatNumberInput(parseSafeNumber(item.Passed_People)) || '0';
@@ -7158,6 +7404,18 @@ tbody tr:nth-child(even) { background: #f8fafc; }
 
             const mainCat = sanitizeGeneralWord(document.getElementById('editMainCategory').value).trim();
             const isAssociation = mainCat.includes('สมาคมกีฬา');
+            const sResEdit = syncThaiDateFromText('editStartDate', true);
+            const eResEdit = syncThaiDateFromText('editEndDate', true);
+            if (!sResEdit.ok) {
+                alert(`วันที่เริ่มต้นไม่ถูกต้อง: ${sResEdit.error || 'กรุณาตรวจสอบ (เช่น 19/03/2570)'}`);
+                document.getElementById('editStartDateThai')?.focus();
+                return;
+            }
+            if (!eResEdit.ok) {
+                alert(`วันที่สิ้นสุดไม่ถูกต้อง: ${eResEdit.error || 'กรุณาตรวจสอบ (เช่น 21/03/2570)'}`);
+                document.getElementById('editEndDateThai')?.focus();
+                return;
+            }
             const startDateVal = normalizeDateToAD(document.getElementById('editStartDate').value) || '-';
             const endDateVal = normalizeDateToAD(document.getElementById('editEndDate').value) || '-';
             const approvedBudgetVal = parseSafeNumber(document.getElementById('editApprovedBudget').value);
@@ -7307,6 +7565,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             opStatusSelect.value = DEFAULT_OP_STATUS;
             syncPaySelectForOp(payStatusSelect, DEFAULT_OP_STATUS, isAssocForm, DEFAULT_PAY_STATUS);
             if (typeof updateFormLiveRatioPreview === 'function') updateFormLiveRatioPreview();
+            if (typeof syncAllThaiDateDisplays === 'function') syncAllThaiDateDisplays();
         }
 
         function lookupExistingProjectById() {
@@ -7363,7 +7622,9 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                             document.getElementById('specialistDetail').required = false;
                             document.getElementById('projectName').value = '';
                         }
-                        document.getElementById('location').value = (existingData.Location && existingData.Location !== '-') ? existingData.Location : ''; document.getElementById('startDate').value = formatDateForInput(existingData.Start_Date); document.getElementById('endDate').value = formatDateForInput(existingData.End_Date);
+                        document.getElementById('location').value = (existingData.Location && existingData.Location !== '-') ? existingData.Location : '';
+                        setDateFieldValue('startDate', existingData.Start_Date);
+                        setDateFieldValue('endDate', existingData.End_Date);
                         document.getElementById('targetPeople').value = formatNumberInput(parseSafeNumber(existingData.Target_People));
                         document.getElementById('passedPeople').value = formatNumberInput(parseSafeNumber(existingData.Passed_People));
                         document.getElementById('approvedBudget').value = formatNumberInput(parseSafeNumber(existingData.Approved_Budget));
@@ -8086,7 +8347,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                             <button type="button" onclick="openProjectDetailModal('${safeId}')" class="text-xs font-mono font-bold text-blue-700 hover:underline bg-blue-50 px-2 py-0.5 rounded">${escapeHtml(item.ID || '')}</button>
                             ${fyBadge}${levelBadge}${trainingBadge}
                         </div>
-                        <span class="text-[10px] text-gray-400 whitespace-nowrap">${escapeHtml(item.Start_Date && item.Start_Date !== '-' ? item.Start_Date : 'ไม่ระบุวัน')}</span>
+                        <span class="text-[10px] text-gray-400 whitespace-nowrap">${escapeHtml(item.Start_Date && item.Start_Date !== '-' ? formatIsoToThaiShort(item.Start_Date) : 'ไม่ระบุวัน')}</span>
                     </div>
                     <div>
                         <div class="font-bold text-sm text-gray-800 line-clamp-2" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
@@ -8273,7 +8534,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                             <button type="button" onclick="openProjectDetailModal('${safeId}')" class="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md hover:underline">${escapeHtml(item.ID || '')}</button>
                             ${fyBadge}${levelBadge}${canEditRow ? '' : trainingBadge}
                         </div>
-                        <span class="text-[11px] text-gray-400 whitespace-nowrap">${escapeHtml(item.Start_Date || '-')}</span>
+                        <span class="text-[11px] text-gray-400 whitespace-nowrap">${escapeHtml(formatIsoToThaiShort(item.Start_Date))}</span>
                     </div>
                     <div>
                         <div class="font-bold text-sm text-gray-800 leading-snug">${escapeHtml(item.Sub_Category || '-')}</div>
@@ -8313,7 +8574,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                     <td class="p-3 border-b"><div class="font-medium text-gray-800">${escapeHtml(item.Sub_Category || '')}</div><div class="text-xs text-gray-400">${escapeHtml(item.Main_Category || '')}</div></td>
                     ${showAct ? `<td class="p-3 border-b"><div class="text-gray-700">${escapeHtml(item.Project_Activity || '-')}</div><div class="text-xs text-blue-600 font-medium">${item.Project_Name && item.Project_Name !== '-' ? '(' + escapeHtml(item.Project_Name) + ')' : ''}</div></td>` : ''}
                     <td class="p-3 border-b text-gray-600">${escapeHtml(item.Location || '-')}</td>
-                    <td class="p-3 border-b text-gray-600 text-xs text-center"><div>${escapeHtml(item.Start_Date || '-')}</div><div class="text-gray-400">ถึง</div><div>${escapeHtml(item.End_Date || '-')}</div></td>
+                    <td class="p-3 border-b text-gray-600 text-xs text-center"><div>${escapeHtml(formatIsoToThaiShort(item.Start_Date))}</div><div class="text-gray-400">ถึง</div><div>${escapeHtml(formatIsoToThaiShort(item.End_Date))}</div></td>
                     <td class="p-3 border-b text-center"><div class="text-gray-500 text-xs">เป้าหมาย: ${targetP.toLocaleString()}</div><div class="text-green-600 font-bold text-sm mt-0.5">ผ่าน: ${passedP.toLocaleString()}</div></td>
                     <td class="p-3 border-b text-right"><div class="text-green-600 font-bold text-sm mb-1">อนุมัติ: ${app.toLocaleString()}</div><div class="text-orange-500 font-semibold text-sm border-t border-gray-200 pt-1">ใช้ไป: ${used.toLocaleString()}</div><div class="${remaining < 0 ? 'text-red-600' : 'text-blue-600'} font-bold text-sm border-t border-gray-200 pt-1 mt-1">คงเหลือ: ${remaining.toLocaleString()}</div></td>
                     <td class="p-3 border-b text-center align-middle">${operationCellHtml}</td>
@@ -8977,6 +9238,18 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const isAssociation = document.getElementById('mainCategory').value.includes('สมาคมกีฬา');
             const selectedPrefix = document.getElementById('projectIdPrefix').value;
             const finalProjectId = (selectedPrefix + document.getElementById('projectIdInput').value).trim();
+            const sResForm = syncThaiDateFromText('startDate', true);
+            const eResForm = syncThaiDateFromText('endDate', true);
+            if (!sResForm.ok || sResForm.empty) {
+                alert(!sResForm.ok ? `วันที่เริ่มต้นไม่ถูกต้อง: ${sResForm.error}` : 'กรุณากรอกวันที่เริ่มต้น (เช่น 19/03/2570)');
+                document.getElementById('startDateThai')?.focus();
+                return;
+            }
+            if (!eResForm.ok || eResForm.empty) {
+                alert(!eResForm.ok ? `วันที่สิ้นสุดไม่ถูกต้อง: ${eResForm.error}` : 'กรุณากรอกวันที่สิ้นสุด (เช่น 21/03/2570)');
+                document.getElementById('endDateThai')?.focus();
+                return;
+            }
             const startDateVal = normalizeDateToAD(document.getElementById('startDate').value);
             const endDateVal = normalizeDateToAD(document.getElementById('endDate').value);
             const approvedBudgetVal = parseSafeNumber(document.getElementById('approvedBudget').value);
@@ -9079,7 +9352,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const idFy = getFiscalYearFromProjectId(projectId);
             const dateFy = getThaiFiscalYearFromDateStr(startDate);
             if (idFy && dateFy && idFy !== dateFy) {
-                warnings.push(`• ปีงบประมาณไม่ตรงกัน: รหัส ${projectId} เป็นปีงบ ${idFy} แต่วันที่เริ่มต้น (${startDate}) ตรงกับปีงบประมาณ พ.ศ. ${dateFy}`);
+                warnings.push(`• ปีงบประมาณไม่ตรงกัน: รหัส ${projectId} เป็นปีงบ ${idFy} แต่วันที่เริ่มต้น (${formatIsoToThaiShort(startDate)}) ตรงกับปีงบประมาณ พ.ศ. ${dateFy}`);
             }
             if (approvedBudget > 0 && usedBudget > approvedBudget) {
                 warnings.push(`• งบประมาณที่ใช้จริง (${usedBudget.toLocaleString()} บาท) สูงกว่างบประมาณที่อนุมัติ (${approvedBudget.toLocaleString()} บาท)`);
@@ -9108,7 +9381,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
             const idFy = getFiscalYearFromProjectId(projectIdOrPrefix);
             const dateFy = getThaiFiscalYearFromDateStr(startDateStr);
             if (idFy && dateFy && idFy !== dateFy) {
-                hintEl.innerText = `⚠️ ข้อสังเกต: วันที่เริ่มต้น (${startDateStr}) อยู่ในปีงบประมาณ พ.ศ. ${dateFy} ซึ่งไม่ตรงกับปีงบ ${idFy} ในรหัสโครงการ (ตรวจสอบปีงบให้ตรงก่อนบันทึก หรือบันทึกต่อได้หากถูกต้องแล้ว)`;
+                hintEl.innerText = `⚠️ ข้อสังเกต: วันที่เริ่มต้น (${formatIsoToThaiShort(startDateStr)}) อยู่ในปีงบประมาณ พ.ศ. ${dateFy} ซึ่งไม่ตรงกับปีงบ ${idFy} ในรหัสโครงการ (ตรวจสอบปีงบให้ตรงก่อนบันทึก หรือบันทึกต่อได้หากถูกต้องแล้ว)`;
                 hintEl.classList.remove('hidden');
             } else {
                 hintEl.classList.add('hidden');
@@ -9211,8 +9484,8 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                 }
 
                 document.getElementById('location').value = String(fields.location || '');
-                document.getElementById('startDate').value = String(fields.startDate || '');
-                document.getElementById('endDate').value = String(fields.endDate || '');
+                setDateFieldValue('startDate', fields.startDate || '');
+                setDateFieldValue('endDate', fields.endDate || '');
                 document.getElementById('targetPeople').value = formatNumberInput(parseSafeNumber(fields.targetPeople)) || '0';
                 document.getElementById('approvedBudget').value = formatNumberInput(parseSafeNumber(fields.approvedBudget)) || '0';
 
@@ -10947,7 +11220,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
                         <div class="font-bold text-gray-800 text-xs sm:text-sm">${escapeHtml(h.subCategory || '-')}</div>
                         ${h.projectName && h.projectName !== '-' ? `<div class="text-xs text-gray-600">${escapeHtml(h.projectName)}</div>` : ''}
                         <div class="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-gray-500 pt-0.5">
-                            <span>📅 ${escapeHtml(h.startDate || '-')}</span>
+                            <span>📅 ${escapeHtml(formatIsoToThaiShort(h.startDate))}</span>
                             <span>👤 ${escapeHtml(h.roleType || '-')}</span>
                             ${h.certificateNo ? `<span>📜 วุฒิบัตร: <b class="font-mono text-gray-700">${escapeHtml(h.certificateNo)}</b></span>` : ''}
                         </div>
