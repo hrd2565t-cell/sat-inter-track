@@ -795,6 +795,27 @@ function serializeTraineeRow(row, headers, wantReveal, tz) {
   };
 }
 
+function deleteSheetRowIndicesFast(sheet, rowNums) {
+  if (!sheet || !Array.isArray(rowNums) || rowNums.length === 0) return;
+  const sortedDesc = Array.from(new Set(rowNums.map(n => Number(n)).filter(n => n > 1))).sort((a, b) => b - a);
+  let i = 0;
+  while (i < sortedDesc.length) {
+    let endRow = sortedDesc[i];
+    let startRow = endRow;
+    while (i + 1 < sortedDesc.length && sortedDesc[i + 1] === startRow - 1) {
+      startRow--;
+      i++;
+    }
+    const count = endRow - startRow + 1;
+    if (count > 1) {
+      sheet.deleteRows(startRow, count);
+    } else {
+      sheet.deleteRow(startRow);
+    }
+    i++;
+  }
+}
+
 function backupTraineeRowsToDeleted(tSs, headers, rowsList, actorLabel, reason) {
   if (!rowsList || rowsList.length === 0) return;
   const delSheet = getOrCreateDeletedTraineesSheet(tSs);
@@ -3228,9 +3249,7 @@ function doPost(e) {
           }
           if (rowsToDel.length > 0) {
             backupTraineeRowsToDeleted(tSs, headers, rowsToDel, actorLabel, "แทนที่รายชื่อทั้งหมดจากการนำเข้าใหม่");
-            for (let i = rowNums.length - 1; i >= 0; i--) {
-              sheet.deleteRow(rowNums[i]);
-            }
+            deleteSheetRowIndicesFast(sheet, rowNums);
             replacedCount = rowsToDel.length;
           }
         }
@@ -3574,6 +3593,94 @@ function doPost(e) {
         return createJsonResponse({
           status: 'success',
           message: `ลบรายชื่อ "${fullName || traineeId}" เรียบร้อยแล้ว`,
+          summary: summary,
+          passedPeople: payload.syncPassedPeople ? summary.passed : proj.passedPeople,
+          lastUpdated: syncedLastUpdated,
+          updatedBy: actorLabel
+        });
+      });
+    }
+
+    // 7.12B ลบรายชื่อหลายรายการพร้อมกัน (deleteTraineesBatch — สำรองไว้ใน Deleted_Trainees)
+    if (action === "deleteTraineesBatch") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนลบรายชื่อ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่สามารถลบรายชื่อได้' });
+      }
+      const projectId = String((payload && payload.projectId) || "").trim();
+      const rawIds = (payload && Array.isArray(payload.traineeIds)) ? payload.traineeIds : [];
+      const idSet = new Set(rawIds.map(id => String(id || "").trim()).filter(Boolean));
+      const reason = sanitizeText((payload && payload.reason) || "").trim() || "ลบรายชื่อแบบเลือกหลายรายการ";
+      if (!projectId || idSet.size === 0) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการหรือรายการรายชื่อที่ต้องการลบ' });
+      }
+
+      return withWriteLock(() => {
+        const proj = findProjectRecordInDataSheet(ss, projectId);
+        if (!proj) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+        }
+        if (!canUserAccessScope(user, proj.mainCategory, proj.subCategory)) {
+          return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์ลบรายชื่อของ ${proj.subCategory || proj.mainCategory}` });
+        }
+        const tSs = getTraineesSpreadsheet(false);
+        if (!tSs) {
+          return createJsonResponse({ status: 'error', message: 'ยังไม่มีฐานข้อมูลรายชื่อในระบบ' });
+        }
+        const sheet = tSs.getSheetByName(getTraineesSheetNameForProjectId(projectId));
+        if (!sheet || sheet.getLastRow() <= 1) {
+          return createJsonResponse({ status: 'error', message: 'ไม่พบรายชื่อในโครงการนี้' });
+        }
+        const values = sheet.getDataRange().getValues();
+        const headers = values[0].map(h => String(h || "").trim());
+        const tidIdx = headers.indexOf("Trainee_ID");
+        const pidIdx = headers.indexOf("Project_ID");
+        const rowsToDel = [];
+        const rowNums = [];
+        for (let r = 1; r < values.length; r++) {
+          const tid = String(values[r][tidIdx] || "").trim();
+          const pid = String(values[r][pidIdx] || "").trim();
+          if (pid === projectId && idSet.has(tid)) {
+            rowsToDel.push(values[r]);
+            rowNums.push(r + 1);
+          }
+        }
+        if (rowsToDel.length === 0) {
+          return createJsonResponse({ status: 'error', message: 'ไม่พบรายชื่อที่เลือกในโครงการนี้' });
+        }
+
+        const actorLabel = `${user.displayName} (${user.username})`;
+        backupTraineeRowsToDeleted(tSs, headers, rowsToDel, actorLabel, reason);
+        deleteSheetRowIndicesFast(sheet, rowNums);
+
+        const summary = countProjectTraineesInSheet(sheet, projectId);
+        let syncedLastUpdated = "";
+        if (payload.syncPassedPeople) {
+          const syncRes = updateProjectPassedPeopleInDataSheet(ss, projectId, summary.passed, actorLabel);
+          syncedLastUpdated = syncRes.lastUpdated || "";
+        }
+
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "DELETE_TRAINEES_BATCH",
+          projectId: projectId,
+          mainCategory: proj.mainCategory,
+          subCategory: proj.subCategory,
+          changedFields: `ลบรายชื่อแบบกลุ่ม ${rowsToDel.length} คน (รวม ${Array.from(idSet).slice(0, 5).join(', ')}${idSet.size > 5 ? '...' : ''}) | เหตุผล: ${reason} [สำรองไว้ใน Deleted_Trainees]`
+        }]);
+
+        SpreadsheetApp.flush();
+        invalidateTraineeCountsCache();
+
+        return createJsonResponse({
+          status: 'success',
+          message: `ลบรายชื่อที่เลือกจำนวน ${rowsToDel.length} คนเรียบร้อยแล้ว`,
+          deletedCount: rowsToDel.length,
           summary: summary,
           passedPeople: payload.syncPassedPeople ? summary.passed : proj.passedPeople,
           lastUpdated: syncedLastUpdated,

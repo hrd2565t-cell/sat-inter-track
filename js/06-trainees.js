@@ -8,8 +8,13 @@ let activeTraineesCanEdit = false;
 let activeTraineesRevealed = false;
 let parsedExcelTrainees = [];
 let parsedPasteTrainees = [];
+let excelWorkbookCache = null;
+let excelRawMatrixCache = [];
+let excelColumnMappings = [];
+let excelSkippedTopRows = 0;
 let pasteRawMatrixCache = [];
 let pasteColumnMappings = [];
+let selectedTraineeIds = new Set();
 
 const PASTE_FIELD_OPTIONS = [
     { val: 'ignore', label: '-- ไม่นำเข้า --' },
@@ -47,20 +52,44 @@ function validateThaiCitizenIdChecksum(raw) {
     };
 }
 
+const THAI_KNOWN_PREFIXES = [
+    'ว่าที่ ร.ต.อ.หญิง', 'ว่าที่ ร.ต.ท.หญิง', 'ว่าที่ ร.ต.ต.หญิง', 'ว่าที่ ร.ต.หญิง',
+    'ว่าที่ร้อยตำรวจเอกหญิง', 'ว่าที่ร้อยตำรวจโทหญิง', 'ว่าที่ร้อยตำรวจตรีหญิง',
+    'ว่าที่ร้อยเอกหญิง', 'ว่าที่ร้อยโทหญิง', 'ว่าที่ร้อยตรีหญิง',
+    'ว่าที่ ร.ต.อ.', 'ว่าที่ ร.ต.ท.', 'ว่าที่ ร.ต.ต.', 'ว่าที่ ร.ต.',
+    'ว่าที่ร้อยตำรวจเอก', 'ว่าที่ร้อยตำรวจโท', 'ว่าที่ร้อยตำรวจตรี',
+    'ว่าที่ร้อยเอก', 'ว่าที่ร้อยโท', 'ว่าที่ร้อยตรี',
+    'พล.ต.อ.หญิง', 'พล.ต.ท.หญิง', 'พล.ต.ต.หญิง', 'พล.ต.หญิง', 'พล.ท.หญิง', 'พล.อ.หญิง',
+    'พ.ต.อ.หญิง', 'พ.ต.ท.หญิง', 'พ.ต.ต.หญิง', 'พ.อ.หญิง', 'พ.ท.หญิง', 'พ.ต.หญิง',
+    'ร.ต.อ.หญิง', 'ร.ต.ท.หญิง', 'ร.ต.ต.หญิง', 'ร.ต.หญิง',
+    'น.อ.หญิง', 'น.ท.หญิง', 'น.ต.หญิง', 'จ.ส.อ.หญิง', 'ส.ต.อ.หญิง',
+    'พล.ต.อ.', 'พล.ต.ท.', 'พล.ต.ต.', 'พล.อ.', 'พล.ท.', 'พล.ต.',
+    'พ.ต.อ.', 'พ.ต.ท.', 'พ.ต.ต.', 'พ.อ.อ.', 'พ.อ.ท.', 'พ.อ.ต.', 'พ.อ.', 'พ.ท.', 'พ.ต.',
+    'พ.จ.อ.', 'พ.จ.ท.', 'พ.จ.ต.', 'น.อ.', 'น.ท.', 'น.ต.',
+    'ร.ต.อ.', 'ร.ต.ท.', 'ร.ต.ต.', 'ร.ต.', 'จ.ส.อ.', 'จ.ส.ท.', 'จ.ส.ต.', 'จ.ต.',
+    'ส.ต.อ.', 'ส.ต.ท.', 'ส.ต.ต.', 'ส.ต.', 'ด.ต.',
+    'ศ.ดร.', 'รศ.ดร.', 'ผศ.ดร.', 'อ.ดร.', 'ดร.', 'ศ.', 'รศ.', 'ผศ.', 'อ.',
+    'หม่อมราชวงศ์', 'หม่อมหลวง', 'ม.ร.ว.', 'ม.ล.',
+    'นางสาว', 'น.ส.', 'นาง', 'นาย', 'เด็กชาย', 'เด็กหญิง', 'ด.ช.', 'ด.ญ.',
+    'Miss', 'Mrs.', 'Mrs', 'Ms.', 'Ms', 'Mr.', 'Mr', 'Dr.', 'Dr'
+].sort((a, b) => b.length - a.length);
+
+function cleanTraineeText(raw) {
+    return String(raw ?? '').replace(/[\u00A0\u200B\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function splitThaiFullName(raw) {
-    let s = String(raw ?? '').replace(/\s+/g, ' ').trim();
+    let s = cleanTraineeText(raw);
     if (!s) return { prefix: '', firstName: '', lastName: '' };
-    const prefixes = [
-        'ว่าที่ ร.ต.อ.', 'ว่าที่ ร.ต.ท.', 'ว่าที่ ร.ต.ต.', 'ว่าที่ ร.ต.', 'ว่าที่ร้อยตรี',
-        'ผศ.ดร.', 'รศ.ดร.', 'ศ.ดร.', 'พ.ต.อ.', 'พ.ต.ท.', 'พ.ต.ต.', 'พ.อ.', 'พ.ท.', 'พ.ต.',
-        'ร.ต.อ.', 'ร.ต.ท.', 'ร.ต.ต.', 'ส.ต.อ.', 'จ.ส.อ.', 'ดร.', 'ผศ.', 'รศ.', 'ศ.',
-        'นางสาว', 'น.ส.', 'นาง', 'นาย', 'ด.ช.', 'ด.ญ.', 'Miss', 'Mrs.', 'Ms.', 'Mr.', 'Dr.'
-    ];
     let foundPrefix = '';
-    for (const p of prefixes) {
+    for (const p of THAI_KNOWN_PREFIXES) {
         if (s.toLowerCase().startsWith(p.toLowerCase())) {
             const after = s.slice(p.length);
-            if (after === '' || after[0] === ' ' || /^[ก-ฮA-Za-z]/.test(after[0])) {
+            const isAsciiDotless = /^[A-Za-z]+$/.test(p);
+            const validBoundary = isAsciiDotless
+                ? (after === '' || after[0] === ' ')
+                : (after === '' || after[0] === ' ' || /^[ก-ฮเ-ไA-Za-z]/.test(after[0]));
+            if (validBoundary) {
                 foundPrefix = s.slice(0, p.length);
                 s = after.trim();
                 break;
@@ -73,11 +102,25 @@ function splitThaiFullName(raw) {
     return { prefix: foundPrefix, firstName: parts[0], lastName: parts.slice(1).join(' ') };
 }
 
+function isStandaloneThaiPrefix(raw) {
+    const clean = cleanTraineeText(raw).toLowerCase();
+    return Boolean(clean && THAI_KNOWN_PREFIXES.some(p => p.toLowerCase() === clean));
+}
+
+function formatTraineeFullName(prefix, firstName, lastName) {
+    const p = cleanTraineeText(prefix);
+    const f = cleanTraineeText(firstName);
+    const l = cleanTraineeText(lastName);
+    const needsSpaceAfterPrefix = Boolean(p && f && /[A-Za-z.]$/.test(p) && /^[A-Za-z]/.test(f));
+    const head = p ? (needsSpaceAfterPrefix ? `${p} ${f}` : `${p}${f}`) : f;
+    return [head, l].filter(Boolean).join(' ').trim();
+}
+
 function inferGenderFromPrefix(prefix) {
-    const p = String(prefix || '').trim().toLowerCase();
+    const p = cleanTraineeText(prefix).toLowerCase();
     if (!p) return '';
-    if (['นาย', 'ด.ช.', 'ว่าที่ ร.ต.', 'ว่าที่ร้อยตรี', 'mr', 'mr.'].includes(p)) return 'ชาย';
-    if (['นาง', 'นางสาว', 'น.ส.', 'ด.ญ.', 'mrs', 'mrs.', 'ms', 'ms.', 'miss'].includes(p)) return 'หญิง';
+    if (p.includes('หญิง') || ['นาง', 'นางสาว', 'น.ส.', 'เด็กหญิง', 'ด.ญ.', 'mrs', 'mrs.', 'ms', 'ms.', 'miss'].includes(p)) return 'หญิง';
+    if (['นาย', 'เด็กชาย', 'ด.ช.', 'ว่าที่ ร.ต.', 'ว่าที่ ร.ต.อ.', 'ว่าที่ ร.ต.ท.', 'ว่าที่ ร.ต.ต.', 'ว่าที่ร้อยตรี', 'ว่าที่ร้อยโท', 'ว่าที่ร้อยเอก', 'mr', 'mr.'].includes(p)) return 'ชาย';
     return '';
 }
 
@@ -121,11 +164,33 @@ function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaul
     });
     const batchSeen = new Set();
     return (rawRows || []).map((row, idx) => {
-        let prefix = String(row.prefix || '').trim();
-        let firstName = String(row.firstName || '').trim();
-        let lastName = String(row.lastName || '').trim();
-        if (!firstName && !lastName && row.fullName) {
-            const split = splitThaiFullName(row.fullName);
+        let prefix = cleanTraineeText(row.prefix || '');
+        let firstName = cleanTraineeText(row.firstName || '');
+        let lastName = cleanTraineeText(row.lastName || '');
+        const fullNameRaw = cleanTraineeText(row.fullName || '');
+
+        if (!firstName && !lastName && fullNameRaw) {
+            const split = splitThaiFullName(fullNameRaw);
+            prefix = prefix || split.prefix;
+            firstName = split.firstName;
+            lastName = split.lastName;
+        } else if (firstName && !lastName && fullNameRaw) {
+            let remainder = fullNameRaw;
+            if (remainder.toLowerCase().startsWith(firstName.toLowerCase())) {
+                remainder = remainder.slice(firstName.length).trim();
+            }
+            if (remainder) {
+                lastName = remainder;
+            } else {
+                const split = splitThaiFullName(fullNameRaw);
+                if (split.lastName) {
+                    prefix = prefix || split.prefix;
+                    firstName = split.firstName;
+                    lastName = split.lastName;
+                }
+            }
+        } else if (!firstName && lastName && lastName.includes(' ')) {
+            const split = splitThaiFullName(lastName);
             prefix = prefix || split.prefix;
             firstName = split.firstName;
             lastName = split.lastName;
@@ -135,14 +200,25 @@ function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaul
             firstName = split.firstName;
             lastName = split.lastName;
         }
+
+        if (!prefix && firstName) {
+            const splitPrefixOnly = splitThaiFullName(firstName);
+            if (splitPrefixOnly.prefix && splitPrefixOnly.firstName) {
+                prefix = splitPrefixOnly.prefix;
+                firstName = splitPrefixOnly.firstName;
+                if (!lastName && splitPrefixOnly.lastName) {
+                    lastName = splitPrefixOnly.lastName;
+                }
+            }
+        }
         const cidRes = validateThaiCitizenIdChecksum(row.citizenId);
-        const gender = String(row.gender || '').trim() || inferGenderFromPrefix(prefix);
-        const roleType = String(row.roleType || '').trim() || defaultRole || 'ผู้ฝึกสอน';
+        const gender = cleanTraineeText(row.gender || '') || inferGenderFromPrefix(prefix);
+        const roleType = cleanTraineeText(row.roleType || '') || defaultRole || 'ผู้ฝึกสอน';
         const resultStatus = normalizeTraineeResultStatus(row.resultStatus);
-        const organization = String(row.organization || '').trim();
-        const province = String(row.province || '').trim();
-        const certificateNo = String(row.certificateNo || '').trim();
-        const phone = String(row.phone || '').trim().replace(/[^\d]/g, '') || String(row.phone || '').trim();
+        const organization = cleanTraineeText(row.organization || '');
+        const province = cleanTraineeText(row.province || '');
+        const certificateNo = cleanTraineeText(row.certificateNo || '');
+        const phone = cleanTraineeText(row.phone || '').replace(/[^\d]/g, '') || cleanTraineeText(row.phone || '');
 
         const nameKey = (firstName || lastName) ? `N:${firstName.toLowerCase()}|${lastName.toLowerCase()}` : '';
         const cidKey = cidRes.clean ? `H:${cidRes.clean}` : '';
@@ -172,18 +248,37 @@ function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaul
             resultStatus,
             phone,
             _dupSource: dupSource,
+            _missingLastName: Boolean(firstName && !lastName),
+            _missingPrefix: Boolean((firstName || lastName) && !prefix),
             _willSkip: Boolean(dupSource === 'invalid_name' || (skipDuplicates && (dupSource === 'batch' || dupSource === 'existing')))
         };
     });
 }
 
+function normalizeTraineeHeaderToken(headerText) {
+    return String(headerText || '')
+        .replace(/[\u00A0\u200B\uFEFF]/g, '')
+        .trim()
+        .toLowerCase()
+        .replace(/[–—−]/g, '-')
+        .replace(/\s+/g, '');
+}
+
 function mapTraineeHeaderNameToField(headerText) {
-    const h = String(headerText || '').trim().toLowerCase().replace(/\s+/g, '');
+    const h = normalizeTraineeHeaderToken(headerText);
     if (!h) return 'ignore';
-    if (h.includes('คำนำหน้า') || h === 'prefix' || h === 'title') return 'prefix';
-    if (h.includes('ชื่อ-นามสกุล') || h.includes('ชื่อ-สกุล') || h.includes('ชื่อสกุล') || h === 'fullname' || h === 'name') return 'fullName';
-    if (h === 'ชื่อ' || h.includes('ชื่อจริง') || h === 'firstname' || h === 'first_name') return 'firstName';
-    if (h.includes('นามสกุล') || h === 'สกุล' || h === 'lastname' || h === 'last_name' || h === 'surname') return 'lastName';
+    if (['ลำดับ', 'ลำดับที่', 'ที่', 'no', 'no.', '#', 'id'].includes(h)) return 'ignore';
+    if (h.includes('คำนำหน้า') || h.includes('คำนำหน้านาม') || h === 'ยศ' || h === 'prefix' || h === 'title') return 'prefix';
+    if (
+        h.includes('ชื่อ-นามสกุล') || h.includes('ชื่อ/นามสกุล') || h.includes('ชื่อนามสกุล') || h.includes('ชื่อและนามสกุล') ||
+        h.includes('ชื่อ-สกุล') || h.includes('ชื่อ/สกุล') || h.includes('ชื่อสกุล') || h.includes('ชื่อและสกุล') ||
+        h === 'fullname' || h === 'name'
+    ) return 'fullName';
+    if (
+        !h.includes('สกุล') && !h.includes('โครงการ') && !h.includes('หลักสูตร') && !h.includes('หน่วยงาน') && !h.includes('สมาคม') &&
+        (h === 'ชื่อ' || h.startsWith('ชื่อ(') || h.includes('ชื่อจริง') || h.includes('ชื่อตัว') || h.includes('ชื่อผู้เข้าอบรม') || h === 'firstname' || h === 'first_name')
+    ) return 'firstName';
+    if (h.includes('นามสกุล') || h === 'สกุล' || h.startsWith('สกุล(') || h === 'lastname' || h === 'last_name' || h === 'surname' || h === 'familyname') return 'lastName';
     if (h.includes('บัตร') || h.includes('13หลัก') || h.includes('citizen') || h.includes('idcard') || h.includes('passport')) return 'citizenId';
     if (h.includes('เพศ') || h === 'gender' || h === 'sex') return 'gender';
     if (h.includes('ประเภท') || h.includes('บทบาท') || h === 'role' || h === 'role_type') return 'roleType';
@@ -195,19 +290,80 @@ function mapTraineeHeaderNameToField(headerText) {
     return 'ignore';
 }
 
-function detectPasteColumnMapping(rows, hasHeader) {
+function detectHeaderRowIndex(matrix) {
+    const limit = Math.min(Array.isArray(matrix) ? matrix.length : 0, 10);
+    let bestIdx = -1;
+    let bestScore = 0;
+    let bestHasNameOrPrefix = false;
+    for (let r = 0; r < limit; r++) {
+        const row = matrix[r] || [];
+        const fields = row.map(c => mapTraineeHeaderNameToField(c)).filter(f => f !== 'ignore');
+        const hasNameOrPrefix = fields.some(f => f === 'prefix' || f === 'firstName' || f === 'lastName' || f === 'fullName');
+        const score = fields.length;
+        if ((hasNameOrPrefix || score >= 2) && (score > bestScore || (score === bestScore && hasNameOrPrefix && !bestHasNameOrPrefix))) {
+            bestScore = score;
+            bestIdx = r;
+            bestHasNameOrPrefix = hasNameOrPrefix;
+        }
+    }
+    return bestIdx;
+}
+
+function detectTraineeColumnMappings(rows, hasHeader) {
     if (!rows || rows.length === 0) return [];
     const colCount = Math.max(...rows.map(r => r.length));
     if (hasHeader && rows[0]) {
-        return Array.from({ length: colCount }, (_, idx) => mapTraineeHeaderNameToField(rows[0][idx]));
+        const mapped = Array.from({ length: colCount }, (_, idx) => mapTraineeHeaderNameToField(rows[0][idx]));
+        if (mapped.includes('firstName')) {
+            mapped.forEach((field, idx) => {
+                if (field === 'fullName' && normalizeTraineeHeaderToken(rows[0][idx]).includes('สกุล')) {
+                    mapped[idx] = 'lastName';
+                }
+            });
+        }
+        return mapped;
     }
-    const positionalDefaults = ['prefix', 'firstName', 'lastName', 'citizenId', 'organization', 'province', 'phone', 'certificateNo', 'resultStatus'];
-    return Array.from({ length: colCount }, (_, idx) => {
-        const sample = rows.slice(0, 5).map(r => String(r[idx] || '').trim()).filter(Boolean);
-        if (sample.some(v => /^\d{13}$/.test(v.replace(/\D/g, '')) && v.replace(/\D/g, '').length === 13)) return 'citizenId';
-        if (sample.some(v => /^0\d{8,9}$/.test(v.replace(/\D/g, '')))) return 'phone';
-        return positionalDefaults[idx] || 'ignore';
-    });
+
+    const result = new Array(colCount).fill('ignore');
+    const textCols = [];
+    for (let idx = 0; idx < colCount; idx++) {
+        const sample = rows.slice(0, 10).map(r => cleanTraineeText(r[idx])).filter(Boolean);
+        if (sample.length === 0) continue;
+        if (sample.every(v => /^\d{1,4}$/.test(v))) { result[idx] = 'ignore'; continue; }
+        if (sample.some(v => /^\d{13}$/.test(v.replace(/\D/g, '')) && v.replace(/\D/g, '').length === 13)) { result[idx] = 'citizenId'; continue; }
+        if (sample.filter(v => /^0\d{8,9}$/.test(v.replace(/\D/g, ''))).length >= Math.ceil(sample.length / 2)) { result[idx] = 'phone'; continue; }
+        if (sample.every(v => ['ชาย', 'หญิง', 'ช', 'ญ', 'male', 'female'].includes(v.toLowerCase()))) { result[idx] = 'gender'; continue; }
+        if (sample.every(v => v.includes('ผ่าน') || v.includes('สละสิทธิ์') || v.includes('ถอน'))) { result[idx] = 'resultStatus'; continue; }
+        if (sample.filter(v => isStandaloneThaiPrefix(v)).length >= Math.ceil(sample.length * 0.6)) { result[idx] = 'prefix'; continue; }
+        textCols.push({ idx, sample });
+    }
+
+    if (textCols.length > 0) {
+        const firstCol = textCols[0];
+        const multiWordCount = firstCol.sample.filter(v => /\s/.test(v)).length;
+        const isFirstFullName = (multiWordCount >= Math.ceil(firstCol.sample.length * 0.6));
+        let nextIdx = 0;
+        if (isFirstFullName) {
+            result[firstCol.idx] = 'fullName';
+            nextIdx = 1;
+        } else {
+            result[firstCol.idx] = 'firstName';
+            nextIdx = 1;
+            if (textCols.length > 1) {
+                result[textCols[1].idx] = 'lastName';
+                nextIdx = 2;
+            }
+        }
+        const extraFields = ['organization', 'province', 'certificateNo'];
+        for (let k = nextIdx; k < textCols.length && (k - nextIdx) < extraFields.length; k++) {
+            result[textCols[k].idx] = extraFields[k - nextIdx];
+        }
+    }
+    return result;
+}
+
+function detectPasteColumnMapping(rows, hasHeader) {
+    return detectTraineeColumnMappings(rows, hasHeader);
 }
 
 async function fetchTraineeCounts() {
@@ -278,6 +434,29 @@ document.getElementById('stGender')?.addEventListener('change', function() {
     this.dataset.manual = this.value ? '1' : '';
 });
 
+function onSingleTraineeFirstNameBlur() {
+    const fnEl = document.getElementById('stFirstName');
+    const lnEl = document.getElementById('stLastName');
+    const prefEl = document.getElementById('stPrefix');
+    if (!fnEl) return;
+    const rawFn = cleanTraineeText(fnEl.value);
+    if (!rawFn) return;
+    const curPrefix = cleanTraineeText(prefEl ? prefEl.value : '');
+    const curLast = cleanTraineeText(lnEl ? lnEl.value : '');
+    const split = splitThaiFullName(rawFn);
+    if (rawFn.includes(' ') && !curLast && split.lastName) {
+        if (prefEl && !curPrefix && split.prefix) prefEl.value = split.prefix;
+        fnEl.value = split.firstName;
+        if (lnEl) lnEl.value = split.lastName;
+        onSingleTraineePrefixInput();
+    } else if (!curPrefix && split.prefix && split.firstName) {
+        if (prefEl) prefEl.value = split.prefix;
+        fnEl.value = split.firstName;
+        if (lnEl && !curLast && split.lastName) lnEl.value = split.lastName;
+        onSingleTraineePrefixInput();
+    }
+}
+
 function openTraineesModal(projectId) {
     if (!isLoggedIn()) { openLoginModal(); return; }
     const cleanId = String(projectId || '').trim();
@@ -289,6 +468,8 @@ function openTraineesModal(projectId) {
     activeTraineesProjectId = cleanId;
     activeTraineesRevealed = false;
     activeTraineesCanEdit = canUserEditItem(item);
+    selectedTraineeIds.clear();
+    updateTraineesBulkActionBar();
 
     document.getElementById('traineesModalProjectIdBadge').innerText = cleanId;
     const actText = item.Project_Name && item.Project_Name !== '-' ? item.Project_Name : (item.Project_Activity && item.Project_Activity !== '-' ? item.Project_Activity : '');
@@ -299,6 +480,9 @@ function openTraineesModal(projectId) {
     closeSingleTraineeForm();
     resetTraineesImportPreview('excel');
     document.getElementById('traineesPasteInput').value = '';
+    pasteRawMatrixCache = [];
+    pasteColumnMappings = [];
+    parsedPasteTrainees = [];
     document.getElementById('traineesPasteMappingBox').classList.add('hidden');
     document.getElementById('traineesPastePreviewArea').classList.add('hidden');
 
@@ -306,6 +490,7 @@ function openTraineesModal(projectId) {
     document.getElementById('btn-trainees-tab-paste').classList.toggle('hidden', !activeTraineesCanEdit);
     document.getElementById('btnToggleSingleTraineeForm').classList.toggle('hidden', !activeTraineesCanEdit);
     document.getElementById('btnRevealTraineeIds').classList.toggle('hidden', !activeTraineesCanEdit);
+    document.getElementById('th-trainee-select')?.classList.toggle('hidden', !activeTraineesCanEdit);
     document.getElementById('th-trainee-actions').classList.toggle('hidden', !activeTraineesCanEdit);
 
     switchTraineesTab('list');
@@ -385,13 +570,16 @@ async function loadActiveProjectTrainees(revealSensitive = false, auditReason = 
         if (handleUnauthorizedResponse(res)) { closeTraineesModal(); return; }
         if (res && res.status === 'success') {
             activeTraineesList = Array.isArray(res.items) ? res.items : [];
+            const validIds = new Set(activeTraineesList.map(t => t.traineeId));
+            selectedTraineeIds.forEach(id => { if (!validIds.has(id)) selectedTraineeIds.delete(id); });
             activeTraineesCanEdit = Boolean(res.canEdit);
             activeTraineesRevealed = Boolean(res.revealed);
             updateTraineesModalSummaryUI(res.summary, res.projectPassedPeople);
             updateTraineeCountInMap(activeTraineesProjectId, res.summary);
             renderTraineesListTable();
-            if (parsedExcelTrainees.length > 0) rebuildExcelPreviewFromCache();
-            if (pasteRawMatrixCache.length > 0) parseTraineesPasteInput();
+            updateTraineesBulkActionBar();
+            if (excelRawMatrixCache.length > 0) rebuildExcelPreviewFromMatrix(true);
+            if (pasteRawMatrixCache.length > 0) parseTraineesPasteInput(pasteColumnMappings.length > 0);
         } else {
             if (stateMsg) {
                 stateMsg.innerText = (res && res.message) || 'ไม่สามารถโหลดรายชื่อได้';
@@ -422,15 +610,14 @@ function renderTraineesListTable() {
     const tableWrap = document.getElementById('traineesTableWrap');
     if (!tbody) return;
 
-    const q = String((document.getElementById('traineesSearchInput') || {}).value || '').trim().toLowerCase();
-    const resFilter = (document.getElementById('traineesResultFilter') || {}).value || '';
+    const filtered = getFilteredActiveTrainees();
 
-    const filtered = activeTraineesList.filter(t => {
-        if (resFilter && (t.resultStatus || 'ผ่านการอบรม') !== resFilter) return false;
-        if (!q) return true;
-        return [t.prefix, t.firstName, t.lastName, t.organization, t.province, t.certificateNo, t.roleType, t.citizenId]
-            .some(v => String(v || '').toLowerCase().includes(q));
-    });
+    const selectAllCb = document.getElementById('traineesSelectAllCheckbox');
+    if (selectAllCb) {
+        const selectedVisible = filtered.filter(t => selectedTraineeIds.has(t.traineeId)).length;
+        selectAllCb.checked = (filtered.length > 0 && selectedVisible === filtered.length);
+        selectAllCb.indeterminate = (selectedVisible > 0 && selectedVisible < filtered.length);
+    }
 
     if (filtered.length === 0) {
         tableWrap?.classList.add('hidden');
@@ -447,13 +634,17 @@ function renderTraineesListTable() {
     tableWrap?.classList.remove('hidden');
 
     tbody.innerHTML = filtered.map((t, idx) => {
-        const fullName = `${t.prefix || ''}${t.firstName || ''} ${t.lastName || ''}`.trim();
+        const fullName = formatTraineeFullName(t.prefix, t.firstName, t.lastName);
         const safeTid = escapeJsString(t.traineeId);
+        const isChecked = selectedTraineeIds.has(t.traineeId);
         const resBadge = t.resultStatus === 'ไม่ผ่าน'
             ? 'bg-red-100 text-red-700'
             : t.resultStatus === 'สละสิทธิ์'
                 ? 'bg-gray-200 text-gray-700'
                 : 'bg-emerald-100 text-emerald-700';
+        const selectCell = activeTraineesCanEdit
+            ? `<td class="p-2.5 text-center"><input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleTraineeSelection('${safeTid}', this.checked)" class="rounded border-gray-300 text-teal-700 cursor-pointer"></td>`
+            : '';
         const actionCell = activeTraineesCanEdit
             ? `<td class="p-2.5 text-center whitespace-nowrap">
                 <button type="button" onclick="openSingleTraineeForm('${safeTid}')" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[11px] font-bold mr-1">✏️</button>
@@ -465,7 +656,8 @@ function renderTraineesListTable() {
             : t.personStatus === 'new'
                 ? `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700" title="ผ่านการอบรมครั้งแรกในระบบ">🆕 ใหม่</span>`
                 : '';
-        return `<tr class="hover:bg-teal-50/40">
+        return `<tr class="${isChecked ? 'bg-rose-50/40' : 'hover:bg-teal-50/40'}">
+            ${selectCell}
             <td class="p-2.5 text-center text-gray-400 font-mono">${idx + 1}</td>
             <td class="p-2.5">
                 <div class="font-semibold text-gray-800 flex items-center flex-wrap gap-y-0.5"><span>${escapeHtml(fullName || '-')}</span>${personPill}</div>
@@ -592,7 +784,7 @@ document.getElementById('singleTraineeForm')?.addEventListener('submit', async f
 async function confirmDeleteTrainee(traineeId) {
     if (!activeTraineesCanEdit || !activeTraineesProjectId) return;
     const target = activeTraineesList.find(t => t.traineeId === traineeId);
-    const nameLabel = target ? `${target.prefix || ''}${target.firstName || ''} ${target.lastName || ''}`.trim() : traineeId;
+    const nameLabel = target ? formatTraineeFullName(target.prefix, target.firstName, target.lastName) : traineeId;
     if (!confirm(`ยืนยันลบรายชื่อ "${nameLabel}" ออกจากโครงการ ${activeTraineesProjectId}?\n(ระบบจะสำรองข้อมูลไว้ใน Deleted_Trainees)`)) return;
 
     try {
@@ -604,6 +796,7 @@ async function confirmDeleteTrainee(traineeId) {
         }, 2);
         if (handleUnauthorizedResponse(res)) { closeTraineesModal(); return; }
         if (res && res.status === 'success') {
+            selectedTraineeIds.delete(traineeId);
             showToast(res.message || 'ลบรายชื่อเรียบร้อยแล้ว');
             await loadActiveProjectTrainees(activeTraineesRevealed, '');
         } else {
@@ -611,6 +804,114 @@ async function confirmDeleteTrainee(traineeId) {
         }
     } catch (err) {
         alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+    }
+}
+
+function updateTraineesBulkActionBar() {
+    const bar = document.getElementById('traineesBulkActionBar');
+    const countEl = document.getElementById('traineesSelectedCount');
+    if (countEl) countEl.innerText = selectedTraineeIds.size.toLocaleString();
+    if (bar) {
+        bar.classList.toggle('hidden', !activeTraineesCanEdit || selectedTraineeIds.size === 0);
+    }
+}
+
+function toggleTraineeSelection(traineeId, checked) {
+    if (!traineeId) return;
+    if (checked) selectedTraineeIds.add(traineeId);
+    else selectedTraineeIds.delete(traineeId);
+    updateTraineesBulkActionBar();
+    renderTraineesListTable();
+}
+
+function getFilteredActiveTrainees() {
+    const q = String((document.getElementById('traineesSearchInput') || {}).value || '').trim().toLowerCase();
+    const resFilter = (document.getElementById('traineesResultFilter') || {}).value || '';
+    return activeTraineesList.filter(t => {
+        if (resFilter && (t.resultStatus || 'ผ่านการอบรม') !== resFilter) return false;
+        if (!q) return true;
+        const full1 = formatTraineeFullName(t.prefix, t.firstName, t.lastName);
+        const full2 = `${t.firstName || ''} ${t.lastName || ''}`.trim();
+        return [full1, full2, t.prefix, t.firstName, t.lastName, t.organization, t.province, t.certificateNo, t.roleType, t.citizenId]
+            .some(v => String(v || '').toLowerCase().includes(q));
+    });
+}
+
+function toggleSelectAllTrainees(checked) {
+    const visible = getFilteredActiveTrainees();
+    visible.forEach(t => {
+        if (!t.traineeId) return;
+        if (checked) selectedTraineeIds.add(t.traineeId);
+        else selectedTraineeIds.delete(t.traineeId);
+    });
+    updateTraineesBulkActionBar();
+    renderTraineesListTable();
+}
+
+function clearTraineeSelection() {
+    selectedTraineeIds.clear();
+    updateTraineesBulkActionBar();
+    renderTraineesListTable();
+}
+
+async function confirmBulkDeleteTrainees() {
+    const ids = Array.from(selectedTraineeIds);
+    if (!activeTraineesCanEdit || !activeTraineesProjectId || ids.length === 0) return;
+    if (!confirm(`ยืนยันลบรายชื่อที่เลือกจำนวน ${ids.length.toLocaleString()} คน ออกจากโครงการ ${activeTraineesProjectId}?\n(ระบบจะสำรองข้อมูลทั้งหมดไว้ใน Deleted_Trainees)`)) return;
+
+    const btn = document.getElementById('btnBulkDeleteTrainees');
+    if (btn && btn.disabled) return;
+    const origText = btn ? btn.innerText : '';
+    if (btn) { btn.innerText = `กำลังลบ ${ids.length} รายชื่อ...`; btn.disabled = true; }
+
+    try {
+        const res = await fetchWithRetry(SCRIPT_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+                action: 'deleteTraineesBatch',
+                token: authToken,
+                projectId: activeTraineesProjectId,
+                traineeIds: ids,
+                reason: 'ลบรายชื่อแบบเลือกหลายรายการ'
+            }),
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+        }, 4, 1800, btn);
+
+        if (handleUnauthorizedResponse(res)) { closeTraineesModal(); return; }
+        if (res && res.status === 'success') {
+            selectedTraineeIds.clear();
+            updateTraineesBulkActionBar();
+            showToast(res.message || `ลบรายชื่อ ${ids.length} คนเรียบร้อยแล้ว`);
+            await loadActiveProjectTrainees(activeTraineesRevealed, '');
+            return;
+        }
+        if (res && /ไม่พบคำสั่ง|unknown action|invalid action/i.test(String(res.message || ''))) {
+            let deleted = 0;
+            for (let i = 0; i < ids.length; i++) {
+                if (btn) btn.innerText = `กำลังลบ ${i + 1}/${ids.length}...`;
+                const r = await postApiAction({
+                    action: 'deleteTrainee',
+                    token: authToken,
+                    projectId: activeTraineesProjectId,
+                    traineeId: ids[i],
+                    reason: 'ลบรายชื่อแบบเลือกหลายรายการ'
+                }, 2);
+                if (handleUnauthorizedResponse(r)) { closeTraineesModal(); return; }
+                if (r && r.status === 'success') {
+                    deleted++;
+                    selectedTraineeIds.delete(ids[i]);
+                }
+            }
+            updateTraineesBulkActionBar();
+            await loadActiveProjectTrainees(activeTraineesRevealed, '');
+            showToast(`ลบรายชื่อสำเร็จ ${deleted}/${ids.length} คน`);
+            return;
+        }
+        alert((res && res.message) || 'ลบรายชื่อไม่สำเร็จ');
+    } catch (err) {
+        alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+        if (btn) { btn.innerText = origText; btn.disabled = false; }
     }
 }
 
@@ -671,14 +972,14 @@ function renderTraineeImportPreviewTable(rows, tbodyId, summaryId) {
     const total = rows.length;
     const ready = rows.filter(r => !r._willSkip).length;
     const dupCount = rows.filter(r => r._dupSource === 'existing' || r._dupSource === 'batch').length;
+    const missingLastCount = rows.filter(r => !r._willSkip && r._missingLastName).length;
     const cidWarnCount = rows.filter(r => !r._willSkip && (r._cidStatus === 'invalid_checksum' || r._cidStatus === 'invalid_length')).length;
 
     if (sumEl) {
-        sumEl.innerHTML = `พบทั้งหมด <b>${total}</b> แถว • <span class="text-emerald-700">พร้อมนำเข้า ${ready} คน</span>${dupCount > 0 ? ` • <span class="text-amber-700">ซ้ำ ${dupCount} คน</span>` : ''}${cidWarnCount > 0 ? ` • <span class="text-rose-700">เลขบัตรไม่ตรง Checksum ${cidWarnCount} คน</span>` : ''}`;
+        sumEl.innerHTML = `พบทั้งหมด <b>${total.toLocaleString()}</b> แถว • <span class="text-emerald-700">พร้อมนำเข้า ${ready.toLocaleString()} คน</span>${dupCount > 0 ? ` • <span class="text-amber-700">ซ้ำ ${dupCount.toLocaleString()} คน</span>` : ''}${missingLastCount > 0 ? ` • <span class="text-rose-700 font-bold">⚠️ ไม่มีนามสกุล ${missingLastCount.toLocaleString()} คน</span>` : ''}${cidWarnCount > 0 ? ` • <span class="text-rose-700">เลขบัตรไม่ตรง Checksum ${cidWarnCount.toLocaleString()} คน</span>` : ''}`;
     }
 
-    tbody.innerHTML = rows.slice(0, 200).map(r => {
-        const fullName = `${r.prefix}${r.firstName} ${r.lastName}`.trim() || '(ไม่พบชื่อ)';
+    const previewHtml = rows.slice(0, 200).map(r => {
         let statusBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">✓ พร้อมนำเข้า</span>';
         let rowCls = '';
         if (r._dupSource === 'invalid_name') {
@@ -692,35 +993,142 @@ function renderTraineeImportPreviewTable(rows, tbodyId, summaryId) {
             rowCls = 'bg-amber-50/60';
         } else if (r._cidStatus === 'invalid_checksum' || r._cidStatus === 'invalid_length') {
             statusBadge = '<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-semibold">⚠️ เลขบัตรไม่ตรง Checksum</span>';
+        } else if (r._missingLastName) {
+            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold">⚠️ ไม่มีนามสกุล</span>';
+            rowCls = 'bg-rose-50/40';
         }
+        const prefixCell = r.prefix
+            ? escapeHtml(r.prefix)
+            : '<span class="text-gray-400">-</span>';
+        const firstCell = r.firstName
+            ? escapeHtml(r.firstName)
+            : '<span class="text-red-500 font-semibold">(ว่าง)</span>';
+        const lastCell = r.lastName
+            ? escapeHtml(r.lastName)
+            : '<span class="text-rose-600 font-semibold">(ไม่มีนามสกุล)</span>';
         return `<tr class="${rowCls}">
             <td class="p-2 text-gray-400 font-mono">${r.rowNo}</td>
-            <td class="p-2 font-medium text-gray-800">${escapeHtml(fullName)}</td>
+            <td class="p-2 text-gray-700">${prefixCell}</td>
+            <td class="p-2 font-medium text-gray-800">${firstCell}</td>
+            <td class="p-2 font-medium text-gray-800">${lastCell}</td>
             <td class="p-2 font-mono">${escapeHtml(r.citizenId || '-')}</td>
             <td class="p-2 text-gray-600">${escapeHtml(r.organization || '-')}${r.province ? ` (${escapeHtml(r.province)})` : ''}</td>
             <td class="p-2">${escapeHtml(r.certificateNo || '-')} • ${escapeHtml(r.resultStatus)}</td>
             <td class="p-2">${statusBadge}</td>
         </tr>`;
     }).join('');
+    const overflowNotice = rows.length > 200
+        ? `<tr class="bg-blue-50/70"><td colspan="8" class="p-2.5 text-center text-xs font-semibold text-blue-900">... แสดงตัวอย่าง 200 แถวแรก จากทั้งหมด ${total.toLocaleString()} แถว (ระบบจะนำเข้าครบทั้งหมด ${ready.toLocaleString()} คนที่พร้อมนำเข้า)</td></tr>`
+        : '';
+    tbody.innerHTML = previewHtml + overflowNotice;
+}
+
+function renderTraineeColMappingGrid(containerId, matrix, mappings, onchangeFnName) {
+    const mapRowEl = document.getElementById(containerId);
+    if (!mapRowEl || !matrix || matrix.length === 0) return;
+    const colCount = mappings.length;
+    mapRowEl.innerHTML = Array.from({ length: colCount }, (_, idx) => {
+        const sampleHeader = matrix[0] && matrix[0][idx] ? matrix[0][idx] : `คอลัมน์ ${idx + 1}`;
+        const opts = PASTE_FIELD_OPTIONS.map(o => `<option value="${o.val}" ${mappings[idx] === o.val ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
+        return `<div class="bg-white border border-gray-200 rounded-lg p-1.5">
+            <div class="text-[10px] text-gray-500 truncate mb-1" title="${escapeHtml(sampleHeader)}">ช่อง ${idx + 1}: ${escapeHtml(sampleHeader)}</div>
+            <select onchange="${onchangeFnName}(${idx}, this.value)" class="w-full text-[11px] font-semibold border border-gray-300 rounded px-1.5 py-1 bg-white">${opts}</select>
+        </div>`;
+    }).join('');
+}
+
+function mapMatrixRowsToRawObjects(matrix, mappings, hasHeader) {
+    const dataRows = hasHeader ? matrix.slice(1) : matrix;
+    return dataRows.map(cols => {
+        const obj = {};
+        mappings.forEach((field, idx) => {
+            if (field && field !== 'ignore' && cols[idx] !== undefined && cols[idx] !== '') {
+                obj[field] = cols[idx];
+            }
+        });
+        return obj;
+    });
 }
 
 function resetTraineesImportPreview(source) {
     if (source === 'excel') {
         parsedExcelTrainees = [];
+        excelWorkbookCache = null;
+        excelRawMatrixCache = [];
+        excelColumnMappings = [];
+        excelSkippedTopRows = 0;
         const inp = document.getElementById('traineesExcelInput');
         if (inp) inp.value = '';
+        const hint = document.getElementById('traineesExcelHeaderHint');
+        if (hint) hint.innerText = '';
+        document.getElementById('traineesExcelSheetBar')?.classList.add('hidden');
+        document.getElementById('traineesExcelMappingBox')?.classList.add('hidden');
         document.getElementById('traineesExcelDropArea')?.classList.remove('hidden');
         document.getElementById('traineesExcelPreviewArea')?.classList.add('hidden');
     }
 }
 
-function rebuildExcelPreviewFromCache() {
+function rebuildExcelPreviewFromMatrix(keepExistingMapping = true) {
+    if (!excelRawMatrixCache || excelRawMatrixCache.length === 0) return;
+    const hasHeader = document.getElementById('traineesExcelHasHeader')?.checked !== false;
+    const colCount = Math.max(...excelRawMatrixCache.map(r => r.length));
+    if (!keepExistingMapping || excelColumnMappings.length !== colCount) {
+        excelColumnMappings = detectTraineeColumnMappings(excelRawMatrixCache, hasHeader);
+    }
+    renderTraineeColMappingGrid('traineesExcelColMapRow', excelRawMatrixCache, excelColumnMappings, 'onExcelColMappingChange');
+    document.getElementById('traineesExcelMappingBox')?.classList.remove('hidden');
+
+    const mappedRaw = mapMatrixRowsToRawObjects(excelRawMatrixCache, excelColumnMappings, hasHeader);
     const skipDup = document.getElementById('traineesExcelSkipDup')?.checked !== false;
     const proj = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
-    parsedExcelTrainees = buildTraineeImportPreview(parsedExcelTrainees, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
+    parsedExcelTrainees = buildTraineeImportPreview(mappedRaw, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
     renderTraineeImportPreviewTable(parsedExcelTrainees, 'traineesExcelPreviewBody', 'traineesExcelPreviewSummary');
 }
+
+function onExcelColMappingChange(colIdx, newField) {
+    excelColumnMappings[colIdx] = newField;
+    rebuildExcelPreviewFromMatrix(true);
+}
+
+function rebuildExcelPreviewFromCache() {
+    rebuildExcelPreviewFromMatrix(true);
+}
 document.getElementById('traineesExcelSkipDup')?.addEventListener('change', rebuildExcelPreviewFromCache);
+
+function loadExcelSheetIntoMatrix(sheetName) {
+    if (!excelWorkbookCache || !excelWorkbookCache.Sheets[sheetName]) return false;
+    const rawMatrix = XLSX.utils.sheet_to_json(excelWorkbookCache.Sheets[sheetName], { header: 1, raw: false, defval: '' });
+    const nonEmpty = (rawMatrix || [])
+        .map(row => (Array.isArray(row) ? row.map(c => cleanTraineeText(c)) : []))
+        .filter(row => row.some(c => c !== ''));
+    if (nonEmpty.length === 0) return false;
+
+    const detectedIdx = detectHeaderRowIndex(nonEmpty);
+    const hasHeaderCb = document.getElementById('traineesExcelHasHeader');
+    const hintEl = document.getElementById('traineesExcelHeaderHint');
+    if (detectedIdx >= 0) {
+        excelSkippedTopRows = detectedIdx;
+        excelRawMatrixCache = nonEmpty.slice(detectedIdx);
+        if (hasHeaderCb) hasHeaderCb.checked = true;
+        if (hintEl) hintEl.innerText = detectedIdx > 0 ? `(ข้ามหัวกระดาษด้านบน ${detectedIdx} แถวอัตโนมัติ)` : '';
+    } else {
+        excelSkippedTopRows = 0;
+        excelRawMatrixCache = nonEmpty;
+        if (hasHeaderCb) hasHeaderCb.checked = false;
+        if (hintEl) hintEl.innerText = '(ไม่พบแถวหัวตาราง — ตรวจจากข้อมูลจริงอัตโนมัติ)';
+    }
+
+    document.getElementById('traineesExcelDropArea')?.classList.add('hidden');
+    document.getElementById('traineesExcelPreviewArea')?.classList.remove('hidden');
+    rebuildExcelPreviewFromMatrix(false);
+    return true;
+}
+
+function onExcelSheetChange(sheetName) {
+    if (!loadExcelSheetIntoMatrix(sheetName)) {
+        alert('ชีตที่เลือกไม่มีข้อมูล');
+    }
+}
 
 function handleTraineesExcelFile(file) {
     if (!file) return;
@@ -729,31 +1137,23 @@ function handleTraineesExcelFile(file) {
         try {
             const data = new Uint8Array(e.target.result);
             const wb = XLSX.read(data, { type: 'array', raw: false });
-            const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-            if (!rows || rows.length === 0) {
+            excelWorkbookCache = wb;
+            const sheets = Array.isArray(wb.SheetNames) ? wb.SheetNames : [];
+            if (sheets.length === 0) {
                 alert('ไม่พบข้อมูลในไฟล์ Excel');
                 return;
             }
-            const mappedRaw = rows.map(obj => {
-                const out = {};
-                Object.keys(obj).forEach(k => {
-                    const field = mapTraineeHeaderNameToField(k);
-                    if (field !== 'ignore' && obj[k] !== undefined && obj[k] !== null) {
-                        out[field] = String(obj[k]).trim();
-                    }
-                });
-                return out;
-            });
-            const skipDup = document.getElementById('traineesExcelSkipDup')?.checked !== false;
-            const proj = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
-            parsedExcelTrainees = buildTraineeImportPreview(mappedRaw, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
-            if (parsedExcelTrainees.every(r => r._dupSource === 'invalid_name')) {
-                alert('ไม่พบคอลัมน์ชื่อ-นามสกุลในไฟล์ Excel กรุณาโหลด Template มาตรฐานเพื่อเทียบหัวคอลัมน์');
+            const sheetBar = document.getElementById('traineesExcelSheetBar');
+            const sheetSel = document.getElementById('traineesExcelSheetSelect');
+            if (sheetSel) {
+                sheetSel.innerHTML = sheets.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+                sheetSel.value = sheets[0];
+            }
+            if (sheetBar) sheetBar.classList.toggle('hidden', sheets.length <= 1);
+            if (!loadExcelSheetIntoMatrix(sheets[0])) {
+                alert('ไม่พบข้อมูลในไฟล์ Excel');
                 return;
             }
-            document.getElementById('traineesExcelDropArea')?.classList.add('hidden');
-            document.getElementById('traineesExcelPreviewArea')?.classList.remove('hidden');
-            renderTraineeImportPreviewTable(parsedExcelTrainees, 'traineesExcelPreviewBody', 'traineesExcelPreviewSummary');
         } catch (err) {
             alert('อ่านไฟล์ Excel ไม่สำเร็จ กรุณาตรวจสอบไฟล์อีกครั้ง');
         }
@@ -784,38 +1184,18 @@ function parseTraineesPasteInput(keepExistingMapping = false) {
         prevArea?.classList.add('hidden');
         return;
     }
-    const matrix = lines.map(line => line.split('\t').map(c => c.trim()));
+    const matrix = lines.map(line => line.split('\t').map(c => cleanTraineeText(c)));
     pasteRawMatrixCache = matrix;
     const hasHeader = document.getElementById('traineesPasteHasHeader')?.checked !== false;
     const colCount = Math.max(...matrix.map(r => r.length));
     if (!keepExistingMapping || pasteColumnMappings.length !== colCount) {
-        pasteColumnMappings = detectPasteColumnMapping(matrix, hasHeader);
+        pasteColumnMappings = detectTraineeColumnMappings(matrix, hasHeader);
     }
 
-    const mapRowEl = document.getElementById('traineesPasteColMapRow');
-    if (mapRowEl) {
-        mapRowEl.innerHTML = Array.from({ length: colCount }, (_, idx) => {
-            const sampleHeader = matrix[0] && matrix[0][idx] ? matrix[0][idx] : `คอลัมน์ ${idx + 1}`;
-            const opts = PASTE_FIELD_OPTIONS.map(o => `<option value="${o.val}" ${pasteColumnMappings[idx] === o.val ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
-            return `<div class="bg-white border border-gray-200 rounded-lg p-1.5">
-                <div class="text-[10px] text-gray-500 truncate mb-1" title="${escapeHtml(sampleHeader)}">ช่อง ${idx + 1}: ${escapeHtml(sampleHeader)}</div>
-                <select onchange="onPasteColMappingChange(${idx}, this.value)" class="w-full text-[11px] font-semibold border border-gray-300 rounded px-1.5 py-1 bg-white">${opts}</select>
-            </div>`;
-        }).join('');
-    }
+    renderTraineeColMappingGrid('traineesPasteColMapRow', matrix, pasteColumnMappings, 'onPasteColMappingChange');
     mapBox?.classList.remove('hidden');
 
-    const dataRows = hasHeader ? matrix.slice(1) : matrix;
-    const rawObjs = dataRows.map(cols => {
-        const obj = {};
-        pasteColumnMappings.forEach((field, idx) => {
-            if (field && field !== 'ignore' && cols[idx] !== undefined && cols[idx] !== '') {
-                obj[field] = cols[idx];
-            }
-        });
-        return obj;
-    });
-
+    const rawObjs = mapMatrixRowsToRawObjects(matrix, pasteColumnMappings, hasHeader);
     const skipDup = document.getElementById('traineesPasteSkipDup')?.checked !== false;
     const proj = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
     parsedPasteTrainees = buildTraineeImportPreview(rawObjs, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
@@ -846,6 +1226,12 @@ async function submitTraineesImport(source) {
     if (toSend.length === 0) {
         alert('ไม่มีรายชื่อใหม่ที่พร้อมนำเข้า (อาจเป็นรายการซ้ำทั้งหมด)');
         return;
+    }
+    const missingLast = toSend.filter(r => !r.lastName).length;
+    if (missingLast > 0) {
+        if (!confirm(`⚠️ พบรายชื่อที่ไม่มีนามสกุลจำนวน ${missingLast} จาก ${toSend.length} คน\nแนะนำให้ตรวจสอบการจับคู่คอลัมน์ด้านบนก่อน (กด "ยกเลิก" เพื่อกลับไปแก้ หรือกด "ตกลง" เพื่อนำเข้าต่อ)`)) {
+            return;
+        }
     }
     if (mode === 'replace' && activeTraineesList.length > 0) {
         if (!confirm(`⚠️ โหมด "แทนที่รายชื่อเดิมทั้งหมด" จะสำรองและลบรายชื่อเดิมทั้ง ${activeTraineesList.length} คน แล้วใส่ชุดใหม่ ${toSend.length} คนแทน\nยืนยันดำเนินการหรือไม่?`)) return;

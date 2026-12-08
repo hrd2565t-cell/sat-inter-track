@@ -50,6 +50,8 @@ assert(sw.includes("'./css/styles.css'"), 'sw.js PRECACHE_ASSETS missing ./css/s
 
 const gasFns = [...gas.matchAll(/^function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map(m => m[1]);
 assert.deepStrictEqual(gasFns.filter((n, i) => gasFns.indexOf(n) !== i), []);
+assert(gas.includes('deleteTraineesBatch'), 'gas/รหัส.js missing deleteTraineesBatch action');
+assert(gas.includes('deleteSheetRowIndicesFast'), 'gas/รหัส.js missing deleteSheetRowIndicesFast helper');
 console.log(`PASS: sw.js precaches CSS + all 8 modules, gas/รหัส.js OK (${gasFns.length} fns, 0 duplicates)`);
 
 console.log('\n=== 3. Modular JS Syntax, Duplicate & Cross-Module Runtime Checks ===');
@@ -233,6 +235,8 @@ const roleTierBd = browserCtx.computeRoleTrainingBreakdown(richRows, 'coach');
 assert.strictEqual(roleTierBd.totalCount, 2);
 assert.strictEqual(roleTierBd.totalPassed, 50);
 assert.strictEqual(roleTierBd.totalTarget, 65);
+assert.strictEqual(roleTierBd.totalApprovedBudget, 220000);
+assert.strictEqual(roleTierBd.totalUsedBudget, 190000);
 assert.strictEqual(roleTierBd.buckets.L1.count, 1);
 assert.strictEqual(roleTierBd.buckets.L1.passed, 30);
 assert.strictEqual(roleTierBd.buckets.L1.target, 40);
@@ -240,19 +244,126 @@ assert.strictEqual(roleTierBd.buckets.L2.count, 1);
 assert.strictEqual(roleTierBd.buckets.L2.passed, 20);
 assert.strictEqual(roleTierBd.buckets.L2.target, 25);
 
-// Verify end-to-end filterTableDataset parity for card clicks (all 3 Style A tabs)
+const roleProjBd = browserCtx.computeRoleProjectBreakdown(richRows, 'coach');
+assert.strictEqual(roleProjBd.totalCount, 2);
+assert.strictEqual(roleProjBd.buckets['ระดับชาติ'].count, 2);
+assert.strictEqual(roleProjBd.buckets['ระดับชาติ'].approvedBudget, 220000);
+
+const plRoleBd = browserCtx.computeProjectLevelRoleBreakdown(richRows, 'ระดับชาติ');
+assert.strictEqual(plRoleBd.totalCount, 3);
+assert.strictEqual(plRoleBd.buckets.coach.count, 2);
+assert.strictEqual(plRoleBd.buckets.referee.count, 1);
+assert.strictEqual(plRoleBd.totalApprovedBudget, 270000);
+
+// Verify end-to-end filterTableDataset parity for all 6 Style B 3x2 combinations
 vm.runInContext('currentFilteredData = ' + JSON.stringify(richRows) + ';', browserCtx);
 browserCtx.handleRoleCardClick('coach', 'ผู้ฝึกสอน');
 assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), roleTierBd.totalCount);
 browserCtx.handleRoleBreakdownClick('L1');
 assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), roleTierBd.buckets.L1.count);
+browserCtx.switchRoleBreakdownMode('projectLevel');
+browserCtx.handleRoleProjectBreakdownClick('ระดับชาติ');
+assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), roleProjBd.buckets['ระดับชาติ'].count);
+
 browserCtx.handleTrainingLevelCardClick('L1', 'ระดับ L1 (พื้นฐาน)');
 assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), 5);
 browserCtx.handleTrainingLevelRoleBreakdownClick('coach', '📣 อบรมผู้ฝึกสอน');
 assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), roleBd.buckets.coach.count);
+browserCtx.switchTrainingLevelBreakdownMode('projectLevel');
+browserCtx.handleTrainingLevelBreakdownClick('ระดับชาติ');
+assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), 2);
+
 browserCtx.handleProjectLevelCardClick('ระดับชาติ', '🇹🇭 ระดับชาติ');
 assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), plSum.buckets['ระดับชาติ'].count);
 browserCtx.handleProjectLevelBreakdownClick('L1');
 assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), plTierBd.buckets.L1.count);
+browserCtx.switchProjectLevelBreakdownMode('role');
+browserCtx.handleProjectLevelRoleBreakdownClick('referee', '⚖️ อบรมผู้ตัดสิน');
+assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), plRoleBd.buckets.referee.count);
 
-console.log('PASS: All 8 deferred JS modules + Style A Tabs + Budgets parity verified');
+// Verify Trainee Prefix/Name Parser, Header/Content Detection, Preview & Bulk Selection
+const j = (v) => JSON.parse(JSON.stringify(v));
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('นายโสภณ\u00A0ใจดี')), { prefix: 'นาย', firstName: 'โสภณ', lastName: 'ใจดี' });
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('นางสาวเฌอปราง อารีย์กุล')), { prefix: 'นางสาว', firstName: 'เฌอปราง', lastName: 'อารีย์กุล' });
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('นายเอกชัย มั่นคง')), { prefix: 'นาย', firstName: 'เอกชัย', lastName: 'มั่นคง' });
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('นางสาวแพรวา สุขใจ')), { prefix: 'นางสาว', firstName: 'แพรวา', lastName: 'สุขใจ' });
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('นายไพศาล ศรีสุข')), { prefix: 'นาย', firstName: 'ไพศาล', lastName: 'ศรีสุข' });
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('นางสาวใบบัว ทองคำ')), { prefix: 'นางสาว', firstName: 'ใบบัว', lastName: 'ทองคำ' });
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('ว่าที่ ร.ต.หญิง สมหญิง เก่งมาก')), { prefix: 'ว่าที่ ร.ต.หญิง', firstName: 'สมหญิง', lastName: 'เก่งมาก' });
+assert.deepStrictEqual(j(browserCtx.splitThaiFullName('พ.ต.อ.สมชาย ใจดี')), { prefix: 'พ.ต.อ.', firstName: 'สมชาย', lastName: 'ใจดี' });
+assert.strictEqual(browserCtx.inferGenderFromPrefix('ว่าที่ ร.ต.หญิง'), 'หญิง');
+assert.strictEqual(browserCtx.inferGenderFromPrefix('พ.ต.อ.'), '');
+assert.strictEqual(browserCtx.inferGenderFromPrefix('นาย'), 'ชาย');
+
+// Header mapping + "ชื่อ" + "ชื่อสกุล" disambiguation + spaces/dashes
+assert.strictEqual(browserCtx.mapTraineeHeaderNameToField('ลำดับที่'), 'ignore');
+assert.strictEqual(browserCtx.mapTraineeHeaderNameToField('ชื่อ นามสกุล'), 'fullName');
+assert.strictEqual(browserCtx.mapTraineeHeaderNameToField('ชื่อ – นามสกุล'), 'fullName');
+assert.deepStrictEqual(
+  j(browserCtx.detectTraineeColumnMappings([['ลำดับ', 'คำนำหน้า', 'ชื่อ', 'ชื่อสกุล', 'สังกัด']], true)),
+  ['ignore', 'prefix', 'firstName', 'lastName', 'organization']
+);
+
+// Headerless detection (no fixed prefix trap when col 1 is index and col 2 has prefixed names)
+assert.deepStrictEqual(
+  j(browserCtx.detectTraineeColumnMappings([['1', 'นายโสภณ', 'ใจดี'], ['2', 'นางสาวฐิตินันท์', 'รักกีฬา']], false)),
+  ['ignore', 'firstName', 'lastName']
+);
+assert.deepStrictEqual(
+  j(browserCtx.detectTraineeColumnMappings([['1', 'นางสาวฐิตินันท์ ใจดี'], ['2', 'นายโสภณ รักกีฬา']], false)),
+  ['ignore', 'fullName']
+);
+
+// Skip report title rows automatically when detecting Excel header row
+assert.strictEqual(
+  browserCtx.detectHeaderRowIndex([
+    ['รายงานรายชื่อผู้ผ่านการอบรมโครงการ...'],
+    ['สมาคมกีฬามวยสากลแห่งประเทศไทย'],
+    ['ลำดับ', 'คำนำหน้า', 'ชื่อ', 'นามสกุล', 'สังกัด'],
+    ['1', 'นาย', 'โสภณ', 'ใจดี', 'กกท.']
+  ]),
+  2
+);
+
+// Preview builder: prefix extraction when firstName & lastName separated + no dropping fullName + missingLastName warning
+const previewTest = browserCtx.buildTraineeImportPreview([
+  { firstName: 'นายโสภณ', lastName: 'ใจดี' },
+  { firstName: 'สมเกียรติ', lastName: '' },
+  { firstName: 'ฐิตินันท์', fullName: 'แสงแก้ว' }
+], [], true, 'ผู้ฝึกสอน');
+assert.strictEqual(previewTest[0].prefix, 'นาย');
+assert.strictEqual(previewTest[0].firstName, 'โสภณ');
+assert.strictEqual(previewTest[0].lastName, 'ใจดี');
+assert.strictEqual(previewTest[0].gender, 'ชาย');
+assert.strictEqual(previewTest[0]._missingLastName, false);
+assert.strictEqual(previewTest[1]._missingLastName, true);
+assert.strictEqual(previewTest[2].firstName, 'ฐิตินันท์');
+assert.strictEqual(previewTest[2].lastName, 'แสงแก้ว');
+assert.strictEqual(previewTest[2]._missingLastName, false);
+
+// Single form blur auto-split
+const stPrefEl = browserCtx.document.getElementById('stPrefix');
+const stFirstEl = browserCtx.document.getElementById('stFirstName');
+const stLastEl = browserCtx.document.getElementById('stLastName');
+const stGenEl = browserCtx.document.getElementById('stGender');
+stPrefEl.value = '';
+stFirstEl.value = 'นายโสภณ ใจดี';
+stLastEl.value = '';
+stGenEl.dataset = {};
+stGenEl.value = '';
+browserCtx.onSingleTraineeFirstNameBlur();
+assert.strictEqual(stPrefEl.value, 'นาย');
+assert.strictEqual(stFirstEl.value, 'โสภณ');
+assert.strictEqual(stLastEl.value, 'ใจดี');
+assert.strictEqual(stGenEl.value, 'ชาย');
+
+// Bulk selection toggles
+vm.runInContext('activeTraineesList = [{traineeId:"TR-1", prefix:"นาย", firstName:"โสภณ", lastName:"ใจดี"}, {traineeId:"TR-2", prefix:"นางสาว", firstName:"ฐิตินันท์", lastName:"แสงแก้ว"}]; activeTraineesCanEdit = true;', browserCtx);
+browserCtx.toggleSelectAllTrainees(true);
+assert.strictEqual(vm.runInContext('selectedTraineeIds.size', browserCtx), 2);
+browserCtx.toggleTraineeSelection('TR-1', false);
+assert.strictEqual(vm.runInContext('selectedTraineeIds.size', browserCtx), 1);
+browserCtx.clearTraineeSelection();
+assert.strictEqual(vm.runInContext('selectedTraineeIds.size', browserCtx), 0);
+
+console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Parser/Import/BulkDelete verified');

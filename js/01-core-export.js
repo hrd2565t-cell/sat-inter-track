@@ -1917,8 +1917,81 @@ function classifyPersonnelCategory(item) {
     return 'other';
 }
 
+// ======================== Style B Shared Formatters & Cross-Tab Breakdowns ========================
+function formatCardBudgetHtml(approvedBudget, usedBudget) {
+    const app = parseSafeNumber(approvedBudget);
+    const used = parseSafeNumber(usedBudget);
+    const budgetPct = app > 0 ? ((used / app) * 100).toFixed(1) : '0.0';
+    return `<div class="flex items-center justify-between gap-1 text-gray-700"><span class="text-gray-500">💰 งบอนุมัติ</span><span class="font-bold text-blue-900">${app.toLocaleString()} ฿</span></div><div class="flex items-center justify-between gap-1 text-[11px] text-gray-500"><span>ใช้ไป</span><span class="font-semibold text-orange-600">${used.toLocaleString()} ฿ (${budgetPct}%)</span></div>`;
+}
+
+const TRAINING_TIER_SUBCARD_META = [
+    { key: 'L1', accent: 'border-l-emerald-500', titleCls: 'text-emerald-800', numCls: 'text-emerald-700', pillCls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    { key: 'L2', accent: 'border-l-amber-500', titleCls: 'text-amber-800', numCls: 'text-amber-700', pillCls: 'bg-amber-50 text-amber-700 border-amber-200' },
+    { key: 'L3', accent: 'border-l-purple-500', titleCls: 'text-purple-800', numCls: 'text-purple-700', pillCls: 'bg-purple-50 text-purple-700 border-purple-200' },
+    { key: 'อื่นๆ', accent: 'border-l-slate-400', titleCls: 'text-slate-800', numCls: 'text-slate-700', pillCls: 'bg-slate-100 text-slate-700 border-slate-200' },
+    { key: 'unassigned', accent: 'border-l-rose-500', titleCls: 'text-rose-800', numCls: 'text-rose-700', pillCls: 'bg-rose-50 text-rose-700 border-rose-200' }
+];
+
+const ROLE_SUBCARD_META = [
+    { key: 'coach', accent: 'border-l-emerald-500', titleCls: 'text-emerald-800', numCls: 'text-emerald-700', pillCls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    { key: 'referee', accent: 'border-l-indigo-500', titleCls: 'text-indigo-800', numCls: 'text-indigo-700', pillCls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    { key: 'abroad', accent: 'border-l-sky-500', titleCls: 'text-sky-800', numCls: 'text-sky-700', pillCls: 'bg-sky-50 text-sky-700 border-sky-200' },
+    { key: 'specialist', accent: 'border-l-purple-500', titleCls: 'text-purple-800', numCls: 'text-purple-700', pillCls: 'bg-purple-50 text-purple-700 border-purple-200' },
+    { key: 'other', accent: 'border-l-gray-400', titleCls: 'text-gray-700', numCls: 'text-gray-700', pillCls: 'bg-gray-100 text-gray-700 border-gray-200' }
+];
+
+const PROJECT_LEVEL_SUBCARD_META = [
+    { key: 'ระดับชาติ', accent: 'border-l-rose-500', titleCls: 'text-rose-800', numCls: 'text-rose-700', pillCls: 'bg-rose-50 text-rose-700 border-rose-200' },
+    { key: 'ระดับนานาชาติ', accent: 'border-l-sky-500', titleCls: 'text-sky-800', numCls: 'text-sky-700', pillCls: 'bg-sky-50 text-sky-700 border-sky-200' },
+    { key: 'อื่นๆ', accent: 'border-l-slate-500', titleCls: 'text-slate-800', numCls: 'text-slate-700', pillCls: 'bg-slate-100 text-slate-700 border-slate-200' },
+    { key: 'unspecified', accent: 'border-l-amber-500', titleCls: 'text-amber-800', numCls: 'text-amber-700', pillCls: 'bg-amber-50 text-amber-800 border-amber-200' }
+];
+
+function renderBreakdownSubCardShell(meta, bucket, isSelected, unitText, emptyText, onclickExpr, includeBudget) {
+    const pct = bucket.target > 0 ? ((bucket.passed / bucket.target) * 100).toFixed(1) : '0.0';
+    const budgetLine = includeBudget
+        ? `<div class="text-[11px] text-gray-600 mt-1 pt-1 border-t border-gray-100 tabular-nums">💰 งบ <b class="text-blue-900">${parseSafeNumber(bucket.approvedBudget).toLocaleString()} ฿</b> • ใช้ไป <span class="text-orange-600 font-semibold">${parseSafeNumber(bucket.usedBudget).toLocaleString()} ฿</span></div>`
+        : '';
+    return `<div onclick="${onclickExpr}" class="bg-white p-3.5 rounded-xl border ${isSelected ? 'border-blue-500 ring-2 ring-blue-500 shadow-md' : 'border-gray-200'} border-l-4 ${meta.accent} cursor-pointer hover:shadow-md hover:bg-blue-50/20 transition flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between gap-1.5">
+            <span class="text-xs sm:text-sm font-bold ${meta.titleCls}">${escapeHtml(bucket.label)}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${meta.pillCls} whitespace-nowrap tabular-nums">${bucket.count.toLocaleString()} ${unitText}</span>
+        </div>
+        <div>
+            <div class="text-lg font-bold ${meta.numCls} tabular-nums">${bucket.passed.toLocaleString()} <span class="text-xs font-medium text-gray-400">/ ${bucket.target.toLocaleString()} คน (${pct}%)</span></div>
+            ${budgetLine}
+            <div class="text-[11px] text-gray-500 mt-0.5">${bucket.count > 0 ? 'คลิกเพื่อดูรายชื่อในตาราง →' : emptyText}</div>
+        </div>
+    </div>`;
+}
+
+function renderTierBreakdownSubCardsHtml(buckets, selectedTrainFilter, clickFnName, includeBudget = true) {
+    return TRAINING_TIER_SUBCARD_META.map(m => {
+        const safeKey = escapeJsString(m.key);
+        return renderBreakdownSubCardShell(m, buckets[m.key], selectedTrainFilter === m.key, 'โครงการ', 'ไม่มีโครงการในกลุ่มนี้', `${clickFnName}('${safeKey}')`, includeBudget);
+    }).join('');
+}
+
+function renderRoleBreakdownSubCardsHtml(buckets, activeRoleKey, clickFnName, includeBudget = true) {
+    return ROLE_SUBCARD_META.map(m => {
+        const b = buckets[m.key];
+        const safeKey = escapeJsString(m.key);
+        const safeLabel = escapeJsString(b.label);
+        return renderBreakdownSubCardShell(m, b, activeRoleKey === m.key, 'รายการ', 'ไม่มีรายการในกลุ่มนี้', `${clickFnName}('${safeKey}', '${safeLabel}')`, includeBudget);
+    }).join('');
+}
+
+function renderProjectLevelBreakdownSubCardsHtml(buckets, selectedProjFilter, clickFnName, includeBudget = true) {
+    return PROJECT_LEVEL_SUBCARD_META.map(m => {
+        const safeKey = escapeJsString(m.key);
+        return renderBreakdownSubCardShell(m, buckets[m.key], selectedProjFilter === m.key, 'โครงการ', 'ไม่มีโครงการในกลุ่มนี้', `${clickFnName}('${safeKey}')`, includeBudget);
+    }).join('');
+}
+
 // อัปเดตการ์ดสรุปบุคลากรสมาคมกีฬาฯ 5 หมวด (เฉพาะสมาคมกีฬาฯ และตัดรายการยกเลิกออก)
 let selectedRoleBreakdown = null;
+let selectedRoleBreakdownMode = 'trainingLevel';
 
 function updatePersonnelRoleSummary(data) {
     const summarySection = document.getElementById('personnel-role-summary');
@@ -1936,11 +2009,11 @@ function updatePersonnelRoleSummary(data) {
     }
 
     const stats = {
-        referee: { passed: 0, target: 0, count: 0 },
-        coach: { passed: 0, target: 0, count: 0 },
-        abroad: { passed: 0, target: 0, count: 0 },
-        specialist: { passed: 0, target: 0, count: 0 },
-        other: { passed: 0, target: 0, count: 0 }
+        referee: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        coach: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        abroad: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        specialist: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        other: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 }
     };
 
     data.forEach(item => {
@@ -1949,17 +2022,24 @@ function updatePersonnelRoleSummary(data) {
         const role = classifyPersonnelCategory(item);
         stats[role].passed += parseSafeNumber(item.Passed_People);
         stats[role].target += parseSafeNumber(item.Target_People);
+        stats[role].approvedBudget += parseSafeNumber(item.Approved_Budget);
+        stats[role].usedBudget += parseSafeNumber(item.Used_Budget);
         stats[role].count += 1;
     });
 
     ['referee', 'coach', 'abroad', 'specialist', 'other'].forEach(role => {
+        const s = stats[role];
         const elVal = document.getElementById(`card-role-${role}`);
         const elCount = document.getElementById(`card-role-${role}-count`);
+        const elBudget = document.getElementById(`card-role-${role}-budget`);
         if (elVal) {
-            elVal.innerHTML = `${stats[role].passed.toLocaleString()} <span class="text-base text-gray-400 font-medium">/ ${stats[role].target.toLocaleString()} คน</span>`;
+            elVal.innerHTML = `${s.passed.toLocaleString()} <span class="text-base text-gray-400 font-medium">/ ${s.target.toLocaleString()} คน</span>`;
         }
         if (elCount) {
-            elCount.innerText = `${stats[role].count.toLocaleString()} โครงการ`;
+            elCount.innerText = `${s.count.toLocaleString()} โครงการ`;
+        }
+        if (elBudget) {
+            elBudget.innerHTML = formatCardBudgetHtml(s.approvedBudget, s.usedBudget);
         }
     });
 
@@ -1968,48 +2048,19 @@ function updatePersonnelRoleSummary(data) {
     }
 }
 
-const TRAINING_TIER_SUBCARD_META = [
-    { key: 'L1', accent: 'border-l-emerald-500', titleCls: 'text-emerald-800', numCls: 'text-emerald-700', pillCls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-    { key: 'L2', accent: 'border-l-amber-500', titleCls: 'text-amber-800', numCls: 'text-amber-700', pillCls: 'bg-amber-50 text-amber-700 border-amber-200' },
-    { key: 'L3', accent: 'border-l-purple-500', titleCls: 'text-purple-800', numCls: 'text-purple-700', pillCls: 'bg-purple-50 text-purple-700 border-purple-200' },
-    { key: 'อื่นๆ', accent: 'border-l-slate-400', titleCls: 'text-slate-800', numCls: 'text-slate-700', pillCls: 'bg-slate-100 text-slate-700 border-slate-200' },
-    { key: 'unassigned', accent: 'border-l-rose-500', titleCls: 'text-rose-800', numCls: 'text-rose-700', pillCls: 'bg-rose-50 text-rose-700 border-rose-200' }
-];
-
-function renderTierBreakdownSubCardsHtml(buckets, selectedTrainFilter, clickFnName, includeBudget) {
-    return TRAINING_TIER_SUBCARD_META.map(m => {
-        const b = buckets[m.key];
-        const pct = b.target > 0 ? ((b.passed / b.target) * 100).toFixed(1) : '0.0';
-        const isSubSelected = (selectedTrainFilter === m.key);
-        const safeKey = escapeJsString(m.key);
-        const budgetLine = includeBudget
-            ? `<div class="text-[11px] text-gray-600 mt-1 pt-1 border-t border-gray-100 tabular-nums">💰 งบ <b class="text-blue-900">${b.approvedBudget.toLocaleString()} ฿</b> • ใช้ไป <span class="text-orange-600 font-semibold">${b.usedBudget.toLocaleString()} ฿</span></div>`
-            : '';
-        return `<div onclick="${clickFnName}('${safeKey}')" class="bg-white p-3.5 rounded-xl border ${isSubSelected ? 'border-blue-500 ring-2 ring-blue-500 shadow-md' : 'border-gray-200'} border-l-4 ${m.accent} cursor-pointer hover:shadow-md hover:bg-blue-50/20 transition flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between gap-1.5">
-                <span class="text-xs sm:text-sm font-bold ${m.titleCls}">${escapeHtml(b.label)}</span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${m.pillCls} whitespace-nowrap tabular-nums">${b.count.toLocaleString()} โครงการ</span>
-            </div>
-            <div>
-                <div class="text-lg font-bold ${m.numCls} tabular-nums">${b.passed.toLocaleString()} <span class="text-xs font-medium text-gray-400">/ ${b.target.toLocaleString()} คน (${pct}%)</span></div>
-                ${budgetLine}
-                <div class="text-[11px] text-gray-500 mt-0.5">${b.count > 0 ? 'คลิกเพื่อดูรายชื่อในตาราง →' : 'ไม่มีโครงการในกลุ่มนี้'}</div>
-            </div>
-        </div>`;
-    }).join('');
-}
-
 function computeRoleTrainingBreakdown(data, roleKey) {
     const buckets = {
-        L1: { key: 'L1', label: '🟢 L1 พื้นฐาน', count: 0, passed: 0, target: 0 },
-        L2: { key: 'L2', label: '🟡 L2 กลาง', count: 0, passed: 0, target: 0 },
-        L3: { key: 'L3', label: '🟣 L3 สูง', count: 0, passed: 0, target: 0 },
-        'อื่นๆ': { key: 'อื่นๆ', label: '⚪ อื่นๆ / ผู้บริหาร', count: 0, passed: 0, target: 0 },
-        unassigned: { key: 'unassigned', label: '⚠️ รอระบุระดับ', count: 0, passed: 0, target: 0 }
+        L1: { key: 'L1', label: '🟢 L1 พื้นฐาน', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        L2: { key: 'L2', label: '🟡 L2 กลาง', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        L3: { key: 'L3', label: '🟣 L3 สูง', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        'อื่นๆ': { key: 'อื่นๆ', label: '⚪ อื่นๆ / ผู้บริหาร', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        unassigned: { key: 'unassigned', label: '⚠️ รอระบุระดับ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 }
     };
     let totalCount = 0;
     let totalPassed = 0;
     let totalTarget = 0;
+    let totalApprovedBudget = 0;
+    let totalUsedBudget = 0;
 
     (Array.isArray(data) ? data : []).forEach(item => {
         if (!(item.Main_Category || '').includes('สมาคมกีฬา')) return;
@@ -2020,16 +2071,62 @@ function computeRoleTrainingBreakdown(data, roleKey) {
         const bucket = buckets[tLevel] || buckets.unassigned;
         const passed = parseSafeNumber(item.Passed_People);
         const target = parseSafeNumber(item.Target_People);
+        const approvedBudget = parseSafeNumber(item.Approved_Budget);
+        const usedBudget = parseSafeNumber(item.Used_Budget);
 
         bucket.count += 1;
         bucket.passed += passed;
         bucket.target += target;
+        bucket.approvedBudget += approvedBudget;
+        bucket.usedBudget += usedBudget;
         totalCount += 1;
         totalPassed += passed;
         totalTarget += target;
+        totalApprovedBudget += approvedBudget;
+        totalUsedBudget += usedBudget;
     });
 
-    return { buckets, totalCount, totalPassed, totalTarget };
+    return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
+}
+
+function computeRoleProjectBreakdown(data, roleKey) {
+    const buckets = {
+        'ระดับชาติ': { key: 'ระดับชาติ', label: '🇹🇭 ระดับชาติ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        'ระดับนานาชาติ': { key: 'ระดับนานาชาติ', label: '🌍 ระดับนานาชาติ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        'อื่นๆ': { key: 'อื่นๆ', label: '⚪ อื่นๆ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        unspecified: { key: 'unspecified', label: '📌 ไม่ระบุระดับโครงการ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 }
+    };
+    let totalCount = 0;
+    let totalPassed = 0;
+    let totalTarget = 0;
+    let totalApprovedBudget = 0;
+    let totalUsedBudget = 0;
+
+    (Array.isArray(data) ? data : []).forEach(item => {
+        if (!(item.Main_Category || '').includes('สมาคมกีฬา')) return;
+        if (isInactiveOp(item.Operation_Status)) return;
+        if (classifyPersonnelCategory(item) !== roleKey) return;
+
+        const { level: pLevel } = getEffectiveProjectLevel(item);
+        const bucketKey = (pLevel === 'ระดับชาติ' || pLevel === 'ระดับนานาชาติ' || pLevel === 'อื่นๆ') ? pLevel : 'unspecified';
+        const passed = parseSafeNumber(item.Passed_People);
+        const target = parseSafeNumber(item.Target_People);
+        const approvedBudget = parseSafeNumber(item.Approved_Budget);
+        const usedBudget = parseSafeNumber(item.Used_Budget);
+
+        buckets[bucketKey].count += 1;
+        buckets[bucketKey].passed += passed;
+        buckets[bucketKey].target += target;
+        buckets[bucketKey].approvedBudget += approvedBudget;
+        buckets[bucketKey].usedBudget += usedBudget;
+        totalCount += 1;
+        totalPassed += passed;
+        totalTarget += target;
+        totalApprovedBudget += approvedBudget;
+        totalUsedBudget += usedBudget;
+    });
+
+    return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
 }
 
 function renderRoleBreakdownPanel(data) {
@@ -2060,24 +2157,42 @@ function renderRoleBreakdownPanel(data) {
 
     const sourceList = Array.isArray(data) ? data : (Array.isArray(currentFilteredData) ? currentFilteredData : []);
     const { roleKey, roleTitle } = selectedRoleBreakdown;
-    const { buckets, totalCount, totalPassed, totalTarget } = computeRoleTrainingBreakdown(sourceList, roleKey);
-    const totalPct = totalTarget > 0 ? ((totalPassed / totalTarget) * 100).toFixed(1) : '0.0';
-    const selectedTrainFilter = (document.getElementById('trainingLevelFilter') || {}).value || '';
-    const subCardsHtml = renderTierBreakdownSubCardsHtml(buckets, selectedTrainFilter, 'handleRoleBreakdownClick', false);
+    const isTierMode = (selectedRoleBreakdownMode !== 'projectLevel');
 
+    let summaryData;
+    let subCardsHtml = '';
+    let gridColsCls = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5';
+    if (isTierMode) {
+        summaryData = computeRoleTrainingBreakdown(sourceList, roleKey);
+        const selectedTrainFilter = (document.getElementById('trainingLevelFilter') || {}).value || '';
+        subCardsHtml = renderTierBreakdownSubCardsHtml(summaryData.buckets, selectedTrainFilter, 'handleRoleBreakdownClick', true);
+    } else {
+        gridColsCls = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+        summaryData = computeRoleProjectBreakdown(sourceList, roleKey);
+        const selectedProjFilter = (document.getElementById('projectLevelFilter') || {}).value || '';
+        subCardsHtml = renderProjectLevelBreakdownSubCardsHtml(summaryData.buckets, selectedProjFilter, 'handleRoleProjectBreakdownClick', true);
+    }
+
+    const totalPct = summaryData.totalTarget > 0 ? ((summaryData.totalPassed / summaryData.totalTarget) * 100).toFixed(1) : '0.0';
+    const totalBudgetPct = summaryData.totalApprovedBudget > 0 ? ((summaryData.totalUsedBudget / summaryData.totalApprovedBudget) * 100).toFixed(1) : '0.0';
     panel.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-blue-100 pb-2.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 border-b border-blue-100 pb-2.5">
             <div class="text-xs sm:text-sm text-blue-950 flex flex-wrap items-center gap-2">
-                <span class="font-bold">🔎 แยกระดับหลักสูตรภายใน ${escapeHtml(roleTitle)}:</span>
-                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-bold text-xs tabular-nums">${totalCount.toLocaleString()} โครงการ</span>
-                <span class="text-gray-600 text-xs tabular-nums">ผ่านจริง <b class="text-emerald-700">${totalPassed.toLocaleString()}</b> / เป้าหมาย <b>${totalTarget.toLocaleString()}</b> คน (${totalPct}%)</span>
+                <span class="font-bold">🔎 ${isTierMode ? 'แยกระดับ L1–L3 ภายใน' : 'แยกระดับโครงการภายใน'} ${escapeHtml(roleTitle)}:</span>
+                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-bold text-xs tabular-nums">${summaryData.totalCount.toLocaleString()} โครงการ</span>
+                <span class="text-gray-600 text-xs tabular-nums">ผ่านจริง <b class="text-emerald-700">${summaryData.totalPassed.toLocaleString()}</b> / เป้าหมาย <b>${summaryData.totalTarget.toLocaleString()}</b> คน (${totalPct}%)</span>
+                <span class="text-gray-600 text-xs tabular-nums">• 💰 งบอนุมัติ <b class="text-blue-900">${summaryData.totalApprovedBudget.toLocaleString()} ฿</b> (ใช้ไป <b class="text-orange-600">${summaryData.totalUsedBudget.toLocaleString()} ฿</b> • ${totalBudgetPct}%)</span>
             </div>
-            <div class="flex items-center gap-2 shrink-0 no-print">
-                <button type="button" onclick="scrollToFilteredProjectTable()" class="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs">📋 ดูรายการในตาราง ↓</button>
-                <button type="button" onclick="closeRoleBreakdownPanel()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition">✕ ปิด</button>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0 no-print">
+                <div class="inline-flex rounded-lg bg-white border border-blue-200 p-0.5">
+                    <button type="button" onclick="switchRoleBreakdownMode('trainingLevel')" class="px-2.5 py-1 rounded-md text-xs font-bold transition ${isTierMode ? 'bg-blue-900 text-white shadow-xs' : 'text-gray-600 hover:text-blue-900'}">🎓 แยกระดับ L1–L3</button>
+                    <button type="button" onclick="switchRoleBreakdownMode('projectLevel')" class="px-2.5 py-1 rounded-md text-xs font-bold transition ${!isTierMode ? 'bg-blue-900 text-white shadow-xs' : 'text-gray-600 hover:text-blue-900'}">🌐 แยกระดับโครงการ</button>
+                </div>
+                <button type="button" onclick="scrollToFilteredProjectTable()" class="px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs">📋 ดูรายการในตาราง ↓</button>
+                <button type="button" onclick="closeRoleBreakdownPanel()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition">✕ ปิด</button>
             </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">${subCardsHtml}</div>
+        <div class="grid ${gridColsCls} gap-3">${subCardsHtml}</div>
     `;
     panel.classList.remove('hidden');
 }
@@ -2085,11 +2200,11 @@ function renderRoleBreakdownPanel(data) {
 // อัปเดตการ์ดสรุประดับหลักสูตรการฝึกอบรม 5 การ์ด (รวมทั้ง กกท. และ สมาคมกีฬาฯ, ตัดรายการยกเลิกออก)
 function updateTrainingLevelSummary(data) {
     const stats = {
-        L1: { passed: 0, target: 0, count: 0, elId: 'L1' },
-        L2: { passed: 0, target: 0, count: 0, elId: 'L2' },
-        L3: { passed: 0, target: 0, count: 0, elId: 'L3' },
-        'อื่นๆ': { passed: 0, target: 0, count: 0, elId: 'other' },
-        unassigned: { passed: 0, target: 0, count: 0, elId: 'unassigned' }
+        L1: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L1' },
+        L2: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L2' },
+        L3: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L3' },
+        'อื่นๆ': { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'other' },
+        unassigned: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'unassigned' }
     };
 
     data.forEach(item => {
@@ -2098,6 +2213,8 @@ function updateTrainingLevelSummary(data) {
         const bucket = stats[level] || stats.unassigned;
         bucket.passed += parseSafeNumber(item.Passed_People);
         bucket.target += parseSafeNumber(item.Target_People);
+        bucket.approvedBudget += parseSafeNumber(item.Approved_Budget);
+        bucket.usedBudget += parseSafeNumber(item.Used_Budget);
         bucket.count += 1;
     });
 
@@ -2105,11 +2222,15 @@ function updateTrainingLevelSummary(data) {
         const s = stats[key];
         const elVal = document.getElementById(`card-tier-${s.elId}`);
         const elCount = document.getElementById(`card-tier-${s.elId}-count`);
+        const elBudget = document.getElementById(`card-tier-${s.elId}-budget`);
         if (elVal) {
             elVal.innerHTML = `${s.passed.toLocaleString()} <span class="text-base text-gray-400 font-medium">/ ${s.target.toLocaleString()} คน</span>`;
         }
         if (elCount) {
             elCount.innerText = `${s.count.toLocaleString()} โครงการ`;
+        }
+        if (elBudget) {
+            elBudget.innerHTML = formatCardBudgetHtml(s.approvedBudget, s.usedBudget);
         }
     });
 
@@ -2119,6 +2240,7 @@ function updateTrainingLevelSummary(data) {
 }
 
 let selectedTrainingLevelBreakdown = null;
+let selectedTrainingBreakdownMode = 'role';
 
 function getEffectiveRoleKeyForBreakdown(item) {
     if (!item) return 'other';
@@ -2129,14 +2251,16 @@ function getEffectiveRoleKeyForBreakdown(item) {
 
 function computeTrainingLevelProjectBreakdown(data, levelKey) {
     const buckets = {
-        'ระดับชาติ': { key: 'ระดับชาติ', label: '🇹🇭 ระดับชาติ', count: 0, passed: 0, target: 0 },
-        'ระดับนานาชาติ': { key: 'ระดับนานาชาติ', label: '🌍 ระดับนานาชาติ', count: 0, passed: 0, target: 0 },
-        'อื่นๆ': { key: 'อื่นๆ', label: '⚪ อื่นๆ', count: 0, passed: 0, target: 0 },
-        unspecified: { key: 'unspecified', label: '📌 ไม่ระบุระดับโครงการ', count: 0, passed: 0, target: 0 }
+        'ระดับชาติ': { key: 'ระดับชาติ', label: '🇹🇭 ระดับชาติ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        'ระดับนานาชาติ': { key: 'ระดับนานาชาติ', label: '🌍 ระดับนานาชาติ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        'อื่นๆ': { key: 'อื่นๆ', label: '⚪ อื่นๆ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        unspecified: { key: 'unspecified', label: '📌 ไม่ระบุระดับโครงการ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 }
     };
     let totalCount = 0;
     let totalPassed = 0;
     let totalTarget = 0;
+    let totalApprovedBudget = 0;
+    let totalUsedBudget = 0;
 
     (Array.isArray(data) ? data : []).forEach(item => {
         if (isInactiveOp(item.Operation_Status)) return;
@@ -2147,29 +2271,37 @@ function computeTrainingLevelProjectBreakdown(data, levelKey) {
         const bucketKey = (pLevel === 'ระดับชาติ' || pLevel === 'ระดับนานาชาติ' || pLevel === 'อื่นๆ') ? pLevel : 'unspecified';
         const passed = parseSafeNumber(item.Passed_People);
         const target = parseSafeNumber(item.Target_People);
+        const approvedBudget = parseSafeNumber(item.Approved_Budget);
+        const usedBudget = parseSafeNumber(item.Used_Budget);
 
         buckets[bucketKey].count += 1;
         buckets[bucketKey].passed += passed;
         buckets[bucketKey].target += target;
+        buckets[bucketKey].approvedBudget += approvedBudget;
+        buckets[bucketKey].usedBudget += usedBudget;
         totalCount += 1;
         totalPassed += passed;
         totalTarget += target;
+        totalApprovedBudget += approvedBudget;
+        totalUsedBudget += usedBudget;
     });
 
-    return { buckets, totalCount, totalPassed, totalTarget };
+    return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
 }
 
 function computeTrainingLevelRoleBreakdown(data, levelKey) {
     const buckets = {
-        coach: { key: 'coach', label: '📣 อบรมผู้ฝึกสอน', count: 0, passed: 0, target: 0 },
-        referee: { key: 'referee', label: '⚖️ อบรมผู้ตัดสิน', count: 0, passed: 0, target: 0 },
-        abroad: { key: 'abroad', label: '✈️ ส่งไปต่างประเทศ', count: 0, passed: 0, target: 0 },
-        specialist: { key: 'specialist', label: '🎯 บุคลากรเฉพาะทาง', count: 0, passed: 0, target: 0 },
-        other: { key: 'other', label: '📌 อื่นๆ / กกท.', count: 0, passed: 0, target: 0 }
+        coach: { key: 'coach', label: '📣 อบรมผู้ฝึกสอน', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        referee: { key: 'referee', label: '⚖️ อบรมผู้ตัดสิน', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        abroad: { key: 'abroad', label: '✈️ ส่งไปต่างประเทศ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        specialist: { key: 'specialist', label: '🎯 บุคลากรเฉพาะทาง', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        other: { key: 'other', label: '📌 อื่นๆ / กกท.', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 }
     };
     let totalCount = 0;
     let totalPassed = 0;
     let totalTarget = 0;
+    let totalApprovedBudget = 0;
+    let totalUsedBudget = 0;
 
     (Array.isArray(data) ? data : []).forEach(item => {
         if (isInactiveOp(item.Operation_Status)) return;
@@ -2180,16 +2312,22 @@ function computeTrainingLevelRoleBreakdown(data, levelKey) {
         const bucket = buckets[roleKey] || buckets.other;
         const passed = parseSafeNumber(item.Passed_People);
         const target = parseSafeNumber(item.Target_People);
+        const approvedBudget = parseSafeNumber(item.Approved_Budget);
+        const usedBudget = parseSafeNumber(item.Used_Budget);
 
         bucket.count += 1;
         bucket.passed += passed;
         bucket.target += target;
+        bucket.approvedBudget += approvedBudget;
+        bucket.usedBudget += usedBudget;
         totalCount += 1;
         totalPassed += passed;
         totalTarget += target;
+        totalApprovedBudget += approvedBudget;
+        totalUsedBudget += usedBudget;
     });
 
-    return { buckets, totalCount, totalPassed, totalTarget };
+    return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
 }
 
 function renderTrainingLevelBreakdownPanel(data) {
@@ -2220,55 +2358,51 @@ function renderTrainingLevelBreakdownPanel(data) {
 
     const sourceList = Array.isArray(data) ? data : (Array.isArray(currentFilteredData) ? currentFilteredData : []);
     const { levelKey, title } = selectedTrainingLevelBreakdown;
-    const summaryData = computeTrainingLevelRoleBreakdown(sourceList, levelKey);
-    const activeRoleKey = (typeof activeChartFilter !== 'undefined' && activeChartFilter && activeChartFilter.type === 'trainingLevelRole' && activeChartFilter.label === levelKey)
-        ? activeChartFilter.roleKey
-        : '';
-    const roleMeta = [
-        { key: 'coach', accent: 'border-l-emerald-500', titleCls: 'text-emerald-800', numCls: 'text-emerald-700', pillCls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-        { key: 'referee', accent: 'border-l-indigo-500', titleCls: 'text-indigo-800', numCls: 'text-indigo-700', pillCls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-        { key: 'abroad', accent: 'border-l-sky-500', titleCls: 'text-sky-800', numCls: 'text-sky-700', pillCls: 'bg-sky-50 text-sky-700 border-sky-200' },
-        { key: 'specialist', accent: 'border-l-purple-500', titleCls: 'text-purple-800', numCls: 'text-purple-700', pillCls: 'bg-purple-50 text-purple-700 border-purple-200' },
-        { key: 'other', accent: 'border-l-gray-400', titleCls: 'text-gray-700', numCls: 'text-gray-700', pillCls: 'bg-gray-100 text-gray-700 border-gray-200' }
-    ];
-    const subCardsHtml = roleMeta.map(m => {
-        const b = summaryData.buckets[m.key];
-        const pct = b.target > 0 ? ((b.passed / b.target) * 100).toFixed(1) : '0.0';
-        const isSubSelected = (activeRoleKey === m.key);
-        const safeKey = escapeJsString(m.key);
-        const safeLabel = escapeJsString(b.label);
-        return `<div onclick="handleTrainingLevelRoleBreakdownClick('${safeKey}', '${safeLabel}')" class="bg-white p-3.5 rounded-xl border ${isSubSelected ? 'border-blue-500 ring-2 ring-blue-500 shadow-md' : 'border-gray-200'} border-l-4 ${m.accent} cursor-pointer hover:shadow-md hover:bg-blue-50/20 transition flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between gap-1.5">
-                <span class="text-xs sm:text-sm font-bold ${m.titleCls}">${escapeHtml(b.label)}</span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${m.pillCls} whitespace-nowrap tabular-nums">${b.count.toLocaleString()} รายการ</span>
-            </div>
-            <div>
-                <div class="text-lg font-bold ${m.numCls} tabular-nums">${b.passed.toLocaleString()} <span class="text-xs font-medium text-gray-400">/ ${b.target.toLocaleString()} คน (${pct}%)</span></div>
-                <div class="text-[11px] text-gray-500 mt-0.5">${b.count > 0 ? 'คลิกเพื่อดูรายชื่อในตาราง →' : 'ไม่มีรายการในกลุ่มนี้'}</div>
-            </div>
-        </div>`;
-    }).join('');
+    const isRoleMode = (selectedTrainingBreakdownMode !== 'projectLevel');
+
+    let summaryData;
+    let subCardsHtml = '';
+    let gridColsCls = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5';
+    if (isRoleMode) {
+        summaryData = computeTrainingLevelRoleBreakdown(sourceList, levelKey);
+        const activeRoleKey = (typeof activeChartFilter !== 'undefined' && activeChartFilter && activeChartFilter.type === 'trainingLevelRole' && activeChartFilter.label === levelKey)
+            ? activeChartFilter.roleKey
+            : '';
+        subCardsHtml = renderRoleBreakdownSubCardsHtml(summaryData.buckets, activeRoleKey, 'handleTrainingLevelRoleBreakdownClick', true);
+    } else {
+        gridColsCls = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+        summaryData = computeTrainingLevelProjectBreakdown(sourceList, levelKey);
+        const selectedProjFilter = (document.getElementById('projectLevelFilter') || {}).value || '';
+        subCardsHtml = renderProjectLevelBreakdownSubCardsHtml(summaryData.buckets, selectedProjFilter, 'handleTrainingLevelBreakdownClick', true);
+    }
 
     const totalPct = summaryData.totalTarget > 0 ? ((summaryData.totalPassed / summaryData.totalTarget) * 100).toFixed(1) : '0.0';
+    const totalBudgetPct = summaryData.totalApprovedBudget > 0 ? ((summaryData.totalUsedBudget / summaryData.totalApprovedBudget) * 100).toFixed(1) : '0.0';
     panel.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-blue-100 pb-2.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 border-b border-blue-100 pb-2.5">
             <div class="text-xs sm:text-sm text-blue-950 flex flex-wrap items-center gap-2">
-                <span class="font-bold">🔎 แยกประเภทกิจกรรมภายใน ${escapeHtml(title)}:</span>
+                <span class="font-bold">🔎 ${isRoleMode ? 'แยกประเภทกิจกรรมภายใน' : 'แยกระดับโครงการภายใน'} ${escapeHtml(title)}:</span>
                 <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-bold text-xs tabular-nums">${summaryData.totalCount.toLocaleString()} โครงการ</span>
                 <span class="text-gray-600 text-xs tabular-nums">ผ่านจริง <b class="text-emerald-700">${summaryData.totalPassed.toLocaleString()}</b> / เป้าหมาย <b>${summaryData.totalTarget.toLocaleString()}</b> คน (${totalPct}%)</span>
+                <span class="text-gray-600 text-xs tabular-nums">• 💰 งบอนุมัติ <b class="text-blue-900">${summaryData.totalApprovedBudget.toLocaleString()} ฿</b> (ใช้ไป <b class="text-orange-600">${summaryData.totalUsedBudget.toLocaleString()} ฿</b> • ${totalBudgetPct}%)</span>
             </div>
-            <div class="flex items-center gap-2 shrink-0 no-print">
-                <button type="button" onclick="scrollToFilteredProjectTable()" class="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs">📋 ดูรายการในตาราง ↓</button>
-                <button type="button" onclick="closeTrainingLevelBreakdownPanel()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition">✕ ปิด</button>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0 no-print">
+                <div class="inline-flex rounded-lg bg-white border border-blue-200 p-0.5">
+                    <button type="button" onclick="switchTrainingLevelBreakdownMode('role')" class="px-2.5 py-1 rounded-md text-xs font-bold transition ${isRoleMode ? 'bg-blue-900 text-white shadow-xs' : 'text-gray-600 hover:text-blue-900'}">👥 แยกประเภทกิจกรรม</button>
+                    <button type="button" onclick="switchTrainingLevelBreakdownMode('projectLevel')" class="px-2.5 py-1 rounded-md text-xs font-bold transition ${!isRoleMode ? 'bg-blue-900 text-white shadow-xs' : 'text-gray-600 hover:text-blue-900'}">🌐 แยกระดับโครงการ</button>
+                </div>
+                <button type="button" onclick="scrollToFilteredProjectTable()" class="px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs">📋 ดูรายการในตาราง ↓</button>
+                <button type="button" onclick="closeTrainingLevelBreakdownPanel()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition">✕ ปิด</button>
             </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">${subCardsHtml}</div>
+        <div class="grid ${gridColsCls} gap-3">${subCardsHtml}</div>
     `;
     panel.classList.remove('hidden');
 }
 
-// ======================== Project-Level Tab Summary & L1–L3 Breakdown ========================
+// ======================== Project-Level Tab Summary & Style B Breakdown ========================
 let selectedProjectLevelBreakdown = null;
+let selectedProjectBreakdownMode = 'trainingLevel';
 
 function computeProjectLevelSummary(data) {
     const buckets = {
@@ -2321,8 +2455,7 @@ function updateProjectLevelSummary(data) {
             elCount.innerText = `${s.count.toLocaleString()} โครงการ`;
         }
         if (elBudget) {
-            const budgetPct = s.approvedBudget > 0 ? ((s.usedBudget / s.approvedBudget) * 100).toFixed(1) : '0.0';
-            elBudget.innerHTML = `<div class="flex items-center justify-between gap-1 text-gray-700"><span class="text-gray-500">💰 งบอนุมัติ</span><span class="font-bold text-blue-900">${s.approvedBudget.toLocaleString()} ฿</span></div><div class="flex items-center justify-between gap-1 text-[11px] text-gray-500"><span>ใช้ไป</span><span class="font-semibold text-orange-600">${s.usedBudget.toLocaleString()} ฿ (${budgetPct}%)</span></div>`;
+            elBudget.innerHTML = formatCardBudgetHtml(s.approvedBudget, s.usedBudget);
         }
     });
     renderProjectLevelBreakdownPanel(data);
@@ -2370,6 +2503,48 @@ function computeProjectLevelTrainingBreakdown(data, projLevelKey) {
     return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
 }
 
+function computeProjectLevelRoleBreakdown(data, projLevelKey) {
+    const buckets = {
+        coach: { key: 'coach', label: '📣 อบรมผู้ฝึกสอน', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        referee: { key: 'referee', label: '⚖️ อบรมผู้ตัดสิน', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        abroad: { key: 'abroad', label: '✈️ ส่งไปต่างประเทศ', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        specialist: { key: 'specialist', label: '🎯 บุคลากรเฉพาะทาง', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 },
+        other: { key: 'other', label: '📌 อื่นๆ / กกท.', count: 0, passed: 0, target: 0, approvedBudget: 0, usedBudget: 0 }
+    };
+    let totalCount = 0;
+    let totalPassed = 0;
+    let totalTarget = 0;
+    let totalApprovedBudget = 0;
+    let totalUsedBudget = 0;
+
+    (Array.isArray(data) ? data : []).forEach(item => {
+        if (isInactiveOp(item.Operation_Status)) return;
+        const { level: pLevel } = getEffectiveProjectLevel(item);
+        const pKey = (pLevel === 'ระดับชาติ' || pLevel === 'ระดับนานาชาติ' || pLevel === 'อื่นๆ') ? pLevel : 'unspecified';
+        if (pKey !== projLevelKey) return;
+
+        const roleKey = getEffectiveRoleKeyForBreakdown(item);
+        const bucket = buckets[roleKey] || buckets.other;
+        const passed = parseSafeNumber(item.Passed_People);
+        const target = parseSafeNumber(item.Target_People);
+        const approvedBudget = parseSafeNumber(item.Approved_Budget);
+        const usedBudget = parseSafeNumber(item.Used_Budget);
+
+        bucket.count += 1;
+        bucket.passed += passed;
+        bucket.target += target;
+        bucket.approvedBudget += approvedBudget;
+        bucket.usedBudget += usedBudget;
+        totalCount += 1;
+        totalPassed += passed;
+        totalTarget += target;
+        totalApprovedBudget += approvedBudget;
+        totalUsedBudget += usedBudget;
+    });
+
+    return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
+}
+
 function renderProjectLevelBreakdownPanel(data) {
     const boxMap = {
         'ระดับชาติ': 'card-projlevel-box-national',
@@ -2397,23 +2572,40 @@ function renderProjectLevelBreakdownPanel(data) {
 
     const sourceList = Array.isArray(data) ? data : (Array.isArray(currentFilteredData) ? currentFilteredData : []);
     const { projLevelKey, title } = selectedProjectLevelBreakdown;
-    const { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget } = computeProjectLevelTrainingBreakdown(sourceList, projLevelKey);
-    const totalPct = totalTarget > 0 ? ((totalPassed / totalTarget) * 100).toFixed(1) : '0.0';
-    const totalBudgetPct = totalApprovedBudget > 0 ? ((totalUsedBudget / totalApprovedBudget) * 100).toFixed(1) : '0.0';
-    const selectedTrainFilter = (document.getElementById('trainingLevelFilter') || {}).value || '';
-    const subCardsHtml = renderTierBreakdownSubCardsHtml(buckets, selectedTrainFilter, 'handleProjectLevelBreakdownClick', true);
+    const isTierMode = (selectedProjectBreakdownMode !== 'role');
+
+    let summaryData;
+    let subCardsHtml = '';
+    if (isTierMode) {
+        summaryData = computeProjectLevelTrainingBreakdown(sourceList, projLevelKey);
+        const selectedTrainFilter = (document.getElementById('trainingLevelFilter') || {}).value || '';
+        subCardsHtml = renderTierBreakdownSubCardsHtml(summaryData.buckets, selectedTrainFilter, 'handleProjectLevelBreakdownClick', true);
+    } else {
+        summaryData = computeProjectLevelRoleBreakdown(sourceList, projLevelKey);
+        const activeRoleKey = (typeof activeChartFilter !== 'undefined' && activeChartFilter && activeChartFilter.type === 'projectLevelRole' && activeChartFilter.label === projLevelKey)
+            ? activeChartFilter.roleKey
+            : '';
+        subCardsHtml = renderRoleBreakdownSubCardsHtml(summaryData.buckets, activeRoleKey, 'handleProjectLevelRoleBreakdownClick', true);
+    }
+
+    const totalPct = summaryData.totalTarget > 0 ? ((summaryData.totalPassed / summaryData.totalTarget) * 100).toFixed(1) : '0.0';
+    const totalBudgetPct = summaryData.totalApprovedBudget > 0 ? ((summaryData.totalUsedBudget / summaryData.totalApprovedBudget) * 100).toFixed(1) : '0.0';
 
     panel.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-blue-100 pb-2.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 border-b border-blue-100 pb-2.5">
             <div class="text-xs sm:text-sm text-blue-950 flex flex-wrap items-center gap-2">
-                <span class="font-bold">🔎 แยกระดับหลักสูตรภายใน ${escapeHtml(title)}:</span>
-                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-bold text-xs tabular-nums">${totalCount.toLocaleString()} โครงการ</span>
-                <span class="text-gray-600 text-xs tabular-nums">ผ่านจริง <b class="text-emerald-700">${totalPassed.toLocaleString()}</b> / เป้าหมาย <b>${totalTarget.toLocaleString()}</b> คน (${totalPct}%)</span>
-                <span class="text-gray-600 text-xs tabular-nums">• 💰 งบอนุมัติ <b class="text-blue-900">${totalApprovedBudget.toLocaleString()} ฿</b> (ใช้ไป <b class="text-orange-600">${totalUsedBudget.toLocaleString()} ฿</b> • ${totalBudgetPct}%)</span>
+                <span class="font-bold">🔎 ${isTierMode ? 'แยกระดับหลักสูตรภายใน' : 'แยกประเภทกิจกรรมภายใน'} ${escapeHtml(title)}:</span>
+                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-bold text-xs tabular-nums">${summaryData.totalCount.toLocaleString()} โครงการ</span>
+                <span class="text-gray-600 text-xs tabular-nums">ผ่านจริง <b class="text-emerald-700">${summaryData.totalPassed.toLocaleString()}</b> / เป้าหมาย <b>${summaryData.totalTarget.toLocaleString()}</b> คน (${totalPct}%)</span>
+                <span class="text-gray-600 text-xs tabular-nums">• 💰 งบอนุมัติ <b class="text-blue-900">${summaryData.totalApprovedBudget.toLocaleString()} ฿</b> (ใช้ไป <b class="text-orange-600">${summaryData.totalUsedBudget.toLocaleString()} ฿</b> • ${totalBudgetPct}%)</span>
             </div>
-            <div class="flex items-center gap-2 shrink-0 no-print">
-                <button type="button" onclick="scrollToFilteredProjectTable()" class="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs">📋 ดูรายการในตาราง ↓</button>
-                <button type="button" onclick="closeProjectLevelBreakdownPanel()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition">✕ ปิด</button>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0 no-print">
+                <div class="inline-flex rounded-lg bg-white border border-blue-200 p-0.5">
+                    <button type="button" onclick="switchProjectLevelBreakdownMode('trainingLevel')" class="px-2.5 py-1 rounded-md text-xs font-bold transition ${isTierMode ? 'bg-blue-900 text-white shadow-xs' : 'text-gray-600 hover:text-blue-900'}">🎓 แยกระดับ L1–L3</button>
+                    <button type="button" onclick="switchProjectLevelBreakdownMode('role')" class="px-2.5 py-1 rounded-md text-xs font-bold transition ${!isTierMode ? 'bg-blue-900 text-white shadow-xs' : 'text-gray-600 hover:text-blue-900'}">👥 แยกประเภทกิจกรรม</button>
+                </div>
+                <button type="button" onclick="scrollToFilteredProjectTable()" class="px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs">📋 ดูรายการในตาราง ↓</button>
+                <button type="button" onclick="closeProjectLevelBreakdownPanel()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition">✕ ปิด</button>
             </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">${subCardsHtml}</div>
