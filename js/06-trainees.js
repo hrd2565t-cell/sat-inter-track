@@ -19,6 +19,8 @@ let pasteColumnMappings = [];
 let pasteSkippedSubHeaderCount = 0;
 let pasteExcludedRawIndices = new Set();
 let selectedTraineeIds = new Set();
+let deletedTraineesList = [];
+let selectedDeletedTraineeIds = new Set();
 
 const PASTE_FIELD_OPTIONS = [
     { val: 'ignore', label: '-- ไม่นำเข้า --' },
@@ -498,6 +500,8 @@ function openTraineesModal(projectId) {
     activeTraineesRevealed = false;
     activeTraineesCanEdit = canUserEditItem(item);
     selectedTraineeIds.clear();
+    deletedTraineesList = [];
+    selectedDeletedTraineeIds.clear();
     updateTraineesBulkActionBar();
 
     document.getElementById('traineesModalProjectIdBadge').innerText = cleanId;
@@ -519,6 +523,7 @@ function openTraineesModal(projectId) {
 
     document.getElementById('btn-trainees-tab-excel').classList.toggle('hidden', !activeTraineesCanEdit);
     document.getElementById('btn-trainees-tab-paste').classList.toggle('hidden', !activeTraineesCanEdit);
+    document.getElementById('btn-trainees-tab-trash')?.classList.toggle('hidden', !activeTraineesCanEdit);
     document.getElementById('btnToggleSingleTraineeForm').classList.toggle('hidden', !activeTraineesCanEdit);
     document.getElementById('btnRevealTraineeIds').classList.toggle('hidden', !activeTraineesCanEdit);
     document.getElementById('th-trainee-select')?.classList.toggle('hidden', !activeTraineesCanEdit);
@@ -541,15 +546,170 @@ function closeTraineesModal() {
 }
 
 function switchTraineesTab(tab) {
-    ['list', 'excel', 'paste'].forEach(t => {
+    ['list', 'excel', 'paste', 'trash'].forEach(t => {
         document.getElementById(`trainees-pane-${t}`)?.classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`btn-trainees-tab-${t}`);
         if (btn) {
-            btn.className = t === tab
-                ? 'px-3.5 py-2 border-b-2 border-teal-700 text-teal-900 font-bold text-xs sm:text-sm whitespace-nowrap transition'
+            const shouldHide = (t !== 'list' && !activeTraineesCanEdit);
+            const activeCls = t === 'trash'
+                ? 'px-3.5 py-2 border-b-2 border-rose-600 text-rose-800 font-bold text-xs sm:text-sm whitespace-nowrap transition'
+                : 'px-3.5 py-2 border-b-2 border-teal-700 text-teal-900 font-bold text-xs sm:text-sm whitespace-nowrap transition';
+            const idleCls = t === 'trash'
+                ? 'px-3.5 py-2 border-b-2 border-transparent text-gray-500 hover:text-rose-700 font-semibold text-xs sm:text-sm whitespace-nowrap transition'
                 : 'px-3.5 py-2 border-b-2 border-transparent text-gray-500 hover:text-teal-800 font-semibold text-xs sm:text-sm whitespace-nowrap transition';
+            btn.className = (t === tab ? activeCls : idleCls) + (shouldHide ? ' hidden' : '');
         }
     });
+    if (tab === 'trash' && activeTraineesCanEdit) {
+        loadDeletedProjectTrainees();
+    }
+}
+
+async function loadDeletedProjectTrainees() {
+    if (!activeTraineesCanEdit || !activeTraineesProjectId) return;
+    const stateMsg = document.getElementById('traineesTrashStateMsg');
+    const tableWrap = document.getElementById('traineesTrashTableWrap');
+    if (stateMsg) {
+        stateMsg.innerText = '⏳ กำลังโหลดรายชื่อจากถังขยะ (Deleted_Trainees)...';
+        stateMsg.classList.remove('hidden');
+    }
+    tableWrap?.classList.add('hidden');
+    try {
+        const res = await postApiAction({
+            action: 'listDeletedTrainees',
+            token: authToken,
+            targetProjectId: activeTraineesProjectId
+        }, 2);
+        if (handleUnauthorizedResponse(res)) { closeTraineesModal(); return; }
+        if (res && res.status === 'success') {
+            deletedTraineesList = Array.isArray(res.items) ? res.items : [];
+            const validIds = new Set(deletedTraineesList.map(t => t.traineeId));
+            selectedDeletedTraineeIds.forEach(id => { if (!validIds.has(id)) selectedDeletedTraineeIds.delete(id); });
+            renderDeletedTraineesTable();
+        } else if (stateMsg) {
+            stateMsg.innerText = (res && res.message) || 'ไม่สามารถโหลดถังขยะรายชื่อได้';
+            stateMsg.classList.remove('hidden');
+        }
+    } catch (err) {
+        if (stateMsg) {
+            stateMsg.innerText = 'เกิดข้อผิดพลาดในการเชื่อมต่อถังขยะรายชื่อ';
+            stateMsg.classList.remove('hidden');
+        }
+    }
+}
+
+function renderDeletedTraineesTable() {
+    const tbody = document.getElementById('traineesTrashTableBody');
+    const stateMsg = document.getElementById('traineesTrashStateMsg');
+    const tableWrap = document.getElementById('traineesTrashTableWrap');
+    const countEl = document.getElementById('traineesTrashCountLabel');
+    const btnRestore = document.getElementById('btnRestoreSelectedTrainees');
+    const selectAllCb = document.getElementById('traineesTrashSelectAllCb');
+
+    if (countEl) countEl.innerText = `${deletedTraineesList.length.toLocaleString()} รายการ`;
+    if (btnRestore) {
+        const selCount = selectedDeletedTraineeIds.size;
+        btnRestore.disabled = (selCount === 0);
+        btnRestore.innerText = selCount > 0 ? `♻️ กู้คืนที่เลือก (${selCount})` : '♻️ กู้คืนที่เลือก';
+    }
+    if (selectAllCb) {
+        const selCount = deletedTraineesList.filter(t => selectedDeletedTraineeIds.has(t.traineeId)).length;
+        selectAllCb.checked = (deletedTraineesList.length > 0 && selCount === deletedTraineesList.length);
+        selectAllCb.indeterminate = (selCount > 0 && selCount < deletedTraineesList.length);
+    }
+
+    if (!tbody) return;
+    if (deletedTraineesList.length === 0) {
+        tableWrap?.classList.add('hidden');
+        if (stateMsg) {
+            stateMsg.innerText = '🎉 ไม่มีรายชื่อในถังขยะของโครงการนี้';
+            stateMsg.classList.remove('hidden');
+        }
+        return;
+    }
+
+    stateMsg?.classList.add('hidden');
+    tableWrap?.classList.remove('hidden');
+
+    tbody.innerHTML = deletedTraineesList.map((t, idx) => {
+        const fullName = formatTraineeFullName(t.prefix, t.firstName, t.lastName);
+        const safeTid = escapeJsString(t.traineeId);
+        const isChecked = selectedDeletedTraineeIds.has(t.traineeId);
+        return `<tr class="${isChecked ? 'bg-teal-50/50' : 'hover:bg-gray-50'}">
+            <td class="p-2.5 text-center"><input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleDeletedTraineeSelection('${safeTid}', this.checked)" class="rounded border-gray-300 text-teal-700 cursor-pointer"></td>
+            <td class="p-2.5 text-center text-gray-400 font-mono">${idx + 1}</td>
+            <td class="p-2.5">
+                <div class="font-semibold text-gray-800">${escapeHtml(fullName || '-')}</div>
+                <div class="text-[10px] font-mono text-gray-400">${escapeHtml(t.traineeId || '')}</div>
+            </td>
+            <td class="p-2.5 text-xs">
+                <div class="font-medium text-gray-800">${escapeHtml(t.roleType || '-')}</div>
+                <div class="text-gray-500">${escapeHtml(t.organization || '-')}${t.province ? ` (${escapeHtml(t.province)})` : ''}</div>
+            </td>
+            <td class="p-2.5 text-xs">
+                <div class="font-mono text-gray-700">${escapeHtml(t.deletedAt || '-')}</div>
+                <div class="text-gray-500">${escapeHtml(t.deletedBy || '-')}</div>
+            </td>
+            <td class="p-2.5 text-xs text-rose-700">${escapeHtml(t.deleteReason || '-')}</td>
+            <td class="p-2.5 text-center"><button type="button" onclick="restoreDeletedTraineesByIds(['${safeTid}'])" class="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded text-[11px] font-bold whitespace-nowrap">♻️ กู้คืน</button></td>
+        </tr>`;
+    }).join('');
+}
+
+function toggleDeletedTraineeSelection(tid, checked) {
+    if (!tid) return;
+    if (checked) selectedDeletedTraineeIds.add(tid);
+    else selectedDeletedTraineeIds.delete(tid);
+    renderDeletedTraineesTable();
+}
+
+function toggleSelectAllDeletedTrainees(checked) {
+    deletedTraineesList.forEach(t => {
+        if (!t.traineeId) return;
+        if (checked) selectedDeletedTraineeIds.add(t.traineeId);
+        else selectedDeletedTraineeIds.delete(t.traineeId);
+    });
+    renderDeletedTraineesTable();
+}
+
+function restoreSelectedDeletedTrainees() {
+    const ids = Array.from(selectedDeletedTraineeIds);
+    if (ids.length === 0) return;
+    restoreDeletedTraineesByIds(ids);
+}
+
+async function restoreDeletedTraineesByIds(ids) {
+    if (!activeTraineesCanEdit || !activeTraineesProjectId || !Array.isArray(ids) || ids.length === 0) return;
+    if (!confirm(`ยืนยันกู้คืนรายชื่อจำนวน ${ids.length.toLocaleString()} คน กลับเข้าโครงการ ${activeTraineesProjectId} หรือไม่?`)) return;
+
+    const btn = document.getElementById('btnRestoreSelectedTrainees');
+    const origText = btn ? btn.innerText : '';
+    if (btn) { btn.innerText = 'กำลังกู้คืน...'; btn.disabled = true; }
+    try {
+        const res = await fetchWithRetry(SCRIPT_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+                action: 'restoreDeletedTrainees',
+                token: authToken,
+                targetProjectId: activeTraineesProjectId,
+                traineeIds: ids
+            }),
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+        }, 4, 1800, btn);
+        if (handleUnauthorizedResponse(res)) { closeTraineesModal(); return; }
+        if (res && res.status === 'success') {
+            ids.forEach(id => selectedDeletedTraineeIds.delete(id));
+            showToast(res.message || `กู้คืนรายชื่อ ${ids.length} คนเรียบร้อยแล้ว`);
+            await loadActiveProjectTrainees(activeTraineesRevealed, '');
+            await loadDeletedProjectTrainees();
+        } else {
+            alert((res && res.message) || 'กู้คืนรายชื่อไม่สำเร็จ');
+        }
+    } catch (err) {
+        alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+        if (btn) { btn.innerText = origText; renderDeletedTraineesTable(); }
+    }
 }
 
 function updateTraineesModalSummaryUI(summary, projectPassedPeople) {

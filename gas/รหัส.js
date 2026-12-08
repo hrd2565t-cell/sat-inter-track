@@ -3689,6 +3689,182 @@ function doPost(e) {
       });
     }
 
+    // 7.12C ดึงรายชื่อที่ถูกลบในถังขยะของโครงการ (listDeletedTrainees)
+    if (action === "listDeletedTrainees") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนดูถังขยะรายชื่อ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่มีสิทธิ์ใช้งานถังขยะรายชื่อ' });
+      }
+      const projectId = String((payload && (payload.targetProjectId || payload.projectId)) || "").trim();
+      if (!projectId) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการ' });
+      }
+      const proj = findProjectRecordInDataSheet(ss, projectId);
+      if (!proj) {
+        return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+      }
+      if (!canUserAccessScope(user, proj.mainCategory, proj.subCategory)) {
+        return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์ดูถังขยะรายชื่อของ ${proj.subCategory || proj.mainCategory}` });
+      }
+
+      const items = [];
+      const tSs = getTraineesSpreadsheet(false);
+      if (tSs) {
+        const delSheet = tSs.getSheetByName(DELETED_TRAINEES_SHEET_NAME);
+        if (delSheet && delSheet.getLastRow() > 1) {
+          const tz = Session.getScriptTimeZone();
+          const values = delSheet.getDataRange().getValues();
+          const headers = values[0].map(h => String(h || "").trim());
+          const pidIdx = headers.indexOf("Project_ID");
+          const delAtIdx = headers.indexOf("Deleted_At");
+          const delByIdx = headers.indexOf("Deleted_By");
+          const delReasonIdx = headers.indexOf("Delete_Reason");
+          if (pidIdx !== -1) {
+            for (let r = 1; r < values.length; r++) {
+              if (String(values[r][pidIdx] || "").trim() === projectId) {
+                const ser = serializeTraineeRow(values[r], headers, false, tz);
+                let delAtVal = delAtIdx !== -1 ? values[r][delAtIdx] : "";
+                if (delAtVal instanceof Date) {
+                  delAtVal = Utilities.formatDate(delAtVal, tz, "yyyy-MM-dd HH:mm:ss");
+                }
+                ser.deletedAt = String(delAtVal || "").trim();
+                ser.deletedBy = delByIdx !== -1 ? String(values[r][delByIdx] || "").trim() : "";
+                ser.deleteReason = delReasonIdx !== -1 ? String(values[r][delReasonIdx] || "").trim() : "";
+                items.push(ser);
+              }
+            }
+          }
+        }
+      }
+      items.sort((a, b) => String(b.deletedAt || "").localeCompare(String(a.deletedAt || "")));
+      return createJsonResponse({ status: 'success', projectId: projectId, items: items });
+    }
+
+    // 7.12D กู้คืนรายชื่อจากถังขยะ (restoreDeletedTrainees — Write Lock)
+    if (action === "restoreDeletedTrainees") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนกู้คืนรายชื่อ' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่สามารถกู้คืนรายชื่อได้' });
+      }
+      const projectId = String((payload && (payload.targetProjectId || payload.projectId)) || "").trim();
+      const rawIds = (payload && Array.isArray(payload.traineeIds)) ? payload.traineeIds : [];
+      const idSet = new Set(rawIds.map(id => String(id || "").trim()).filter(Boolean));
+      if (!projectId || idSet.size === 0) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบรหัสโครงการหรือรายชื่อที่ต้องการกู้คืน' });
+      }
+
+      return withWriteLock(() => {
+        const proj = findProjectRecordInDataSheet(ss, projectId);
+        if (!proj) {
+          return createJsonResponse({ status: 'error', message: `ไม่พบโครงการ "${projectId}" ในระบบ` });
+        }
+        if (!canUserAccessScope(user, proj.mainCategory, proj.subCategory)) {
+          return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์กู้คืนรายชื่อของ ${proj.subCategory || proj.mainCategory}` });
+        }
+        const tSs = getTraineesSpreadsheet(false);
+        if (!tSs) {
+          return createJsonResponse({ status: 'error', message: 'ยังไม่มีฐานข้อมูลรายชื่อในระบบ' });
+        }
+        const delSheet = tSs.getSheetByName(DELETED_TRAINEES_SHEET_NAME);
+        if (!delSheet || delSheet.getLastRow() <= 1) {
+          return createJsonResponse({ status: 'error', message: 'ไม่พบรายชื่อในถังขยะ' });
+        }
+        const delValues = delSheet.getDataRange().getValues();
+        const delHeaders = delValues[0].map(h => String(h || "").trim());
+        const tidIdx = delHeaders.indexOf("Trainee_ID");
+        const pidIdx = delHeaders.indexOf("Project_ID");
+        if (tidIdx === -1 || pidIdx === -1) {
+          return createJsonResponse({ status: 'error', message: 'โครงสร้างชีตถังขยะไม่สมบูรณ์' });
+        }
+
+        const dstSheet = getOrCreateTraineesSheet(tSs, getTraineesSheetNameForProjectId(projectId));
+        const dstHeaders = ensureSheetHeaders(dstSheet, TRAINEES_HEADERS);
+        const existingIds = new Set();
+        if (dstSheet.getLastRow() > 1) {
+          const dstVals = dstSheet.getDataRange().getValues();
+          const dstTidIdx = dstHeaders.indexOf("Trainee_ID");
+          const dstPidIdx = dstHeaders.indexOf("Project_ID");
+          for (let r = 1; r < dstVals.length; r++) {
+            if (String(dstVals[r][dstPidIdx] || "").trim() === projectId) {
+              const exTid = String(dstVals[r][dstTidIdx] || "").trim();
+              if (exTid) existingIds.add(exTid);
+            }
+          }
+        }
+
+        const rowsToRestore = [];
+        const delRowNumsToDelete = [];
+        let skippedCount = 0;
+        for (let r = 1; r < delValues.length; r++) {
+          const tid = String(delValues[r][tidIdx] || "").trim();
+          const pid = String(delValues[r][pidIdx] || "").trim();
+          if (pid === projectId && idSet.has(tid)) {
+            if (existingIds.has(tid)) {
+              skippedCount++;
+              continue;
+            }
+            existingIds.add(tid);
+            const srcObj = {};
+            delHeaders.forEach((h, idx) => { srcObj[h] = delValues[r][idx]; });
+            rowsToRestore.push(dstHeaders.map(dh => Object.prototype.hasOwnProperty.call(srcObj, dh) ? srcObj[dh] : ""));
+            delRowNumsToDelete.push(r + 1);
+          }
+        }
+
+        if (rowsToRestore.length === 0) {
+          return createJsonResponse({
+            status: 'error',
+            message: skippedCount > 0 ? 'รายชื่อที่เลือกถูกกู้คืนกลับเข้าโครงการไปแล้ว' : 'ไม่พบรายชื่อที่เลือกในถังขยะ'
+          });
+        }
+
+        const startRow = dstSheet.getLastRow() + 1;
+        formatTraineeTextColumns(dstSheet, dstHeaders, startRow, rowsToRestore.length);
+        dstSheet.getRange(startRow, 1, rowsToRestore.length, dstHeaders.length).setValues(rowsToRestore);
+        deleteSheetRowIndicesFast(delSheet, delRowNumsToDelete);
+
+        const summary = countProjectTraineesInSheet(dstSheet, projectId);
+        let syncedLastUpdated = "";
+        if (payload.syncPassedPeople) {
+          const actorTmp = `${user.displayName} (${user.username})`;
+          const syncRes = updateProjectPassedPeopleInDataSheet(ss, projectId, summary.passed, actorTmp);
+          syncedLastUpdated = syncRes.lastUpdated || "";
+        }
+
+        const actorLabel = `${user.displayName} (${user.username})`;
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "RESTORE_TRAINEES",
+          projectId: projectId,
+          mainCategory: proj.mainCategory,
+          subCategory: proj.subCategory,
+          changedFields: `กู้คืนรายชื่อจากถังขยะ (Deleted_Trainees) จำนวน ${rowsToRestore.length} คน`
+        }]);
+
+        SpreadsheetApp.flush();
+        invalidateTraineeCountsCache();
+
+        return createJsonResponse({
+          status: 'success',
+          message: `กู้คืนรายชื่อจำนวน ${rowsToRestore.length} คนเรียบร้อยแล้ว`,
+          restoredCount: rowsToRestore.length,
+          skippedCount: skippedCount,
+          summary: summary,
+          passedPeople: payload.syncPassedPeople ? summary.passed : proj.passedPeople,
+          lastUpdated: syncedLastUpdated,
+          updatedBy: actorLabel
+        });
+      });
+    }
+
     // 7.13 ซิงก์จำนวนผู้ผ่านการอบรมจากรายชื่อเข้าชีตหลัก Data (syncProjectPassedPeople — Write Lock)
     if (action === "syncProjectPassedPeople") {
       const user = verifyToken(ss, payload && payload.token);

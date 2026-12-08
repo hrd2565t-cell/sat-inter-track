@@ -51,6 +51,8 @@ assert(sw.includes("'./css/styles.css'"), 'sw.js PRECACHE_ASSETS missing ./css/s
 const gasFns = [...gas.matchAll(/^function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map(m => m[1]);
 assert.deepStrictEqual(gasFns.filter((n, i) => gasFns.indexOf(n) !== i), []);
 assert(gas.includes('deleteTraineesBatch'), 'gas/รหัส.js missing deleteTraineesBatch action');
+assert(gas.includes('listDeletedTrainees'), 'gas/รหัส.js missing listDeletedTrainees action');
+assert(gas.includes('restoreDeletedTrainees'), 'gas/รหัส.js missing restoreDeletedTrainees action');
 assert(gas.includes('deleteSheetRowIndicesFast'), 'gas/รหัส.js missing deleteSheetRowIndicesFast helper');
 assert(gas.includes('payload.targetProjectId || payload.projectId'), 'gas/รหัส.js deleteTraineesBatch should accept targetProjectId');
 assert(gas.includes('action && action !== "saveProjects"'), 'gas/รหัส.js must guard against unknown actions falling through to saveProjects');
@@ -404,4 +406,13 @@ assert.strictEqual(vm.runInContext('parsedPasteTrainees[0].rowNo', browserCtx), 
 browserCtx.restoreExcludedImportRows('paste');
 assert.strictEqual(vm.runInContext('parsedPasteTrainees.length', browserCtx), 2);
 
-console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Parser/Import/Exclude + Guest Snapshot PDF verified');
+// Deleted trainees trash selection toggles
+vm.runInContext('deletedTraineesList = [{traineeId:"TR-DEL-1", prefix:"นาย", firstName:"สมชาย", lastName:"ใจดี", deletedAt:"2026-12-08 15:00:00", deletedBy:"Admin", deleteReason:"ลบ"}, {traineeId:"TR-DEL-2", prefix:"นางสาว", firstName:"สุดา", lastName:"รักกีฬา", deletedAt:"2026-12-08 15:00:00", deletedBy:"Admin", deleteReason:"ลบ"}]; activeTraineesCanEdit = true;', browserCtx);
+browserCtx.toggleSelectAllDeletedTrainees(true);
+assert.strictEqual(vm.runInContext('selectedDeletedTraineeIds.size', browserCtx), 2);
+browserCtx.toggleDeletedTraineeSelection('TR-DEL-1', false);
+assert.strictEqual(vm.runInContext('selectedDeletedTraineeIds.size', browserCtx), 1);
+browserCtx.toggleSelectAllDeletedTrainees(false);
+assert.strictEqual(vm.runInContext('selectedDeletedTraineeIds.size', browserCtx), 0);
+
+console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF verified');
