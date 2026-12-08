@@ -354,11 +354,13 @@ document.getElementById('projectForm').addEventListener('submit', async function
         return;
     }
 
+    const existingItem = globalData.find(d => String(d.ID || '').trim() === finalProjectId);
     const btn = document.getElementById('submitBtn');
     if (btn.disabled) return;
     const originalText = btn.innerText; btn.innerText = 'กำลังส่งข้อมูล...'; btn.disabled = true;
     const payload = {
         projectId: finalProjectId,
+        expectedLastUpdated: existingItem ? (existingItem.Last_Updated || '') : '',
         mainCategory: sanitizeGeneralWord(document.getElementById('mainCategory').value).trim(),
         subCategory: isAssociation ? normalizeAssociationName(sanitizeGeneralWord(document.getElementById('subCategory').value)) : sanitizeGeneralWord(document.getElementById('subCategory').value).trim(), 
         projectLevel: document.getElementById('projectLevel').value.trim(),
@@ -382,10 +384,13 @@ document.getElementById('projectForm').addEventListener('submit', async function
         return;
     }
 
+    let savedOk = false;
     try {
         const result = await fetchWithRetry(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'saveProjects', token: authToken, item: payload }), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }, 6, 1800, btn);
         if (handleUnauthorizedResponse(result)) return;
+        if (handleConflictResponse(result)) return;
         if (result.status === 'success') {
+            savedOk = true;
             alert(result.message);
             document.getElementById('projectForm').reset();
             resetFormToNewMode();
@@ -402,9 +407,12 @@ document.getElementById('projectForm').addEventListener('submit', async function
             document.getElementById('formFyMismatchHint')?.classList.add('hidden');
             switchTab('dashboard');
         }
-        else { alert('เกิดข้อผิดพลาด: ' + result.message); btn.innerText = originalText; }
-    } catch (error) { alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'); btn.innerText = originalText; } 
-    finally { btn.disabled = false; }
+        else { alert('เกิดข้อผิดพลาด: ' + result.message); }
+    } catch (error) { alert('ส่งข้อมูลไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'); } 
+    finally {
+        if (!savedOk) btn.innerText = originalText;
+        btn.disabled = false;
+    }
 });
 
 // ======================== 🌟 Phase 2: Staff Productivity Tools 🌟 ========================
