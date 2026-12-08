@@ -1330,6 +1330,12 @@ function applyGlobalFilter() {
 }
 
 function handleChartClick(chartType, label) {
+    selectedRoleBreakdown = null;
+    if (typeof renderRoleBreakdownPanel === 'function') renderRoleBreakdownPanel(currentFilteredData);
+    selectedTrainingLevelBreakdown = null;
+    if (typeof renderTrainingLevelBreakdownPanel === 'function') renderTrainingLevelBreakdownPanel(currentFilteredData);
+    selectedProjectLevelBreakdown = null;
+    if (typeof renderProjectLevelBreakdownPanel === 'function') renderProjectLevelBreakdownPanel(currentFilteredData);
     activeChartFilter = { type: chartType, label: label };
     const btnClear = document.getElementById('btnClearChartFilter');
     btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(label)})`;
@@ -1338,37 +1344,61 @@ function handleChartClick(chartType, label) {
 }
 
 function handleRoleCardClick(roleKey, roleTitle) {
-    activeChartFilter = { type: 'role', label: roleKey };
-    const btnClear = document.getElementById('btnClearChartFilter');
-    btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(roleTitle)})`;
-    btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
-    applyTableSearch(); document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
-}
-
-function switchTrainingLevelBreakdownMode(mode) {
-    const nextMode = (mode === 'projectLevel') ? 'projectLevel' : 'role';
-    if (selectedTrainingBreakdownMode === nextMode) return;
-    selectedTrainingBreakdownMode = nextMode;
-    if (nextMode === 'role') {
-        const plSel = document.getElementById('projectLevelFilter');
-        if (plSel) plSel.value = '';
-    } else if (activeChartFilter.type === 'trainingLevelRole' && selectedTrainingLevelBreakdown) {
-        activeChartFilter = { type: 'trainingLevel', label: selectedTrainingLevelBreakdown.levelKey };
-        const btnClear = document.getElementById('btnClearChartFilter');
-        if (btnClear) {
-            btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(selectedTrainingLevelBreakdown.title)} • ไม่รวมยกเลิก/ไม่ส่ง)`;
-        }
+    if (selectedRoleBreakdown && selectedRoleBreakdown.roleKey === roleKey) {
+        closeRoleBreakdownPanel();
+        return;
     }
+    selectedTrainingLevelBreakdown = null;
     if (typeof renderTrainingLevelBreakdownPanel === 'function') {
         renderTrainingLevelBreakdownPanel(currentFilteredData);
     }
+    selectedProjectLevelBreakdown = null;
+    if (typeof renderProjectLevelBreakdownPanel === 'function') {
+        renderProjectLevelBreakdownPanel(currentFilteredData);
+    }
+    selectedRoleBreakdown = { roleKey, roleTitle };
+    const tlSel = document.getElementById('trainingLevelFilter');
+    if (tlSel) tlSel.value = '';
+    const plSel = document.getElementById('projectLevelFilter');
+    if (plSel) plSel.value = '';
+    activeChartFilter = { type: 'role', label: roleKey, roleTitle };
+    const btnClear = document.getElementById('btnClearChartFilter');
+    btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(roleTitle)} • ไม่รวมยกเลิก/ไม่ส่ง)`;
+    btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
+    if (typeof renderRoleBreakdownPanel === 'function') {
+        renderRoleBreakdownPanel(currentFilteredData);
+    }
     applyTableSearch();
+}
+
+function closeRoleBreakdownPanel() {
+    selectedRoleBreakdown = null;
+    if (typeof renderRoleBreakdownPanel === 'function') {
+        renderRoleBreakdownPanel(currentFilteredData);
+    }
+    if (activeChartFilter.type === 'role') {
+        clearChartFilter(true);
+    }
+}
+
+function handleRoleBreakdownClick(tierKey) {
+    const tlSel = document.getElementById('trainingLevelFilter');
+    if (tlSel) tlSel.value = tierKey || '';
+    if (typeof renderRoleBreakdownPanel === 'function') {
+        renderRoleBreakdownPanel(currentFilteredData);
+    }
+    applyTableSearch();
+    scrollToFilteredProjectTable();
 }
 
 function handleTrainingLevelCardClick(levelKey, title) {
     if (selectedTrainingLevelBreakdown && selectedTrainingLevelBreakdown.levelKey === levelKey) {
         closeTrainingLevelBreakdownPanel();
         return;
+    }
+    selectedRoleBreakdown = null;
+    if (typeof renderRoleBreakdownPanel === 'function') {
+        renderRoleBreakdownPanel(currentFilteredData);
     }
     selectedProjectLevelBreakdown = null;
     if (typeof renderProjectLevelBreakdownPanel === 'function') {
@@ -1413,20 +1443,14 @@ function closeTrainingLevelBreakdownPanel() {
     }
 }
 
-function handleTrainingLevelBreakdownClick(projLevelKey) {
-    const plSel = document.getElementById('projectLevelFilter');
-    if (plSel) plSel.value = projLevelKey || '';
-    if (typeof renderTrainingLevelBreakdownPanel === 'function') {
-        renderTrainingLevelBreakdownPanel(currentFilteredData);
-    }
-    applyTableSearch();
-    scrollToFilteredProjectTable();
-}
-
 function handleProjectLevelCardClick(projLevelKey, title) {
     if (selectedProjectLevelBreakdown && selectedProjectLevelBreakdown.projLevelKey === projLevelKey) {
         closeProjectLevelBreakdownPanel();
         return;
+    }
+    selectedRoleBreakdown = null;
+    if (typeof renderRoleBreakdownPanel === 'function') {
+        renderRoleBreakdownPanel(currentFilteredData);
     }
     selectedTrainingLevelBreakdown = null;
     if (typeof renderTrainingLevelBreakdownPanel === 'function') {
@@ -1478,6 +1502,12 @@ function clearChartFilter(applySearch = true) {
     const prevType = activeChartFilter.type;
     const prevLabel = activeChartFilter.label;
     activeChartFilter = { type: null, label: null };
+    if (prevType === 'role') {
+        selectedRoleBreakdown = null;
+        if (typeof renderRoleBreakdownPanel === 'function') {
+            renderRoleBreakdownPanel(currentFilteredData);
+        }
+    }
     if (prevType === 'trainingLevel' || prevType === 'trainingLevelRole') {
         selectedTrainingLevelBreakdown = null;
         if (typeof renderTrainingLevelBreakdownPanel === 'function') {
@@ -1490,7 +1520,7 @@ function clearChartFilter(applySearch = true) {
             renderProjectLevelBreakdownPanel(currentFilteredData);
         }
     }
-    if (applySearch && (prevType === 'trainingLevel' || prevType === 'trainingLevelRole' || (prevType === 'alert' && prevLabel === 'unassigned_tier'))) {
+    if (applySearch && (prevType === 'role' || prevType === 'trainingLevel' || prevType === 'trainingLevelRole' || (prevType === 'alert' && prevLabel === 'unassigned_tier'))) {
         const tlSel = document.getElementById('trainingLevelFilter');
         if (tlSel) tlSel.value = '';
     }
@@ -1508,6 +1538,9 @@ function onTrainingLevelFilterChange() {
     if (activeChartFilter.type === 'trainingLevel' || activeChartFilter.type === 'trainingLevelRole' || (activeChartFilter.type === 'alert' && activeChartFilter.label === 'unassigned_tier')) {
         clearChartFilter(false);
     }
+    if (selectedRoleBreakdown && typeof renderRoleBreakdownPanel === 'function') {
+        renderRoleBreakdownPanel(currentFilteredData);
+    }
     if (selectedProjectLevelBreakdown && typeof renderProjectLevelBreakdownPanel === 'function') {
         renderProjectLevelBreakdownPanel(currentFilteredData);
     }
@@ -1517,9 +1550,6 @@ function onTrainingLevelFilterChange() {
 function onProjectLevelFilterChange() {
     if (activeChartFilter.type === 'projectLevel') {
         clearChartFilter(false);
-    }
-    if (selectedTrainingLevelBreakdown && typeof renderTrainingLevelBreakdownPanel === 'function') {
-        renderTrainingLevelBreakdownPanel(currentFilteredData);
     }
     applyTableSearch();
 }
@@ -1648,6 +1678,9 @@ function updateTableFilterStatusStrip() {
     if (selectedTrainingLevel) {
         chips.push(`<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-semibold">${escapeHtml(getTrainingLevelDisplayLabel(selectedTrainingLevel))}</span>`);
     }
+    if (activeChartFilter.type === 'role' && activeChartFilter.roleTitle) {
+        chips.push(`<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-semibold">${escapeHtml(activeChartFilter.roleTitle)}</span>`);
+    }
     if (activeChartFilter.type === 'trainingLevelRole' && activeChartFilter.roleLabel) {
         chips.push(`<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-semibold">${escapeHtml(activeChartFilter.roleLabel)}</span>`);
     }
@@ -1656,7 +1689,7 @@ function updateTableFilterStatusStrip() {
     if (keyword) chips.push(`<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">คำค้น: "${escapeHtml(keyword)}"</span>`);
 
     let scopeNote = '';
-    if (activeChartFilter.type === 'trainingLevel' || activeChartFilter.type === 'trainingLevelRole' || activeChartFilter.type === 'projectLevel') {
+    if (activeChartFilter.type === 'role' || activeChartFilter.type === 'trainingLevel' || activeChartFilter.type === 'trainingLevelRole' || activeChartFilter.type === 'projectLevel') {
         scopeNote = `<span class="text-indigo-700 font-medium">• มุมมองการ์ด (ไม่รวมยกเลิก/ไม่ส่งจัดอบรม)</span>`;
     } else if (inactiveInFiltered > 0) {
         scopeNote = `<span class="text-slate-600">(ดำเนินงานปกติ <b>${activeInFiltered.toLocaleString()}</b> • ยกเลิก/ไม่ส่ง <b>${inactiveInFiltered.toLocaleString()}</b> — การ์ดสรุปด้านบนไม่นับรายการยกเลิก/ไม่ส่ง)</span>`;
