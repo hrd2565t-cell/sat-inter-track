@@ -146,4 +146,36 @@ assert.strictEqual(
 );
 assert(elements['btn-tracker'].innerText.includes('1 ท่าน'));
 assert(elements['trackerFilterAllOption'].innerText.includes('3 สมาคม'));
-console.log('PASS: All 8 deferred JS modules loaded & interoperated without ReferenceErrors or TDZ errors');
+
+// Verify Project_Level "อื่นๆ" & Training-Level Project Breakdown logic
+assert.strictEqual(browserCtx.normalizeProjectLevel('อื่นๆ'), 'อื่นๆ');
+assert.strictEqual(browserCtx.normalizeProjectLevel('other'), 'อื่นๆ');
+assert.strictEqual(browserCtx.normalizeProjectLevel(''), '');
+assert.deepStrictEqual(
+  JSON.parse(JSON.stringify(browserCtx.getEffectiveProjectLevel({ Project_Level: 'อื่นๆ', Project_Name: 'อบรมระดับชาติ' }))),
+  { level: 'อื่นๆ', source: 'manual' }
+);
+assert(browserCtx.getProjectLevelBadgeHtml({ Project_Level: 'อื่นๆ' }).includes('⚪ อื่นๆ'));
+
+const sampleRows = [
+  { Training_Level: 'L1', Project_Level: 'ระดับชาติ', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 30, Target_People: 40 },
+  { Training_Level: 'L1', Project_Level: 'ระดับนานาชาติ', Operation_Status: 'ตรวจคำขอ (โดยกองทุน)', Passed_People: 10, Target_People: 20 },
+  { Training_Level: 'L1', Project_Level: 'อื่นๆ', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Passed_People: 5, Target_People: 15 },
+  { Training_Level: 'L1', Project_Level: '', Project_Name: 'โครงการทั่วไป', Operation_Status: 'ตรวจคำขอ (โดยกองทุน)', Passed_People: 0, Target_People: 25 },
+  { Training_Level: 'L1', Project_Level: 'ระดับชาติ', Operation_Status: 'ยกเลิก', Passed_People: 99, Target_People: 99 },
+  { Training_Level: 'L2', Project_Level: 'ระดับชาติ', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 12, Target_People: 15 }
+];
+const bd = browserCtx.computeTrainingLevelProjectBreakdown(sampleRows, 'L1');
+assert.strictEqual(bd.totalCount, 4);
+assert.strictEqual(bd.totalPassed, 45);
+assert.strictEqual(bd.totalTarget, 100);
+assert.strictEqual(bd.buckets['ระดับชาติ'].count, 1);
+assert.strictEqual(bd.buckets['ระดับชาติ'].passed, 30);
+assert.strictEqual(bd.buckets['ระดับชาติ'].target, 40);
+assert.strictEqual(bd.buckets['ระดับนานาชาติ'].count, 1);
+assert.strictEqual(bd.buckets['อื่นๆ'].count, 1);
+assert.strictEqual(bd.buckets['อื่นๆ'].passed, 5);
+assert.strictEqual(bd.buckets.unspecified.count, 1);
+assert.strictEqual(bd.buckets.unspecified.target, 25);
+
+console.log('PASS: All 8 deferred JS modules + Project_Level "อื่นๆ" + Training breakdown verified');

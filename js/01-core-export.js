@@ -641,6 +641,7 @@ function normalizeProjectLevel(val) {
     if (!s || s === '-') return '';
     if (s.includes('นานาชาติ')) return 'ระดับนานาชาติ';
     if (s.includes('ระดับชาติ') || s === 'ชาติ') return 'ระดับชาติ';
+    if (s.includes('อื่น') || /^other$/i.test(s)) return 'อื่นๆ';
     return '';
 }
 
@@ -665,6 +666,9 @@ function getProjectLevelBadgeHtml(item) {
     }
     if (level === 'ระดับชาติ') {
         return `<span${titleAttr} class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-rose-100 text-rose-700 border border-rose-200">🇹🇭 ระดับชาติ${source === 'auto' ? ' ✨' : ''}</span>`;
+    }
+    if (level === 'อื่นๆ') {
+        return `<span${titleAttr} class="inline-block px-1.5 py-0.5 text-[10px] font-sans font-bold rounded bg-slate-100 text-slate-700 border border-slate-200">⚪ อื่นๆ</span>`;
     }
     return '';
 }
@@ -1344,7 +1348,7 @@ function exportSubCategoryPdf() {
                 <div class="id-text">${escapeHtml(item.ID || '-')}</div>
                 <div class="badge-row">
                     ${fy ? `<span class="mini-tag tag-fy">ปี ${escapeHtml(fy.slice(-2))}</span>` : ''}
-                    ${projLevel ? `<span class="mini-tag ${projLevel === 'ระดับนานาชาติ' ? 'tag-sky' : 'tag-rose'}">${escapeHtml(projLevel)}</span>` : ''}
+                    ${projLevel ? `<span class="mini-tag ${projLevel === 'ระดับนานาชาติ' ? 'tag-sky' : projLevel === 'ระดับชาติ' ? 'tag-rose' : 'tag-slate'}">${escapeHtml(projLevel)}</span>` : ''}
                     <span class="mini-tag tag-tier">${escapeHtml(trainLabel)}</span>
                 </div>
             </td>
@@ -1425,6 +1429,7 @@ tfoot td { background: #eff6ff; font-weight: 700; border-top: 2px solid #1e3a8a;
 .tag-fy { background: #e0e7ff; color: #3730a3; }
 .tag-sky { background: #e0f2fe; color: #0369a1; }
 .tag-rose { background: #ffe4e6; color: #be123c; }
+.tag-slate { background: #f1f5f9; color: #334155; }
 .tag-tier { background: #ecfdf5; color: #047857; }
 .status-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 600; }
 .badge-green { background: #dcfce7; color: #15803d; }
@@ -1982,4 +1987,115 @@ function updateTrainingLevelSummary(data) {
             elCount.innerText = `${s.count.toLocaleString()} โครงการ`;
         }
     });
+
+    if (typeof renderTrainingLevelBreakdownPanel === 'function') {
+        renderTrainingLevelBreakdownPanel(data);
+    }
+}
+
+let selectedTrainingLevelBreakdown = null;
+
+function computeTrainingLevelProjectBreakdown(data, levelKey) {
+    const buckets = {
+        'ระดับชาติ': { key: 'ระดับชาติ', label: '🇹🇭 ระดับชาติ', count: 0, passed: 0, target: 0 },
+        'ระดับนานาชาติ': { key: 'ระดับนานาชาติ', label: '🌍 ระดับนานาชาติ', count: 0, passed: 0, target: 0 },
+        'อื่นๆ': { key: 'อื่นๆ', label: '⚪ อื่นๆ', count: 0, passed: 0, target: 0 },
+        unspecified: { key: 'unspecified', label: '📌 ไม่ระบุระดับโครงการ', count: 0, passed: 0, target: 0 }
+    };
+    let totalCount = 0;
+    let totalPassed = 0;
+    let totalTarget = 0;
+
+    (Array.isArray(data) ? data : []).forEach(item => {
+        if (isInactiveOp(item.Operation_Status)) return;
+        const { level: tLevel } = getEffectiveTrainingLevel(item);
+        if (tLevel !== levelKey) return;
+
+        const { level: pLevel } = getEffectiveProjectLevel(item);
+        const bucketKey = (pLevel === 'ระดับชาติ' || pLevel === 'ระดับนานาชาติ' || pLevel === 'อื่นๆ') ? pLevel : 'unspecified';
+        const passed = parseSafeNumber(item.Passed_People);
+        const target = parseSafeNumber(item.Target_People);
+
+        buckets[bucketKey].count += 1;
+        buckets[bucketKey].passed += passed;
+        buckets[bucketKey].target += target;
+        totalCount += 1;
+        totalPassed += passed;
+        totalTarget += target;
+    });
+
+    return { buckets, totalCount, totalPassed, totalTarget };
+}
+
+function renderTrainingLevelBreakdownPanel(data) {
+    const boxMap = {
+        L1: 'card-tier-box-L1',
+        L2: 'card-tier-box-L2',
+        L3: 'card-tier-box-L3',
+        'อื่นๆ': 'card-tier-box-other',
+        unassigned: 'card-tier-box-unassigned'
+    };
+    const activeLevelKey = selectedTrainingLevelBreakdown ? selectedTrainingLevelBreakdown.levelKey : '';
+    Object.keys(boxMap).forEach(k => {
+        const box = document.getElementById(boxMap[k]);
+        if (!box) return;
+        const isActive = Boolean(activeLevelKey && k === activeLevelKey);
+        box.classList.toggle('ring-2', isActive);
+        box.classList.toggle('ring-blue-600', isActive);
+        box.classList.toggle('shadow-md', isActive);
+    });
+
+    const panel = document.getElementById('trainingLevelBreakdownPanel');
+    if (!panel) return;
+    if (!selectedTrainingLevelBreakdown) {
+        panel.classList.add('hidden');
+        panel.innerHTML = '';
+        return;
+    }
+
+    const sourceList = Array.isArray(data) ? data : (Array.isArray(currentFilteredData) ? currentFilteredData : []);
+    const { levelKey, title } = selectedTrainingLevelBreakdown;
+    const { buckets, totalCount, totalPassed, totalTarget } = computeTrainingLevelProjectBreakdown(sourceList, levelKey);
+    const totalPct = totalTarget > 0 ? ((totalPassed / totalTarget) * 100).toFixed(1) : '0.0';
+    const selectedProjFilter = (document.getElementById('projectLevelFilter') || {}).value || '';
+
+    const cardsMeta = [
+        { key: 'ระดับชาติ', accent: 'border-l-rose-500', titleCls: 'text-rose-800', numCls: 'text-rose-700', pillCls: 'bg-rose-50 text-rose-700 border-rose-200' },
+        { key: 'ระดับนานาชาติ', accent: 'border-l-sky-500', titleCls: 'text-sky-800', numCls: 'text-sky-700', pillCls: 'bg-sky-50 text-sky-700 border-sky-200' },
+        { key: 'อื่นๆ', accent: 'border-l-slate-500', titleCls: 'text-slate-800', numCls: 'text-slate-700', pillCls: 'bg-slate-100 text-slate-700 border-slate-200' },
+        { key: 'unspecified', accent: 'border-l-amber-500', titleCls: 'text-amber-800', numCls: 'text-amber-700', pillCls: 'bg-amber-50 text-amber-800 border-amber-200' }
+    ];
+
+    const subCardsHtml = cardsMeta.map(m => {
+        const b = buckets[m.key];
+        const pct = b.target > 0 ? ((b.passed / b.target) * 100).toFixed(1) : '0.0';
+        const isSubSelected = (selectedProjFilter === m.key);
+        const safeKey = escapeJsString(m.key);
+        return `<div onclick="handleTrainingLevelBreakdownClick('${safeKey}')" class="bg-white p-3.5 rounded-xl border ${isSubSelected ? 'border-blue-500 ring-2 ring-blue-500 shadow-md' : 'border-gray-200'} border-l-4 ${m.accent} cursor-pointer hover:shadow-md hover:bg-blue-50/20 transition flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-1.5">
+                <span class="text-xs sm:text-sm font-bold ${m.titleCls}">${escapeHtml(b.label)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${m.pillCls} whitespace-nowrap tabular-nums">${b.count.toLocaleString()} โครงการ</span>
+            </div>
+            <div>
+                <div class="text-lg font-bold ${m.numCls} tabular-nums">${b.passed.toLocaleString()} <span class="text-xs font-medium text-gray-400">/ ${b.target.toLocaleString()} คน (${pct}%)</span></div>
+                <div class="text-[11px] text-gray-500 mt-0.5">${b.count > 0 ? 'คลิกเพื่อดูรายชื่อโครงการในตาราง →' : 'ไม่มีโครงการในกลุ่มนี้'}</div>
+            </div>
+        </div>`;
+    }).join('');
+
+    panel.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-blue-100 pb-2.5">
+            <div class="text-xs sm:text-sm text-blue-950 flex flex-wrap items-center gap-2">
+                <span class="font-bold">🔎 แยกระดับโครงการภายใน ${escapeHtml(title)}:</span>
+                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-bold text-xs tabular-nums">${totalCount.toLocaleString()} โครงการ</span>
+                <span class="text-gray-600 text-xs tabular-nums">ผ่านจริง <b class="text-emerald-700">${totalPassed.toLocaleString()}</b> / เป้าหมาย <b>${totalTarget.toLocaleString()}</b> คน (${totalPct}%)</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 no-print">
+                <button type="button" onclick="scrollToFilteredProjectTable()" class="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs">📋 ดูรายการในตาราง ↓</button>
+                <button type="button" onclick="closeTrainingLevelBreakdownPanel()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-bold transition">✕ ปิด</button>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">${subCardsHtml}</div>
+    `;
+    panel.classList.remove('hidden');
 }

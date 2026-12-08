@@ -1346,19 +1346,60 @@ function handleRoleCardClick(roleKey, roleTitle) {
 }
 
 function handleTrainingLevelCardClick(levelKey, title) {
+    if (selectedTrainingLevelBreakdown && selectedTrainingLevelBreakdown.levelKey === levelKey) {
+        closeTrainingLevelBreakdownPanel();
+        return;
+    }
+    selectedTrainingLevelBreakdown = { levelKey, title };
+    const plSel = document.getElementById('projectLevelFilter');
+    if (plSel) plSel.value = '';
     activeChartFilter = { type: 'trainingLevel', label: levelKey };
     const tlSel = document.getElementById('trainingLevelFilter');
     if (tlSel) tlSel.value = levelKey || '';
     const btnClear = document.getElementById('btnClearChartFilter');
     btnClear.innerHTML = `❌ ยกเลิกตัวกรอง (${escapeHtml(title)} • ไม่รวมยกเลิก/ไม่ส่ง)`;
     btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
-    applyTableSearch(); document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
+    renderTrainingLevelBreakdownPanel(currentFilteredData);
+    applyTableSearch();
+}
+
+function closeTrainingLevelBreakdownPanel() {
+    selectedTrainingLevelBreakdown = null;
+    if (typeof renderTrainingLevelBreakdownPanel === 'function') {
+        renderTrainingLevelBreakdownPanel(currentFilteredData);
+    }
+    if (activeChartFilter.type === 'trainingLevel') {
+        clearChartFilter(true);
+    }
+}
+
+function handleTrainingLevelBreakdownClick(projLevelKey) {
+    const plSel = document.getElementById('projectLevelFilter');
+    if (plSel) plSel.value = projLevelKey || '';
+    if (typeof renderTrainingLevelBreakdownPanel === 'function') {
+        renderTrainingLevelBreakdownPanel(currentFilteredData);
+    }
+    applyTableSearch();
+    scrollToFilteredProjectTable();
+}
+
+function scrollToFilteredProjectTable() {
+    const tableWrap = document.getElementById('view-section-table');
+    if (tableWrap && tableWrap.parentElement) {
+        tableWrap.parentElement.scrollIntoView({ behavior: 'smooth' });
+    }
 }
 
 function clearChartFilter(applySearch = true) {
     const prevType = activeChartFilter.type;
     const prevLabel = activeChartFilter.label;
     activeChartFilter = { type: null, label: null };
+    if (prevType === 'trainingLevel') {
+        selectedTrainingLevelBreakdown = null;
+        if (typeof renderTrainingLevelBreakdownPanel === 'function') {
+            renderTrainingLevelBreakdownPanel(currentFilteredData);
+        }
+    }
     if (applySearch && (prevType === 'trainingLevel' || (prevType === 'alert' && prevLabel === 'unassigned_tier'))) {
         const tlSel = document.getElementById('trainingLevelFilter');
         if (tlSel) tlSel.value = '';
@@ -1412,7 +1453,7 @@ function resetAllTableFilters() {
 function updateTableLevelFilterCounts() {
     const list = Array.isArray(currentFilteredData) ? currentFilteredData : [];
     const tCounts = { L1: 0, L2: 0, L3: 0, 'อื่นๆ': 0, unassigned: 0 };
-    const pCounts = { 'ระดับชาติ': 0, 'ระดับนานาชาติ': 0, unspecified: 0 };
+    const pCounts = { 'ระดับชาติ': 0, 'ระดับนานาชาติ': 0, 'อื่นๆ': 0, unspecified: 0 };
 
     list.forEach(item => {
         const tLv = getEffectiveTrainingLevel(item).level;
@@ -1422,6 +1463,7 @@ function updateTableLevelFilterCounts() {
         const pLv = getEffectiveProjectLevel(item).level;
         if (pLv === 'ระดับชาติ') pCounts['ระดับชาติ']++;
         else if (pLv === 'ระดับนานาชาติ') pCounts['ระดับนานาชาติ']++;
+        else if (pLv === 'อื่นๆ') pCounts['อื่นๆ']++;
         else pCounts.unspecified++;
     });
 
@@ -1448,6 +1490,7 @@ function updateTableLevelFilterCounts() {
             '': `🌐 ทุกระดับโครงการ (${list.length})`,
             'ระดับชาติ': `🇹🇭 ระดับชาติ (${pCounts['ระดับชาติ']})`,
             'ระดับนานาชาติ': `🌍 ระดับนานาชาติ (${pCounts['ระดับนานาชาติ']})`,
+            'อื่นๆ': `⚪ อื่นๆ (${pCounts['อื่นๆ']})`,
             'unspecified': `📌 ไม่ระบุระดับโครงการ (${pCounts.unspecified})`
         };
         Array.from(plSel.options).forEach(opt => {
@@ -1488,7 +1531,12 @@ function updateTableFilterStatusStrip() {
 
     const chips = [];
     if (selectedProjectLevel) {
-        chips.push(`<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold">${selectedProjectLevel === 'unspecified' ? 'ไม่ระบุระดับโครงการ' : escapeHtml(selectedProjectLevel)}</span>`);
+        const pLabel = selectedProjectLevel === 'unspecified'
+            ? 'ไม่ระบุระดับโครงการ'
+            : selectedProjectLevel === 'อื่นๆ'
+                ? 'ระดับโครงการ: อื่นๆ'
+                : selectedProjectLevel;
+        chips.push(`<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold">${escapeHtml(pLabel)}</span>`);
     }
     if (selectedTrainingLevel) {
         chips.push(`<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-semibold">${escapeHtml(getTrainingLevelDisplayLabel(selectedTrainingLevel))}</span>`);
@@ -2164,22 +2212,22 @@ function renderAnalytics(data) {
         
         html += `<p class="text-gray-700 mb-3">${projectText}<br>เบิกจ่ายแล้ว <b>${appBudget > 0 ? ((useBudget / appBudget) * 100).toFixed(2) : 0}%</b> | ผ่านการอบรม <b>${targPeople > 0 ? ((passPeople / targPeople) * 100).toFixed(2) : 0}%</b> ของเป้าหมาย</p>`;
         if (isAssoc) {
-            let interCount = 0, nationalCount = 0, noneCount = 0, interBudget = 0, nationalBudget = 0, noneBudget = 0;
+            let interCount = 0, nationalCount = 0, otherProjCount = 0, noneCount = 0;
+            let interBudget = 0, nationalBudget = 0, otherProjBudget = 0, noneBudget = 0;
             dataset.forEach(item => {
                 const approved = parseSafeNumber(item.Approved_Budget);
-                const levelVal = normalizeProjectLevel(item.Project_Level);
+                const levelVal = getEffectiveProjectLevel(item).level;
                 if (levelVal === 'ระดับนานาชาติ') {
                     interCount++; interBudget += approved;
                 } else if (levelVal === 'ระดับชาติ') {
                     nationalCount++; nationalBudget += approved;
+                } else if (levelVal === 'อื่นๆ') {
+                    otherProjCount++; otherProjBudget += approved;
                 } else {
-                    const nameToCheck = String(item.Project_Name || '') + " " + String(item.Project_Activity || '');
-                    if (nameToCheck.includes('นานาชาติ')) { interCount++; interBudget += approved; }
-                    else if (nameToCheck.includes('ระดับชาติ')) { nationalCount++; nationalBudget += approved; }
-                    else { noneCount++; noneBudget += approved; }
+                    noneCount++; noneBudget += approved;
                 }
             });
-            html += `<div class="bg-indigo-50 p-4 rounded-lg border border-indigo-100 mb-4 text-sm text-gray-800 print:break-inside-avoid"><div class="font-bold text-indigo-900 mb-2">🎯 สัดส่วนโครงการจำแนกตามระดับ</div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-blue-500"><div class="text-lg">🌍 นานาชาติ</div><div class="font-bold text-xl text-blue-700">${interCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${interBudget.toLocaleString()} ฿</div></div><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-red-500"><div class="text-lg">🇹🇭 ระดับชาติ</div><div class="font-bold text-xl text-red-700">${nationalCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${nationalBudget.toLocaleString()} ฿</div></div><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-gray-400"><div class="text-lg">📌 ไม่ระบุ</div><div class="font-bold text-xl text-gray-700">${noneCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${noneBudget.toLocaleString()} ฿</div></div></div></div>`;
+            html += `<div class="bg-indigo-50 p-4 rounded-lg border border-indigo-100 mb-4 text-sm text-gray-800 print:break-inside-avoid"><div class="font-bold text-indigo-900 mb-2">🎯 สัดส่วนโครงการจำแนกตามระดับ</div><div class="grid grid-cols-2 sm:grid-cols-4 gap-3"><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-blue-500"><div class="text-base sm:text-lg">🌍 นานาชาติ</div><div class="font-bold text-xl text-blue-700">${interCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${interBudget.toLocaleString()} ฿</div></div><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-red-500"><div class="text-base sm:text-lg">🇹🇭 ระดับชาติ</div><div class="font-bold text-xl text-red-700">${nationalCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${nationalBudget.toLocaleString()} ฿</div></div><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-slate-500"><div class="text-base sm:text-lg">⚪ อื่นๆ</div><div class="font-bold text-xl text-slate-700">${otherProjCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${otherProjBudget.toLocaleString()} ฿</div></div><div class="bg-white p-3 rounded-md shadow-sm border-l-4 border-amber-400"><div class="text-base sm:text-lg">📌 ไม่ระบุ</div><div class="font-bold text-xl text-amber-700">${noneCount} <span class="text-sm font-normal text-gray-500">รายการ</span></div><div class="text-xs text-gray-500 mt-1">งบรวม: ${noneBudget.toLocaleString()} ฿</div></div></div></div>`;
         }
         const tierStats = {
             L1: { count: 0, budget: 0 },

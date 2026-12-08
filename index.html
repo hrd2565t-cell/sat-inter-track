@@ -344,6 +344,7 @@
                             <option value="">-- กรุณาเลือกระดับโครงการ --</option>
                             <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
                             <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
+                            <option value="อื่นๆ">⚪ อื่นๆ</option>
                         </select>
                     </div>
                     <div id="editTrainingLevelDiv">
@@ -1150,35 +1151,35 @@
                                 <span class="text-xs text-gray-500 no-print">💡 คลิกที่การ์ดเพื่อกรองดูรายการ (รวม กกท. และ สมาคมกีฬาฯ • ตัดรายการยกเลิกออก)</span>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                                <div onclick="handleTrainingLevelCardClick('L1', 'ระดับ L1 (พื้นฐาน)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-emerald-500 cursor-pointer hover:shadow-md hover:bg-emerald-50/30 transition">
+                                <div id="card-tier-box-L1" onclick="handleTrainingLevelCardClick('L1', 'ระดับ L1 (พื้นฐาน)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-emerald-500 cursor-pointer hover:shadow-md hover:bg-emerald-50/30 transition">
                                     <div class="flex justify-between items-center gap-1">
                                         <p class="text-xs sm:text-sm text-gray-600 font-medium">🟢 L1 พื้นฐาน</p>
                                         <span id="card-tier-L1-count" class="text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
                                     </div>
                                     <h3 id="card-tier-L1" class="text-xl font-bold text-emerald-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
                                 </div>
-                                <div onclick="handleTrainingLevelCardClick('L2', 'ระดับ L2 (กลาง)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-amber-500 cursor-pointer hover:shadow-md hover:bg-amber-50/30 transition">
+                                <div id="card-tier-box-L2" onclick="handleTrainingLevelCardClick('L2', 'ระดับ L2 (กลาง)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-amber-500 cursor-pointer hover:shadow-md hover:bg-amber-50/30 transition">
                                     <div class="flex justify-between items-center gap-1">
                                         <p class="text-xs sm:text-sm text-gray-600 font-medium">🟡 L2 กลาง</p>
                                         <span id="card-tier-L2-count" class="text-[11px] font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
                                     </div>
                                     <h3 id="card-tier-L2" class="text-xl font-bold text-amber-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
                                 </div>
-                                <div onclick="handleTrainingLevelCardClick('L3', 'ระดับ L3 (สูง)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-purple-500 cursor-pointer hover:shadow-md hover:bg-purple-50/30 transition">
+                                <div id="card-tier-box-L3" onclick="handleTrainingLevelCardClick('L3', 'ระดับ L3 (สูง)')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-purple-500 cursor-pointer hover:shadow-md hover:bg-purple-50/30 transition">
                                     <div class="flex justify-between items-center gap-1">
                                         <p class="text-xs sm:text-sm text-gray-600 font-medium">🟣 L3 สูง</p>
                                         <span id="card-tier-L3-count" class="text-[11px] font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
                                     </div>
                                     <h3 id="card-tier-L3" class="text-xl font-bold text-purple-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
                                 </div>
-                                <div onclick="handleTrainingLevelCardClick('อื่นๆ', 'ระดับอื่นๆ / ผู้บริหาร')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-slate-400 cursor-pointer hover:shadow-md hover:bg-slate-50 transition">
+                                <div id="card-tier-box-other" onclick="handleTrainingLevelCardClick('อื่นๆ', 'ระดับอื่นๆ / ผู้บริหาร')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-slate-400 cursor-pointer hover:shadow-md hover:bg-slate-50 transition">
                                     <div class="flex justify-between items-center gap-1">
                                         <p class="text-xs sm:text-sm text-gray-600 font-medium">⚪ อื่นๆ / ผู้บริหาร</p>
                                         <span id="card-tier-other-count" class="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
                                     </div>
                                     <h3 id="card-tier-other" class="text-xl font-bold text-slate-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
                                 </div>
-                                <div onclick="handleTrainingLevelCardClick('unassigned', 'รอระบุระดับหลักสูตร')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-rose-500 cursor-pointer hover:shadow-md hover:bg-rose-50/30 transition">
+                                <div id="card-tier-box-unassigned" onclick="handleTrainingLevelCardClick('unassigned', 'รอระบุระดับหลักสูตร')" class="bg-white p-4 rounded-xl shadow-xs border border-gray-200 border-l-4 border-l-rose-500 cursor-pointer hover:shadow-md hover:bg-rose-50/30 transition">
                                     <div class="flex justify-between items-center gap-1">
                                         <p class="text-xs sm:text-sm text-gray-600 font-medium">⚠️ รอระบุระดับ</p>
                                         <span id="card-tier-unassigned-count" class="text-[11px] font-semibold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full whitespace-nowrap">0 โครงการ</span>
@@ -1186,6 +1187,8 @@
                                     <h3 id="card-tier-unassigned" class="text-xl font-bold text-rose-700 mt-2 tabular-nums">0 <span class="text-sm text-gray-400 font-medium">/ 0 คน</span></h3>
                                 </div>
                             </div>
+                            <!-- แผงสรุปแยกระดับโครงการ (ระดับชาติ / นานาชาติ / อื่นๆ / ไม่ระบุ) เมื่อคลิกการ์ด -->
+                            <div id="trainingLevelBreakdownPanel" class="hidden bg-slate-50/90 border border-blue-200 rounded-xl p-4 space-y-3 shadow-xs transition"></div>
                         </div>
                     </div>
 
@@ -1276,6 +1279,7 @@
                         <option value="">🌐 ทุกระดับโครงการ</option>
                         <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
                         <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
+                        <option value="อื่นๆ">⚪ อื่นๆ</option>
                         <option value="unspecified">📌 ไม่ระบุระดับโครงการ</option>
                     </select>
 
@@ -1912,6 +1916,7 @@
                                         <option value="">-- กรุณาเลือกระดับโครงการ --</option>
                                         <option value="ระดับชาติ">🇹🇭 ระดับชาติ</option>
                                         <option value="ระดับนานาชาติ">🌍 ระดับนานาชาติ</option>
+                                        <option value="อื่นๆ">⚪ อื่นๆ</option>
                                     </select>
                                 </div>
                                 <div id="trainingLevelDiv">
