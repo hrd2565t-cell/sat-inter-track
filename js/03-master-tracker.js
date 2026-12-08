@@ -511,7 +511,7 @@ let dashboardInsightsCollapsed = false;
 let lastAppliedDashboardRole = null;
 
 function switchDashboardInsightTab(tabKey, autoExpand = true) {
-    const validTabs = ['charts', 'agency', 'roles', 'levels', 'timeline'];
+    const validTabs = ['charts', 'agency', 'roles', 'levels', 'projectLevels', 'timeline'];
     const nextTab = validTabs.includes(tabKey) ? tabKey : 'charts';
     activeDashboardInsightTab = nextTab;
 
@@ -574,6 +574,7 @@ function toggleDashboardSection(sectionId, btnEl) {
         'dashboard-cards-container': 'agency',
         'personnel-role-summary': 'roles',
         'training-level-summary': 'levels',
+        'project-level-summary': 'projectLevels',
         'timeline-section': 'timeline'
     };
     if (mapToTab[sectionId]) {

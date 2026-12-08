@@ -178,4 +178,50 @@ assert.strictEqual(bd.buckets['อื่นๆ'].passed, 5);
 assert.strictEqual(bd.buckets.unspecified.count, 1);
 assert.strictEqual(bd.buckets.unspecified.target, 25);
 
-console.log('PASS: All 8 deferred JS modules + Project_Level "อื่นๆ" + Training breakdown verified');
+// Verify Project-Level Tab summary, L1-L3 breakdown, Role 5-group breakdown & filterTableDataset parity
+const richRows = [
+  { ID: 'NSDF-70-01/00001', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Project_Activity: 'อบรมผู้ฝึกสอน', Project_Name: 'โค้ช L1', Project_Level: 'ระดับชาติ', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 30, Target_People: 40 },
+  { ID: 'NSDF-70-01/00002', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Project_Activity: 'อบรมผู้ตัดสิน', Project_Name: 'ผู้ตัดสิน L1', Project_Level: 'ระดับชาติ', Training_Level: 'L1', Operation_Status: 'ตรวจคำขอ (โดยกองทุน)', Passed_People: 10, Target_People: 20 },
+  { ID: 'NSDF-70-01/00003', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Project_Activity: 'ส่งบุคลากรไปต่างประเทศ', Project_Name: 'ส่งออก L1', Project_Level: 'ระดับนานาชาติ', Training_Level: 'L1', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Passed_People: 5, Target_People: 10 },
+  { ID: 'NSDF-70-01/00004', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Project_Activity: 'บุคลากรกีฬาเฉพาะทาง', Project_Name: 'เฉพาะทาง L1', Project_Level: 'อื่นๆ', Training_Level: 'L1', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Passed_People: 8, Target_People: 12 },
+  { ID: 'NSDF-70-01/00005', Main_Category: 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย', Project_Activity: '-', Project_Name: '-', Sub_Category: 'หลักสูตร กกท.', Project_Level: '', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 15, Target_People: 15 },
+  { ID: 'NSDF-70-01/00006', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Project_Activity: 'อบรมผู้ฝึกสอน', Project_Name: 'ยกเลิก L1', Project_Level: 'ระดับชาติ', Training_Level: 'L1', Operation_Status: 'ยกเลิก', Passed_People: 99, Target_People: 99 },
+  { ID: 'NSDF-70-01/00007', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Project_Activity: 'อบรมผู้ฝึกสอน', Project_Name: 'โค้ช L2', Project_Level: 'ระดับชาติ', Training_Level: 'L2', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 20, Target_People: 25 }
+];
+
+const plSum = browserCtx.computeProjectLevelSummary(richRows);
+assert.strictEqual(plSum.totalCount, 6);
+assert.strictEqual(plSum.buckets['ระดับชาติ'].count, 3);
+assert.strictEqual(plSum.buckets['ระดับนานาชาติ'].count, 1);
+assert.strictEqual(plSum.buckets['อื่นๆ'].count, 1);
+assert.strictEqual(plSum.buckets.unspecified.count, 1);
+
+const plTierBd = browserCtx.computeProjectLevelTrainingBreakdown(richRows, 'ระดับชาติ');
+assert.strictEqual(plTierBd.totalCount, 3);
+assert.strictEqual(plTierBd.buckets.L1.count, 2);
+assert.strictEqual(plTierBd.buckets.L2.count, 1);
+assert.strictEqual(plTierBd.buckets.L1.passed, 40);
+assert.strictEqual(plTierBd.buckets.L1.target, 60);
+
+const roleBd = browserCtx.computeTrainingLevelRoleBreakdown(richRows, 'L1');
+assert.strictEqual(roleBd.totalCount, 5);
+assert.strictEqual(roleBd.buckets.coach.count, 1);
+assert.strictEqual(roleBd.buckets.referee.count, 1);
+assert.strictEqual(roleBd.buckets.abroad.count, 1);
+assert.strictEqual(roleBd.buckets.specialist.count, 1);
+assert.strictEqual(roleBd.buckets.other.count, 1); // SAT row belongs in other so sum === 5!
+const roleSumCount = ['coach', 'referee', 'abroad', 'specialist', 'other'].reduce((s, k) => s + roleBd.buckets[k].count, 0);
+assert.strictEqual(roleSumCount, roleBd.totalCount, 'Role 5-group sum MUST match L1 card count 100%');
+
+// Verify end-to-end filterTableDataset parity for card clicks
+vm.runInContext('currentFilteredData = ' + JSON.stringify(richRows) + ';', browserCtx);
+browserCtx.handleTrainingLevelCardClick('L1', 'ระดับ L1 (พื้นฐาน)');
+assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), 5);
+browserCtx.handleTrainingLevelRoleBreakdownClick('coach', '📣 อบรมผู้ฝึกสอน');
+assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), roleBd.buckets.coach.count);
+browserCtx.handleProjectLevelCardClick('ระดับชาติ', '🇹🇭 ระดับชาติ');
+assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), plSum.buckets['ระดับชาติ'].count);
+browserCtx.handleProjectLevelBreakdownClick('L1');
+assert.strictEqual(vm.runInContext('finalDataForTable.length', browserCtx), plTierBd.buckets.L1.count);
+
+console.log('PASS: All 8 deferred JS modules + Project_Level Tab + L1-L3 Role Breakdown parity verified');

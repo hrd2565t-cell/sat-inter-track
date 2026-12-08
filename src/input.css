@@ -16,12 +16,12 @@ body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
     .print\:grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)) !important; gap: 1rem !important; }
     .print\:break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
     .print\:break-before-page { break-before: page; page-break-before: always; display: block; }
-    #dashboard-cards-container .grid, #subCategorySummaryBar .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
+    #dashboard-cards-container .grid, #subCategorySummaryBar .grid, #project-level-summary .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
     #personnel-role-summary .grid, #training-level-summary .grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 10px !important; }
     #dashboard-insights-body { display: block !important; padding: 0 !important; }
     #insight-pane-charts { display: grid !important; margin-bottom: 12px; }
-    #insight-pane-agency, #insight-pane-roles, #insight-pane-levels { display: block !important; margin-bottom: 12px; }
-    #dashboard-cards-container .p-4, #personnel-role-summary .p-4, #training-level-summary .p-4 { padding: 10px !important; }
+    #insight-pane-agency, #insight-pane-roles, #insight-pane-levels, #insight-pane-projectLevels { display: block !important; margin-bottom: 12px; }
+    #dashboard-cards-container .p-4, #personnel-role-summary .p-4, #training-level-summary .p-4, #project-level-summary .p-4 { padding: 10px !important; }
     canvas { max-width: 100% !important; height: auto !important; max-height: 250px !important; }
     .gantt-cell { min-width: 25px !important; }
 }
