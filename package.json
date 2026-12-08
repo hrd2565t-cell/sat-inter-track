@@ -1,0 +1,15 @@
+{
+  "name": "sat-inter-track",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Real-Time Dashboard (SRTD) — SAT Personnel Development Tracking",
+  "scripts": {
+    "build:css": "tailwindcss -i ./src/input.css -o ./css/styles.css --minify",
+    "watch:css": "tailwindcss -i ./src/input.css -o ./css/styles.css --watch",
+    "test": "node ./scripts/verify.js",
+    "build": "npm run build:css && npm test"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}

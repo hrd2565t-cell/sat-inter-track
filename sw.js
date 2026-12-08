@@ -1,8 +1,17 @@
-const CACHE_NAME = 'sat-tracking-v35';
+const CACHE_NAME = 'sat-tracking-v36';
 
 const PRECACHE_ASSETS = [
     './',
     './index.html',
+    './css/styles.css',
+    './js/01-core-export.js',
+    './js/02-auth-admin.js',
+    './js/03-master-tracker.js',
+    './js/04-forms-dashboard.js',
+    './js/05-map-productivity.js',
+    './js/06-trainees.js',
+    './js/07-personnel-batch.js',
+    './js/08-pwa-master-init.js',
     './manifest.json',
     './icon.svg',
     './icon-192.png',
@@ -10,6 +19,13 @@ const PRECACHE_ASSETS = [
     './icon-maskable-512.png',
     './apple-touch-icon.png',
     './icon.png'
+];
+
+const CDN_SWR_ORIGINS = [
+    'https://cdn.jsdelivr.net',
+    'https://unpkg.com',
+    'https://fonts.googleapis.com',
+    'https://fonts.gstatic.com'
 ];
 
 self.addEventListener('install', (e) => {
@@ -45,6 +61,23 @@ self.addEventListener('fetch', (e) => {
         return;
     }
     if (e.request.method !== 'GET') {
+        return;
+    }
+
+    // Stale-While-Revalidate สำหรับ CDN ไลบรารีคงที่และฟอนต์ (โหลดไวแม้เน็ตอ่อน)
+    if (CDN_SWR_ORIGINS.some((origin) => e.request.url.startsWith(origin))) {
+        e.respondWith(
+            caches.match(e.request).then((cached) => {
+                const networkPromise = fetch(e.request).then((response) => {
+                    if (response && (response.ok || response.type === 'opaque')) {
+                        const cloned = response.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, cloned)).catch(() => {});
+                    }
+                    return response;
+                }).catch(() => cached);
+                return cached || networkPromise;
+            })
+        );
         return;
     }
 

@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
+
+@media print {
+    body { background-color: white; color: black; }
+    nav, button, .no-print { display: none !important; }
+    .shadow-sm, .shadow-md, .rounded-xl { box-shadow: none !important; border: none !important; }
+    main { padding: 0 !important; max-width: 100% !important; margin: 0 auto !important; }
+    @page { size: landscape; margin: 10mm; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    table { font-size: 10px; width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #e5e7eb !important; padding: 6px !important; }
+    .print\:grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)) !important; gap: 1rem !important; }
+    .print\:break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
+    .print\:break-before-page { break-before: page; page-break-before: always; display: block; }
+    #dashboard-cards-container .grid, #subCategorySummaryBar .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
+    #personnel-role-summary .grid, #training-level-summary .grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 10px !important; }
+    #dashboard-insights-body { display: block !important; padding: 0 !important; }
+    #insight-pane-charts { display: grid !important; margin-bottom: 12px; }
+    #insight-pane-agency, #insight-pane-roles, #insight-pane-levels { display: block !important; margin-bottom: 12px; }
+    #dashboard-cards-container .p-4, #personnel-role-summary .p-4, #training-level-summary .p-4 { padding: 10px !important; }
+    canvas { max-width: 100% !important; height: auto !important; max-height: 250px !important; }
+    .gantt-cell { min-width: 25px !important; }
+}
+
+.gantt-cell { min-width: 30px; position: relative; }
+.gantt-bar { position: absolute; top: 20%; bottom: 20%; left: 0; right: 0; background-color: #3b82f6; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+.gantt-bar.start { border-top-left-radius: 99px; border-bottom-left-radius: 99px; }
+.gantt-bar.end { border-top-right-radius: 99px; border-bottom-right-radius: 99px; }
+.gantt-bar.cancel { background-color: #ef4444; }
+.gantt-bar.notsubmitted { background-color: #be123c; }
+.gantt-bar.done { background-color: #10b981; }
+.drag-area { border: 2px dashed #93c5fd; transition: all 0.3s; }
+.drag-area.active { border-color: #2563eb; background-color: #dbeafe; }
+.input-error { border-color: #ef4444 !important; background-color: #fef2f2 !important; transition: all 0.3s ease; }
+.kanban-column { min-height: 300px; background-color: #f8fafc; }
+.kanban-card { transition: transform 0.2s, box-shadow 0.2s; }
+.kanban-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
+.chart-cursor-pointer canvas { cursor: pointer; }
+
+/* ปรับแต่งแผนที่ Leaflet */
+.leaflet-container { font-family: 'Prompt', sans-serif; background: #e0f2fe; }
+.info-legend { background: white; padding: 10px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.3); font-size: 12px; line-height: 1.5; color: #374151; }
+.info-legend i { width: 14px; height: 14px; float: left; margin-right: 8px; opacity: 0.85; border-radius: 3px; border: 1px solid rgba(0,0,0,0.1); }
+.map-tooltip { font-family: 'Prompt', sans-serif; font-size: 13px; font-weight: 500; border-radius: 6px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border: 1px solid #e5e7eb; }
+
+/* ปรับแต่ง Select Dropdown ในตารางให้ดูเหมือนป้าย Badge */
+select.admin-inline-select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%234b5563%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E');
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 10px;
+    padding-right: 24px !important;
+    padding-left: 12px !important;
+    text-align: center;
+    text-align-last: center;
+}
+select.admin-inline-select:focus {
+    outline: none;
+}
+
+/* Mobile PWA Native Shell & Safe-Area Support */
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-width: 767px) {
+    body {
+        padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+        -webkit-tap-highlight-color: transparent;
+    }
+    input, select, textarea {
+        font-size: 16px !important;
+    }
+    button, a {
+        touch-action: manipulation;
+    }
+    #toastNotification {
+        bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+        right: 12px !important;
+        left: 12px !important;
+    }
+}
