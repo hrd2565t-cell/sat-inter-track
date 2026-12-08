@@ -841,6 +841,7 @@ function updateLastSyncTimestamp() {
 }
 
 function manualRefreshData() {
+    if (typeof checkForPwaUpdate === 'function') checkForPwaUpdate(true);
     loadData(3, true, true);
 }
 

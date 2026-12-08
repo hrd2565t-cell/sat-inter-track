@@ -206,25 +206,59 @@ function applyPwaUpdate() {
     }
 }
 
-if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').then(reg => {
-            if (reg.waiting && navigator.serviceWorker.controller) {
-                showPwaUpdateBanner(reg);
-            }
-            reg.addEventListener('updatefound', () => {
-                const newWorker = reg.installing;
-                if (!newWorker) return;
-                newWorker.addEventListener('statechange', () => {
-                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                        showPwaUpdateBanner(reg);
-                    }
-                });
+let activeSwRegistration = null;
+let lastSwUpdateCheckAt = 0;
+
+function checkForPwaUpdate(force = false) {
+    if (!activeSwRegistration || typeof activeSwRegistration.update !== 'function') return;
+    const now = Date.now();
+    if (!force && (now - lastSwUpdateCheckAt) < 30000) return;
+    lastSwUpdateCheckAt = now;
+    try {
+        activeSwRegistration.update().catch(() => {});
+    } catch (e) {}
+}
+
+function registerPwaServiceWorker() {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        activeSwRegistration = reg;
+        if (reg.waiting && navigator.serviceWorker.controller) {
+            showPwaUpdateBanner(reg);
+        }
+        reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                    showPwaUpdateBanner(reg);
+                }
             });
-        }).catch(err => {
-            console.log('Service Worker registration failed: ', err);
         });
+    }).catch(err => {
+        console.log('Service Worker registration failed: ', err);
     });
+}
+
+if ('serviceWorker' in navigator) {
+    if (document.readyState === 'complete') {
+        registerPwaServiceWorker();
+    } else {
+        window.addEventListener('load', registerPwaServiceWorker);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            checkForPwaUpdate(false);
+        }
+    });
+    window.addEventListener('focus', () => checkForPwaUpdate(false));
+    if (typeof setInterval === 'function') {
+        setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                checkForPwaUpdate(false);
+            }
+        }, 3 * 60 * 1000);
+    }
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (swReloading) return;
