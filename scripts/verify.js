@@ -52,6 +52,8 @@ const gasFns = [...gas.matchAll(/^function\s+([A-Za-z0-9_$]+)\s*\(/gm)].map(m =>
 assert.deepStrictEqual(gasFns.filter((n, i) => gasFns.indexOf(n) !== i), []);
 assert(gas.includes('deleteTraineesBatch'), 'gas/รหัส.js missing deleteTraineesBatch action');
 assert(gas.includes('deleteSheetRowIndicesFast'), 'gas/รหัส.js missing deleteSheetRowIndicesFast helper');
+assert(gas.includes('payload.targetProjectId || payload.projectId'), 'gas/รหัส.js deleteTraineesBatch should accept targetProjectId');
+assert(gas.includes('action && action !== "saveProjects"'), 'gas/รหัส.js must guard against unknown actions falling through to saveProjects');
 console.log(`PASS: sw.js precaches CSS + all 8 modules, gas/รหัส.js OK (${gasFns.length} fns, 0 duplicates)`);
 
 console.log('\n=== 3. Modular JS Syntax, Duplicate & Cross-Module Runtime Checks ===');

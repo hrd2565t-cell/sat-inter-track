@@ -3610,7 +3610,7 @@ function doPost(e) {
       if (user.role === "EXECUTIVE") {
         return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ไม่สามารถลบรายชื่อได้' });
       }
-      const projectId = String((payload && payload.projectId) || "").trim();
+      const projectId = String((payload && (payload.targetProjectId || payload.projectId)) || "").trim();
       const rawIds = (payload && Array.isArray(payload.traineeIds)) ? payload.traineeIds : [];
       const idSet = new Set(rawIds.map(id => String(id || "").trim()).filter(Boolean));
       const reason = sanitizeText((payload && payload.reason) || "").trim() || "ลบรายชื่อแบบเลือกหลายรายการ";
@@ -3998,6 +3998,10 @@ function doPost(e) {
         try { CacheService.getScriptCache().put(cacheKey, outJson, DATA_CACHE_TTL_SEC); } catch (e) {}
       }
       return ContentService.createTextOutput(outJson).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (action && action !== "saveProjects") {
+      return createJsonResponse({ status: 'error', message: `ไม่พบคำสั่ง "${action}" ในระบบ` });
     }
 
     // 8. บันทึก / แก้ไขข้อมูลโครงการ (saveProjects — ตรวจ Token & สิทธิ์ก่อน แล้วค่อยเข้าคิว Write Lock)

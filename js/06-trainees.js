@@ -901,7 +901,7 @@ async function confirmBulkDeleteTrainees() {
             body: JSON.stringify({
                 action: 'deleteTraineesBatch',
                 token: authToken,
-                projectId: activeTraineesProjectId,
+                targetProjectId: activeTraineesProjectId,
                 traineeIds: ids,
                 reason: 'ลบรายชื่อแบบเลือกหลายรายการ'
             }),
@@ -916,7 +916,7 @@ async function confirmBulkDeleteTrainees() {
             await loadActiveProjectTrainees(activeTraineesRevealed, '');
             return;
         }
-        if (res && /ไม่พบคำสั่ง|unknown action|invalid action/i.test(String(res.message || ''))) {
+        if (res && /ไม่พบคำสั่ง|ไม่พบรายการข้อมูลโครงการที่จะบันทึก|คุณไม่มีสิทธิ์บันทึกหรือแก้ไขข้อมูลรายการ|unknown action|invalid action/i.test(String(res.message || ''))) {
             let deleted = 0;
             for (let i = 0; i < ids.length; i++) {
                 if (btn) btn.innerText = `กำลังลบ ${i + 1}/${ids.length}...`;
