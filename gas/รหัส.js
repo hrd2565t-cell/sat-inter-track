@@ -14,6 +14,15 @@ const SLIDING_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000; // ต่ออา�
 const DATA_CACHE_PREFIX = "SRTD_DATA_V1_";
 const DATA_CACHE_TTL_SEC = 60;
 const DATA_CACHE_CHUNK_SIZE = 85000;
+const DATA_CACHE_MAX_CHUNKS = 30;
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_TTL_SEC = 15 * 60;
+const LOGIN_RATE_PREFIX = "SRTD_LOGIN_FAIL_";
+const BACKUP_FOLDER_NAME = "SRTD_Backups";
+const BACKUP_RETENTION_SETS = 8;
+const BACKUP_META_PROP_KEY = "SRTD_LAST_BACKUP_META_V1";
+const AUDIT_ARCHIVE_THRESHOLD = 5000;
+const AUDIT_KEEP_LATEST_DEFAULT = 1000;
 const TRAINEES_DB_NAME = "SRTD_Trainees_DB";
 const TRAINEES_PROP_KEY = "TRAINEES_SPREADSHEET_ID";
 const TRAINEES_SALT_PROP_KEY = "TRAINEES_CITIZEN_SALT";
@@ -1432,7 +1441,7 @@ function readCachedDataJson() {
     if (!metaRaw) return null;
     const meta = JSON.parse(metaRaw);
     const count = meta && meta.chunks ? parseInt(meta.chunks, 10) : 0;
-    if (!count || count < 1 || count > 10) return null;
+    if (!count || count < 1 || count > DATA_CACHE_MAX_CHUNKS) return null;
     const keys = [];
     for (let i = 0; i < count; i++) keys.push(DATA_CACHE_PREFIX + i);
     const map = cache.getAll(keys);
@@ -1450,7 +1459,7 @@ function readCachedDataJson() {
 
 function writeCachedDataJson(jsonStr) {
   try {
-    if (!jsonStr || jsonStr.length > DATA_CACHE_CHUNK_SIZE * 10) return;
+    if (!jsonStr || jsonStr.length > DATA_CACHE_CHUNK_SIZE * DATA_CACHE_MAX_CHUNKS) return;
     const cache = CacheService.getScriptCache();
     const chunks = [];
     for (let offset = 0; offset < jsonStr.length; offset += DATA_CACHE_CHUNK_SIZE) {
@@ -1466,8 +1475,17 @@ function writeCachedDataJson(jsonStr) {
 function invalidateDataCache() {
   try {
     const cache = CacheService.getScriptCache();
+    let maxIdx = DATA_CACHE_MAX_CHUNKS;
+    const metaRaw = cache.get(DATA_CACHE_PREFIX + "META");
+    if (metaRaw) {
+      try {
+        const meta = JSON.parse(metaRaw);
+        const count = meta && meta.chunks ? parseInt(meta.chunks, 10) : 0;
+        if (count > maxIdx) maxIdx = count;
+      } catch (e) {}
+    }
     const keys = [DATA_CACHE_PREFIX + "META"];
-    for (let i = 0; i < 10; i++) keys.push(DATA_CACHE_PREFIX + i);
+    for (let i = 0; i < maxIdx; i++) keys.push(DATA_CACHE_PREFIX + i);
     cache.removeAll(keys);
   } catch (e) {}
 }
@@ -1502,7 +1520,7 @@ function doGet(e) {
         let obj = {};
         headers.forEach((header, index) => {
           const cleanHeader = String(header || "").trim();
-          if (!cleanHeader) return;
+          if (!cleanHeader || cleanHeader === "Updated_By") return;
           let value = row[index];
           if (value instanceof Date) {
             const fmt = (cleanHeader === "Last_Updated") ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd";
@@ -1997,6 +2015,421 @@ function runMigrateLegacyAssociationNames() {
   }));
 }
 
+// ======================== Security Rate Limit, Maintenance & Backup (Phase A+B) ========================
+
+function getLoginFailKey(username) {
+  const clean = String(username || "").trim().toLowerCase();
+  if (!clean) return "";
+  let safe = clean;
+  try { safe = encodeURIComponent(clean); } catch (e) {}
+  return LOGIN_RATE_PREFIX + safe.slice(0, 120);
+}
+
+function getLoginRateState(username) {
+  const empty = { count: 0, lockedUntil: 0 };
+  const key = getLoginFailKey(username);
+  if (!key) return empty;
+  try {
+    const raw = CacheService.getScriptCache().get(key);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw);
+    return {
+      count: Number(parsed && parsed.count) || 0,
+      lockedUntil: Number(parsed && parsed.lockedUntil) || 0
+    };
+  } catch (e) {
+    return empty;
+  }
+}
+
+function recordLoginFailure(username) {
+  const key = getLoginFailKey(username);
+  if (!key) return { count: 0, lockedUntil: 0, justLocked: false };
+  const prev = getLoginRateState(username);
+  const nowMs = Date.now();
+  const nextCount = (prev.lockedUntil && prev.lockedUntil <= nowMs) ? 1 : (prev.count + 1);
+  const locked = nextCount >= LOGIN_MAX_FAILS;
+  const lockedUntil = locked ? (nowMs + LOGIN_LOCK_TTL_SEC * 1000) : 0;
+  try {
+    CacheService.getScriptCache().put(
+      key,
+      JSON.stringify({ count: nextCount, lockedUntil: lockedUntil }),
+      LOGIN_LOCK_TTL_SEC
+    );
+  } catch (e) {}
+  return { count: nextCount, lockedUntil: lockedUntil, justLocked: locked && prev.count < LOGIN_MAX_FAILS };
+}
+
+function clearLoginFailure(username) {
+  const key = getLoginFailKey(username);
+  if (!key) return;
+  try {
+    CacheService.getScriptCache().remove(key);
+  } catch (e) {}
+}
+
+function getSessionsHealthSummary(ss) {
+  const sheet = ss.getSheetByName(SESSIONS_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() <= 1) {
+    return { total: 0, active: 0, expired: 0 };
+  }
+  const values = sheet.getDataRange().getValues();
+  const nowMs = Date.now();
+  let active = 0;
+  let expired = 0;
+  for (let r = 1; r < values.length; r++) {
+    const expStr = String(values[r][2] || "").trim();
+    const expMs = Date.parse(expStr);
+    if (!expStr || isNaN(expMs) || expMs <= nowMs) {
+      expired++;
+    } else {
+      active++;
+    }
+  }
+  return { total: values.length - 1, active: active, expired: expired };
+}
+
+function pruneAllExpiredSessionsCore(ss) {
+  const sheet = ensureSessionsSheet(ss);
+  if (sheet.getLastRow() <= 1) {
+    return { totalBefore: 0, removedCount: 0, activeCount: 0 };
+  }
+  const values = sheet.getDataRange().getValues();
+  const header = values[0];
+  const nowMs = Date.now();
+  const keptRows = [];
+  for (let r = 1; r < values.length; r++) {
+    const expStr = String(values[r][2] || "").trim();
+    const expMs = Date.parse(expStr);
+    if (expStr && !isNaN(expMs) && expMs > nowMs) {
+      keptRows.push(values[r]);
+    }
+  }
+  const totalBefore = values.length - 1;
+  const removedCount = totalBefore - keptRows.length;
+  if (removedCount > 0) {
+    const finalValues = [header].concat(keptRows);
+    sheet.clearContents();
+    sheet.getRange(1, 1, finalValues.length, header.length).setValues(finalValues);
+    SpreadsheetApp.flush();
+  }
+  return {
+    totalBefore: totalBefore,
+    removedCount: removedCount,
+    activeCount: keptRows.length
+  };
+}
+
+function getOrCreateBackupFolder() {
+  const parentFolder = DriveApp.getFolderById(FOLDER_ID);
+  const existing = parentFolder.getFoldersByName(BACKUP_FOLDER_NAME);
+  if (existing.hasNext()) {
+    return existing.next();
+  }
+  return parentFolder.createFolder(BACKUP_FOLDER_NAME);
+}
+
+function listBackupFilesInFolder(folder, limit = 12) {
+  if (!folder) return [];
+  const tz = Session.getScriptTimeZone();
+  const items = [];
+  const files = folder.getFiles();
+  while (files.hasNext()) {
+    const f = files.next();
+    if (typeof f.isTrashed === "function" && f.isTrashed()) continue;
+    const created = f.getDateCreated ? f.getDateCreated() : new Date();
+    items.push({
+      id: f.getId(),
+      name: f.getName(),
+      url: f.getUrl(),
+      createdAt: Utilities.formatDate(created, tz, "yyyy-MM-dd HH:mm:ss"),
+      createdMs: created.getTime(),
+      sizeBytes: f.getSize ? f.getSize() : 0
+    });
+  }
+  items.sort((a, b) => b.createdMs - a.createdMs);
+  return items.slice(0, limit).map(({ createdMs, ...rest }) => rest);
+}
+
+function pruneOldBackupFiles(folder, maxSets = BACKUP_RETENTION_SETS) {
+  if (!folder) return 0;
+  const all = listBackupFilesInFolder(folder, 200);
+  const backupFiles = all.filter(f => /^SRTD_(?:Main|Trainees)_Backup_(\d{8}_\d{6})/.test(f.name));
+  const stamps = [];
+  const byStamp = {};
+  backupFiles.forEach(f => {
+    const m = f.name.match(/^SRTD_(?:Main|Trainees)_Backup_(\d{8}_\d{6})/);
+    if (!m) return;
+    const stamp = m[1];
+    if (!byStamp[stamp]) {
+      byStamp[stamp] = [];
+      stamps.push(stamp);
+    }
+    byStamp[stamp].push(f.id);
+  });
+  stamps.sort().reverse();
+  let trashed = 0;
+  stamps.slice(maxSets).forEach(oldStamp => {
+    (byStamp[oldStamp] || []).forEach(fid => {
+      try {
+        DriveApp.getFileById(fid).setTrashed(true);
+        trashed++;
+      } catch (e) {}
+    });
+  });
+  return trashed;
+}
+
+function runSpreadsheetBackupCore(ss, actorUser, mode = "MANUAL") {
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const nowStr = Utilities.formatDate(now, tz, "yyyy-MM-dd HH:mm:ss");
+  const stamp = Utilities.formatDate(now, tz, "yyyyMMdd_HHmmss");
+  const username = actorUser ? actorUser.username : "system";
+  const displayName = actorUser ? actorUser.displayName : "System Backup";
+  const role = actorUser ? actorUser.role : "ADMIN";
+  const actorLabel = `${displayName} (${username})`;
+
+  const backupFolder = getOrCreateBackupFolder();
+  const createdFiles = [];
+
+  const mainFile = DriveApp.getFileById(ss.getId());
+  const mainCopy = mainFile.makeCopy(`SRTD_Main_Backup_${stamp}`, backupFolder);
+  createdFiles.push({
+    type: "main",
+    name: mainCopy.getName(),
+    id: mainCopy.getId(),
+    url: mainCopy.getUrl()
+  });
+
+  const tSs = getTraineesSpreadsheet(false);
+  if (tSs) {
+    try {
+      const tFile = DriveApp.getFileById(tSs.getId());
+      const tCopy = tFile.makeCopy(`SRTD_Trainees_Backup_${stamp}`, backupFolder);
+      createdFiles.push({
+        type: "trainees",
+        name: tCopy.getName(),
+        id: tCopy.getId(),
+        url: tCopy.getUrl()
+      });
+    } catch (err) {}
+  }
+
+  const prunedFiles = pruneOldBackupFiles(backupFolder, BACKUP_RETENTION_SETS);
+  const meta = {
+    lastBackupAt: nowStr,
+    lastBackupBy: actorLabel,
+    mode: mode,
+    folderUrl: backupFolder.getUrl(),
+    files: createdFiles
+  };
+
+  try {
+    PropertiesService.getScriptProperties().setProperty(BACKUP_META_PROP_KEY, JSON.stringify(meta));
+  } catch (e) {}
+
+  appendAuditLogs(ss, [{
+    timestamp: nowStr,
+    username: username,
+    displayName: displayName,
+    role: role,
+    action: "SYSTEM_BACKUP",
+    projectId: "SYSTEM",
+    mainCategory: "ระบบกลาง",
+    subCategory: "สำรองข้อมูล Google Sheet",
+    changedFields: `สำรองข้อมูล (${mode === "AUTO_WEEKLY" ? "อัตโนมัติรายสัปดาห์" : "กดด้วยตนเอง"}): ${createdFiles.map(f => f.name).join(', ')}${prunedFiles > 0 ? ` | ลบชุดเก่าเกิน ${BACKUP_RETENTION_SETS} ชุดออก ${prunedFiles} ไฟล์` : ''}`
+  }]);
+  SpreadsheetApp.flush();
+
+  return {
+    status: 'success',
+    message: `สำรองฐานข้อมูลเรียบร้อยแล้ว (${createdFiles.length} ไฟล์ ลงโฟลเดอร์ ${BACKUP_FOLDER_NAME})`,
+    backup: meta,
+    prunedFiles: prunedFiles
+  };
+}
+
+function escapeCsvCell(val) {
+  const s = String(val === null || val === undefined ? "" : val);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function archiveAuditLogsCore(ss, actorUser, keepLatest = AUDIT_KEEP_LATEST_DEFAULT) {
+  const auditSheet = ensureAuditSheet(ss);
+  const values = auditSheet.getDataRange().getValues();
+  const totalDataRows = Math.max(values.length - 1, 0);
+  const safeKeep = Math.max(parseInt(keepLatest, 10) || AUDIT_KEEP_LATEST_DEFAULT, 100);
+
+  if (totalDataRows <= safeKeep) {
+    return {
+      status: 'success',
+      archivedRows: 0,
+      remainingRows: totalDataRows,
+      message: `จำนวนประวัติปัจจุบัน (${totalDataRows.toLocaleString()} แถว) ยังไม่เกินเกณฑ์ ${safeKeep.toLocaleString()} แถว`
+    };
+  }
+
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const nowStr = Utilities.formatDate(now, tz, "yyyy-MM-dd HH:mm:ss");
+  const stamp = Utilities.formatDate(now, tz, "yyyyMMdd_HHmmss");
+  const username = actorUser ? actorUser.username : "system";
+  const displayName = actorUser ? actorUser.displayName : "System Archive";
+  const role = actorUser ? actorUser.role : "ADMIN";
+
+  const headers = values[0];
+  const dataRows = values.slice(1);
+  const splitIdx = dataRows.length - safeKeep;
+  const rowsToArchive = dataRows.slice(0, splitIdx);
+  const rowsToKeep = dataRows.slice(splitIdx);
+
+  const csvLines = [headers.map(escapeCsvCell).join(",")];
+  rowsToArchive.forEach(row => {
+    const formatted = row.map((cell, idx) => {
+      if (idx === 0 && cell instanceof Date) {
+        return escapeCsvCell(Utilities.formatDate(cell, tz, "yyyy-MM-dd HH:mm:ss"));
+      }
+      return escapeCsvCell(cell);
+    });
+    csvLines.push(formatted.join(","));
+  });
+
+  const backupFolder = getOrCreateBackupFolder();
+  const fileName = `SRTD_Audit_Archive_${stamp}.csv`;
+  const csvFile = backupFolder.createFile(Utilities.newBlob("\uFEFF" + csvLines.join("\r\n"), "text/csv;charset=utf-8", fileName));
+
+  const newRows = [headers].concat(rowsToKeep);
+  auditSheet.clearContents();
+  auditSheet.getRange(1, 1, newRows.length, headers.length).setValues(newRows);
+
+  appendAuditLogs(ss, [{
+    timestamp: nowStr,
+    username: username,
+    displayName: displayName,
+    role: role,
+    action: "AUDIT_ARCHIVE",
+    projectId: "SYSTEM",
+    mainCategory: "ระบบกลาง",
+    subCategory: "เก็บถาวร Audit Log",
+    changedFields: `ย้ายประวัติเก่า ${rowsToArchive.length.toLocaleString()} แถว ไปเก็บถาวรที่ ${fileName} (${csvFile.getUrl()}) คงเหลือล่าสุด ${rowsToKeep.length.toLocaleString()} แถว`
+  }]);
+  SpreadsheetApp.flush();
+
+  return {
+    status: 'success',
+    archivedRows: rowsToArchive.length,
+    remainingRows: rowsToKeep.length + 1,
+    archiveFile: { name: fileName, id: csvFile.getId(), url: csvFile.getUrl() },
+    message: `เก็บถาวร Audit Log เก่า ${rowsToArchive.length.toLocaleString()} แถว ลงไฟล์ ${fileName} เรียบร้อยแล้ว`
+  };
+}
+
+function getWeeklyBackupTriggerStatus() {
+  try {
+    const triggers = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction && t.getHandlerFunction() === "runScheduledWeeklyBackup");
+    return {
+      supported: true,
+      enabled: triggers.length > 0,
+      triggerCount: triggers.length
+    };
+  } catch (e) {
+    return {
+      supported: false,
+      enabled: false,
+      triggerCount: 0,
+      error: e.toString()
+    };
+  }
+}
+
+function installWeeklyBackupTrigger() {
+  const existing = ScriptApp.getProjectTriggers();
+  existing.forEach(t => {
+    if (t.getHandlerFunction && t.getHandlerFunction() === "runScheduledWeeklyBackup") {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger("runScheduledWeeklyBackup")
+    .timeBased()
+    .everyWeeks(1)
+    .onWeekDay(ScriptApp.WeekDay.SUNDAY)
+    .atHour(2)
+    .create();
+  return getWeeklyBackupTriggerStatus();
+}
+
+function removeWeeklyBackupTrigger() {
+  const existing = ScriptApp.getProjectTriggers();
+  existing.forEach(t => {
+    if (t.getHandlerFunction && t.getHandlerFunction() === "runScheduledWeeklyBackup") {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  return getWeeklyBackupTriggerStatus();
+}
+
+function runScheduledWeeklyBackup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return withWriteLock(() => {
+    const cronActor = { username: "system_cron", displayName: "Auto Backup", role: "ADMIN" };
+    const backupRes = runSpreadsheetBackupCore(ss, cronActor, "AUTO_WEEKLY");
+    const sessRes = pruneAllExpiredSessionsCore(ss);
+    const auditSheet = ss.getSheetByName(AUDIT_SHEET_NAME);
+    const auditRows = auditSheet ? Math.max(auditSheet.getLastRow() - 1, 0) : 0;
+    let archiveRes = null;
+    if (auditRows > AUDIT_ARCHIVE_THRESHOLD) {
+      archiveRes = archiveAuditLogsCore(ss, cronActor, AUDIT_KEEP_LATEST_DEFAULT);
+    }
+    return { status: 'success', backup: backupRes, sessions: sessRes, auditArchive: archiveRes };
+  });
+}
+
+function getSystemOpsStatusCore(ss) {
+  const dataSheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  const deletedSheet = ss.getSheetByName(DELETED_SHEET_NAME);
+  const usersSheet = ss.getSheetByName(USERS_SHEET_NAME);
+  const auditSheet = ss.getSheetByName(AUDIT_SHEET_NAME);
+  const sessionsSummary = getSessionsHealthSummary(ss);
+  const tSs = getTraineesSpreadsheet(false);
+
+  let lastBackup = null;
+  try {
+    const rawMeta = PropertiesService.getScriptProperties().getProperty(BACKUP_META_PROP_KEY);
+    if (rawMeta) lastBackup = JSON.parse(rawMeta);
+  } catch (e) {}
+
+  let folderUrl = lastBackup && lastBackup.folderUrl ? lastBackup.folderUrl : "";
+  let recentBackups = [];
+  try {
+    const parentFolder = DriveApp.getFolderById(FOLDER_ID);
+    const iter = parentFolder.getFoldersByName(BACKUP_FOLDER_NAME);
+    if (iter.hasNext()) {
+      const bFolder = iter.next();
+      folderUrl = bFolder.getUrl();
+      recentBackups = listBackupFilesInFolder(bFolder, 10);
+    }
+  } catch (e) {}
+
+  return {
+    status: 'success',
+    counts: {
+      dataRows: dataSheet ? Math.max(dataSheet.getLastRow() - 1, 0) : 0,
+      deletedRows: deletedSheet ? Math.max(deletedSheet.getLastRow() - 1, 0) : 0,
+      usersRows: usersSheet ? Math.max(usersSheet.getLastRow() - 1, 0) : 0,
+      auditRows: auditSheet ? Math.max(auditSheet.getLastRow() - 1, 0) : 0,
+      auditArchiveThreshold: AUDIT_ARCHIVE_THRESHOLD,
+      sessionsActive: sessionsSummary.active,
+      sessionsExpired: sessionsSummary.expired,
+      traineesLinked: Boolean(tSs)
+    },
+    lastBackup: lastBackup,
+    backupFolderUrl: folderUrl,
+    recentBackups: recentBackups,
+    weeklyTrigger: getWeeklyBackupTriggerStatus()
+  };
+}
+
 function withWriteLock(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(28000)) {
@@ -2022,21 +2455,56 @@ function doPost(e) {
     const payload = JSON.parse(e.postData.contents);
     const action = (!Array.isArray(payload) && payload && payload.action) ? String(payload.action).trim() : "saveProjects";
 
-    // 1. เข้าสู่ระบบ (ล็อกเฉพาะช่วงอัปเดต Last_Login + สร้าง Session + Audit Log)
+    // 1. เข้าสู่ระบบ (Rate-Limiting + ล็อกเฉพาะช่วงอัปเดต Last_Login + สร้าง Session + Audit Log)
     if (action === "login") {
       const username = String(payload.username || "").trim().toLowerCase();
       const password = String(payload.password || "");
       if (!username || !password) {
         return createJsonResponse({ status: 'error', message: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' });
       }
+      const rateState = getLoginRateState(username);
+      if (rateState.lockedUntil && rateState.lockedUntil > Date.now()) {
+        const waitMin = Math.max(1, Math.ceil((rateState.lockedUntil - Date.now()) / 60000));
+        return createJsonResponse({
+          status: 'rate_limited',
+          retryAfterMinutes: waitMin,
+          message: `พยายามเข้าสู่ระบบผิดหลายครั้ง บัญชี "${username}" ถูกล็อกชั่วคราว กรุณารอ ${waitMin} นาทีแล้วลองใหม่`
+        });
+      }
       return withWriteLock(() => {
         const user = findUserByUsername(ss, username);
         if (!user || hashPassword(password, user.salt) !== user.passwordHash) {
-          return createJsonResponse({ status: 'unauthorized', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
+          const failRes = recordLoginFailure(username);
+          if (failRes.justLocked) {
+            appendAuditLogs(ss, [{
+              username: username,
+              displayName: user ? user.displayName : username,
+              role: user ? user.role : "UNKNOWN",
+              action: "LOGIN_LOCKED",
+              projectId: "SYSTEM",
+              mainCategory: "ระบบความปลอดภัย",
+              subCategory: "Login Rate-Limit",
+              changedFields: `กรอกรหัสผ่านผิดครบ ${LOGIN_MAX_FAILS} ครั้ง ล็อกชั่วคราว ${Math.round(LOGIN_LOCK_TTL_SEC / 60)} นาที`
+            }]);
+            SpreadsheetApp.flush();
+            return createJsonResponse({
+              status: 'rate_limited',
+              retryAfterMinutes: Math.round(LOGIN_LOCK_TTL_SEC / 60),
+              message: `กรอกรหัสผ่านผิดครบ ${LOGIN_MAX_FAILS} ครั้ง ระบบล็อกชั่วคราว ${Math.round(LOGIN_LOCK_TTL_SEC / 60)} นาที`
+            });
+          }
+          const remain = Math.max(LOGIN_MAX_FAILS - failRes.count, 0);
+          return createJsonResponse({
+            status: 'unauthorized',
+            message: remain > 0 && remain <= 2
+              ? `ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (เหลือโอกาสอีก ${remain} ครั้ง)`
+              : 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง'
+          });
         }
         if (!user.active) {
           return createJsonResponse({ status: 'forbidden', message: 'บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' });
         }
+        clearLoginFailure(username);
         const tz = Session.getScriptTimeZone();
         const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
         const usersSheet = ensureUsersSheet(ss);
@@ -3210,6 +3678,146 @@ function doPost(e) {
         const cfgPayload = (payload && payload.config && typeof payload.config === "object") ? payload.config : payload;
         const result = saveMasterConfigCore(ss, cfgPayload, user);
         return createJsonResponse(result);
+      });
+    }
+
+    // 7.14d ดึงข้อมูลผู้แก้ไขล่าสุดรายโครงการเฉพาะ ADMIN (แยกออกจาก public doGet)
+    if (action === "getAdminProjectMeta") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อน' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น' });
+      }
+      const dataSheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+      const updatedByMap = {};
+      if (dataSheet && dataSheet.getLastRow() > 1) {
+        const values = dataSheet.getDataRange().getValues();
+        const headers = values[0].map(h => String(h || "").trim());
+        const idIdx = headers.indexOf("ID");
+        const updByIdx = headers.indexOf("Updated_By");
+        if (idIdx !== -1 && updByIdx !== -1) {
+          for (let r = 1; r < values.length; r++) {
+            const pid = String(values[r][idIdx] || "").trim();
+            const ub = String(values[r][updByIdx] || "").trim();
+            if (pid && ub) updatedByMap[pid] = ub;
+          }
+        }
+      }
+      return createJsonResponse({ status: 'success', updatedByMap: updatedByMap });
+    }
+
+    // 7.14e สถานะระบบ & การสำรองข้อมูล (getSystemOpsStatus — ADMIN เท่านั้น)
+    if (action === "getSystemOpsStatus") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อน' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น' });
+      }
+      return createJsonResponse(getSystemOpsStatusCore(ss));
+    }
+
+    // 7.14f สำรองฐานข้อมูลทันที (runManualBackup — ADMIN เท่านั้น)
+    if (action === "runManualBackup") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนสำรองข้อมูล' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น' });
+      }
+      return withWriteLock(() => {
+        const result = runSpreadsheetBackupCore(ss, user, "MANUAL");
+        return createJsonResponse(result);
+      });
+    }
+
+    // 7.14g เปิด/ปิด Auto-Backup รายสัปดาห์ (toggleWeeklyBackupTrigger — ADMIN เท่านั้น)
+    if (action === "toggleWeeklyBackupTrigger") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อน' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น' });
+      }
+      const enable = Boolean(payload && payload.enable);
+      try {
+        const statusObj = enable ? installWeeklyBackupTrigger() : removeWeeklyBackupTrigger();
+        appendAuditLogs(ss, [{
+          username: user.username,
+          displayName: user.displayName,
+          role: user.role,
+          action: "SYSTEM_MAINTENANCE",
+          projectId: "SYSTEM",
+          mainCategory: "ระบบกลาง",
+          subCategory: "Auto-Backup รายสัปดาห์",
+          changedFields: enable ? "เปิดใช้งาน Trigger สำรองข้อมูลอัตโนมัติทุกวันอาทิตย์ 02:00 น." : "ปิดใช้งาน Trigger สำรองข้อมูลอัตโนมัติรายสัปดาห์"
+        }]);
+        SpreadsheetApp.flush();
+        return createJsonResponse({
+          status: 'success',
+          weeklyTrigger: statusObj,
+          message: enable ? 'เปิดใช้งาน Auto-Backup รายสัปดาห์เรียบร้อยแล้ว' : 'ปิดใช้งาน Auto-Backup รายสัปดาห์แล้ว'
+        });
+      } catch (err) {
+        return createJsonResponse({
+          status: 'error',
+          message: 'ไม่สามารถจัดการ Trigger ผ่าน Web App ได้โดยตรง (อาจต้องเปิดรันฟังก์ชัน installWeeklyBackupTrigger ในหน้า Apps Script Editor 1 ครั้งเพื่ออนุญาตสิทธิ์ Trigger): ' + err.toString()
+        });
+      }
+    }
+
+    // 7.14h ล้าง Session ที่หมดอายุทั้งหมด (pruneExpiredSessions — ADMIN เท่านั้น)
+    if (action === "pruneExpiredSessions") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อน' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น' });
+      }
+      return withWriteLock(() => {
+        const res = pruneAllExpiredSessionsCore(ss);
+        if (res.removedCount > 0) {
+          appendAuditLogs(ss, [{
+            username: user.username,
+            displayName: user.displayName,
+            role: user.role,
+            action: "SYSTEM_MAINTENANCE",
+            projectId: "SYSTEM",
+            mainCategory: "ระบบกลาง",
+            subCategory: "ล้าง Sessions หมดอายุ",
+            changedFields: `ล้าง Session ที่หมดอายุออก ${res.removedCount} รายการ (คงเหลือใช้งานอยู่ ${res.activeCount} รายการ)`
+          }]);
+          SpreadsheetApp.flush();
+        }
+        return createJsonResponse({
+          status: 'success',
+          ...res,
+          message: res.removedCount > 0
+            ? `ล้าง Session ที่หมดอายุออก ${res.removedCount} รายการเรียบร้อยแล้ว (เหลือที่ใช้งานอยู่ ${res.activeCount})`
+            : `ไม่พบ Session หมดอายุที่ต้องล้าง (มีที่ใช้งานอยู่ ${res.activeCount} รายการ)`
+        });
+      });
+    }
+
+    // 7.14i เก็บถาวร Audit Log เก่าลง Drive (archiveAuditLogs — ADMIN เท่านั้น)
+    if (action === "archiveAuditLogs") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อน' });
+      }
+      if (user.role !== "ADMIN") {
+        return createJsonResponse({ status: 'forbidden', message: 'เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น' });
+      }
+      return withWriteLock(() => {
+        const keepLatest = payload && payload.keepLatest ? parseInt(payload.keepLatest, 10) : AUDIT_KEEP_LATEST_DEFAULT;
+        const res = archiveAuditLogsCore(ss, user, keepLatest);
+        return createJsonResponse(res);
       });
     }
 
