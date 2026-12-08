@@ -12,8 +12,12 @@ let excelWorkbookCache = null;
 let excelRawMatrixCache = [];
 let excelColumnMappings = [];
 let excelSkippedTopRows = 0;
+let excelSkippedSubHeaderCount = 0;
+let excelExcludedRawIndices = new Set();
 let pasteRawMatrixCache = [];
 let pasteColumnMappings = [];
+let pasteSkippedSubHeaderCount = 0;
+let pasteExcludedRawIndices = new Set();
 let selectedTraineeIds = new Set();
 
 const PASTE_FIELD_OPTIONS = [
@@ -234,6 +238,7 @@ function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaul
         if (nameKey) batchSeen.add(nameKey);
 
         return {
+            _rawIdx: row._rawIdx !== undefined ? row._rawIdx : idx,
             rowNo: idx + 1,
             prefix,
             firstName,
@@ -253,6 +258,30 @@ function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaul
             _willSkip: Boolean(dupSource === 'invalid_name' || (skipDuplicates && (dupSource === 'batch' || dupSource === 'existing')))
         };
     });
+}
+
+function isSubHeaderHintRow(obj) {
+    if (!obj || typeof obj !== 'object') return true;
+    const prefix = cleanTraineeText(obj.prefix || '');
+    const firstName = cleanTraineeText(obj.firstName || '');
+    const lastName = cleanTraineeText(obj.lastName || '');
+    const fullName = cleanTraineeText(obj.fullName || '');
+    const hasAnyValue = Object.keys(obj).some(k => !k.startsWith('_') && cleanTraineeText(obj[k]) !== '');
+    if (!hasAnyValue) return true;
+    if (!firstName && !lastName && !fullName) return true;
+    const hintRx = /(นาย\s*\/\s*นาง|นาง\s*\/\s*น\.?ส\.?|คำนำหน้า|ระบุชื่อ|กรอกชื่อ|ตัวอย่าง|เช่น\s|13\s*หลัก|ชื่อ\s*-\s*นามสกุล)/i;
+    return [prefix, firstName, lastName, fullName].some(v => v && hintRx.test(v));
+}
+
+function stripLeadingSubHeaderRows(rawObjs) {
+    const list = Array.isArray(rawObjs) ? rawObjs : [];
+    let start = 0;
+    let skippedCount = 0;
+    while (skippedCount < 3 && start < list.length && isSubHeaderHintRow(list[start])) {
+        start++;
+        skippedCount++;
+    }
+    return { rows: list.slice(start), skippedCount };
 }
 
 function normalizeTraineeHeaderToken(headerText) {
@@ -482,6 +511,8 @@ function openTraineesModal(projectId) {
     document.getElementById('traineesPasteInput').value = '';
     pasteRawMatrixCache = [];
     pasteColumnMappings = [];
+    pasteSkippedSubHeaderCount = 0;
+    pasteExcludedRawIndices.clear();
     parsedPasteTrainees = [];
     document.getElementById('traineesPasteMappingBox').classList.add('hidden');
     document.getElementById('traineesPastePreviewArea').classList.add('hidden');
@@ -965,7 +996,7 @@ function downloadTraineesTemplate() {
     XLSX.writeFile(wb, `Template_รายชื่อผู้ผ่านอบรม_${sanitizeFileName(activeTraineesProjectId || 'SRTD')}.xlsx`);
 }
 
-function renderTraineeImportPreviewTable(rows, tbodyId, summaryId) {
+function renderTraineeImportPreviewTable(rows, tbodyId, summaryId, source = 'excel', skippedSubHeaderCount = 0, excludedCount = 0) {
     const tbody = document.getElementById(tbodyId);
     const sumEl = document.getElementById(summaryId);
     if (!tbody) return;
@@ -974,9 +1005,12 @@ function renderTraineeImportPreviewTable(rows, tbodyId, summaryId) {
     const dupCount = rows.filter(r => r._dupSource === 'existing' || r._dupSource === 'batch').length;
     const missingLastCount = rows.filter(r => !r._willSkip && r._missingLastName).length;
     const cidWarnCount = rows.filter(r => !r._willSkip && (r._cidStatus === 'invalid_checksum' || r._cidStatus === 'invalid_length')).length;
+    const safeSource = escapeJsString(source);
 
     if (sumEl) {
-        sumEl.innerHTML = `พบทั้งหมด <b>${total.toLocaleString()}</b> แถว • <span class="text-emerald-700">พร้อมนำเข้า ${ready.toLocaleString()} คน</span>${dupCount > 0 ? ` • <span class="text-amber-700">ซ้ำ ${dupCount.toLocaleString()} คน</span>` : ''}${missingLastCount > 0 ? ` • <span class="text-rose-700 font-bold">⚠️ ไม่มีนามสกุล ${missingLastCount.toLocaleString()} คน</span>` : ''}${cidWarnCount > 0 ? ` • <span class="text-rose-700">เลขบัตรไม่ตรง Checksum ${cidWarnCount.toLocaleString()} คน</span>` : ''}`;
+        const subHintText = skippedSubHeaderCount > 0 ? ` • <span class="text-blue-700">ข้ามแถวคำอธิบายหัวตาราง ${skippedSubHeaderCount} แถวอัตโนมัติ</span>` : '';
+        const restoreBtn = excludedCount > 0 ? ` • <button type="button" onclick="restoreExcludedImportRows('${safeSource}')" class="text-indigo-700 hover:underline font-bold">↩️ คืนแถวที่คัดออก (${excludedCount})</button>` : '';
+        sumEl.innerHTML = `พบทั้งหมด <b>${total.toLocaleString()}</b> แถว • <span class="text-emerald-700">พร้อมนำเข้า ${ready.toLocaleString()} คน</span>${dupCount > 0 ? ` • <span class="text-amber-700">ซ้ำ ${dupCount.toLocaleString()} คน</span>` : ''}${missingLastCount > 0 ? ` • <span class="text-rose-700 font-bold">⚠️ ไม่มีนามสกุล ${missingLastCount.toLocaleString()} คน</span>` : ''}${cidWarnCount > 0 ? ` • <span class="text-rose-700">เลขบัตรไม่ตรง Checksum ${cidWarnCount.toLocaleString()} คน</span>` : ''}${subHintText}${restoreBtn}`;
     }
 
     const previewHtml = rows.slice(0, 200).map(r => {
@@ -1006,6 +1040,7 @@ function renderTraineeImportPreviewTable(rows, tbodyId, summaryId) {
         const lastCell = r.lastName
             ? escapeHtml(r.lastName)
             : '<span class="text-rose-600 font-semibold">(ไม่มีนามสกุล)</span>';
+        const rawIdx = Number(r._rawIdx !== undefined ? r._rawIdx : (r.rowNo - 1));
         return `<tr class="${rowCls}">
             <td class="p-2 text-gray-400 font-mono">${r.rowNo}</td>
             <td class="p-2 text-gray-700">${prefixCell}</td>
@@ -1015,12 +1050,35 @@ function renderTraineeImportPreviewTable(rows, tbodyId, summaryId) {
             <td class="p-2 text-gray-600">${escapeHtml(r.organization || '-')}${r.province ? ` (${escapeHtml(r.province)})` : ''}</td>
             <td class="p-2">${escapeHtml(r.certificateNo || '-')} • ${escapeHtml(r.resultStatus)}</td>
             <td class="p-2">${statusBadge}</td>
+            <td class="p-2 text-center"><button type="button" onclick="removeTraineeImportPreviewRow('${safeSource}', ${rawIdx})" title="คัดแถวนี้ออกจากการนำเข้า" class="px-1.5 py-0.5 rounded bg-gray-100 hover:bg-rose-100 text-gray-500 hover:text-rose-700 font-bold transition">✕</button></td>
         </tr>`;
     }).join('');
     const overflowNotice = rows.length > 200
-        ? `<tr class="bg-blue-50/70"><td colspan="8" class="p-2.5 text-center text-xs font-semibold text-blue-900">... แสดงตัวอย่าง 200 แถวแรก จากทั้งหมด ${total.toLocaleString()} แถว (ระบบจะนำเข้าครบทั้งหมด ${ready.toLocaleString()} คนที่พร้อมนำเข้า)</td></tr>`
+        ? `<tr class="bg-blue-50/70"><td colspan="9" class="p-2.5 text-center text-xs font-semibold text-blue-900">... แสดงตัวอย่าง 200 แถวแรก จากทั้งหมด ${total.toLocaleString()} แถว (ระบบจะนำเข้าครบทั้งหมด ${ready.toLocaleString()} คนที่พร้อมนำเข้า)</td></tr>`
         : '';
     tbody.innerHTML = previewHtml + overflowNotice;
+}
+
+function removeTraineeImportPreviewRow(source, rawIdx) {
+    const idxNum = Number(rawIdx);
+    if (!Number.isFinite(idxNum)) return;
+    if (source === 'excel') {
+        excelExcludedRawIndices.add(idxNum);
+        rebuildExcelPreviewFromMatrix(true);
+    } else {
+        pasteExcludedRawIndices.add(idxNum);
+        parseTraineesPasteInput(true);
+    }
+}
+
+function restoreExcludedImportRows(source) {
+    if (source === 'excel') {
+        excelExcludedRawIndices.clear();
+        rebuildExcelPreviewFromMatrix(true);
+    } else {
+        pasteExcludedRawIndices.clear();
+        parseTraineesPasteInput(true);
+    }
 }
 
 function renderTraineeColMappingGrid(containerId, matrix, mappings, onchangeFnName) {
@@ -1057,6 +1115,8 @@ function resetTraineesImportPreview(source) {
         excelRawMatrixCache = [];
         excelColumnMappings = [];
         excelSkippedTopRows = 0;
+        excelSkippedSubHeaderCount = 0;
+        excelExcludedRawIndices.clear();
         const inp = document.getElementById('traineesExcelInput');
         if (inp) inp.value = '';
         const hint = document.getElementById('traineesExcelHeaderHint');
@@ -1070,6 +1130,7 @@ function resetTraineesImportPreview(source) {
 
 function rebuildExcelPreviewFromMatrix(keepExistingMapping = true) {
     if (!excelRawMatrixCache || excelRawMatrixCache.length === 0) return;
+    if (!keepExistingMapping) excelExcludedRawIndices.clear();
     const hasHeader = document.getElementById('traineesExcelHasHeader')?.checked !== false;
     const colCount = Math.max(...excelRawMatrixCache.map(r => r.length));
     if (!keepExistingMapping || excelColumnMappings.length !== colCount) {
@@ -1078,11 +1139,16 @@ function rebuildExcelPreviewFromMatrix(keepExistingMapping = true) {
     renderTraineeColMappingGrid('traineesExcelColMapRow', excelRawMatrixCache, excelColumnMappings, 'onExcelColMappingChange');
     document.getElementById('traineesExcelMappingBox')?.classList.remove('hidden');
 
-    const mappedRaw = mapMatrixRowsToRawObjects(excelRawMatrixCache, excelColumnMappings, hasHeader);
+    const rawObjs = mapMatrixRowsToRawObjects(excelRawMatrixCache, excelColumnMappings, hasHeader);
+    const stripped = stripLeadingSubHeaderRows(rawObjs);
+    excelSkippedSubHeaderCount = stripped.skippedCount;
+    const taggedRows = stripped.rows
+        .map((r, i) => ({ ...r, _rawIdx: i }))
+        .filter(r => !excelExcludedRawIndices.has(r._rawIdx));
     const skipDup = document.getElementById('traineesExcelSkipDup')?.checked !== false;
     const proj = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
-    parsedExcelTrainees = buildTraineeImportPreview(mappedRaw, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
-    renderTraineeImportPreviewTable(parsedExcelTrainees, 'traineesExcelPreviewBody', 'traineesExcelPreviewSummary');
+    parsedExcelTrainees = buildTraineeImportPreview(taggedRows, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
+    renderTraineeImportPreviewTable(parsedExcelTrainees, 'traineesExcelPreviewBody', 'traineesExcelPreviewSummary', 'excel', excelSkippedSubHeaderCount, excelExcludedRawIndices.size);
 }
 
 function onExcelColMappingChange(colIdx, newField) {
@@ -1179,11 +1245,14 @@ function parseTraineesPasteInput(keepExistingMapping = false) {
     const prevArea = document.getElementById('traineesPastePreviewArea');
     if (lines.length === 0) {
         pasteRawMatrixCache = [];
+        pasteSkippedSubHeaderCount = 0;
+        pasteExcludedRawIndices.clear();
         parsedPasteTrainees = [];
         mapBox?.classList.add('hidden');
         prevArea?.classList.add('hidden');
         return;
     }
+    if (!keepExistingMapping) pasteExcludedRawIndices.clear();
     const matrix = lines.map(line => line.split('\t').map(c => cleanTraineeText(c)));
     pasteRawMatrixCache = matrix;
     const hasHeader = document.getElementById('traineesPasteHasHeader')?.checked !== false;
@@ -1196,11 +1265,16 @@ function parseTraineesPasteInput(keepExistingMapping = false) {
     mapBox?.classList.remove('hidden');
 
     const rawObjs = mapMatrixRowsToRawObjects(matrix, pasteColumnMappings, hasHeader);
+    const stripped = stripLeadingSubHeaderRows(rawObjs);
+    pasteSkippedSubHeaderCount = stripped.skippedCount;
+    const taggedRows = stripped.rows
+        .map((r, i) => ({ ...r, _rawIdx: i }))
+        .filter(r => !pasteExcludedRawIndices.has(r._rawIdx));
     const skipDup = document.getElementById('traineesPasteSkipDup')?.checked !== false;
     const proj = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
-    parsedPasteTrainees = buildTraineeImportPreview(rawObjs, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
-    prevArea?.classList.toggle('hidden', parsedPasteTrainees.length === 0);
-    renderTraineeImportPreviewTable(parsedPasteTrainees, 'traineesPastePreviewBody', 'traineesPastePreviewSummary');
+    parsedPasteTrainees = buildTraineeImportPreview(taggedRows, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
+    prevArea?.classList.toggle('hidden', parsedPasteTrainees.length === 0 && pasteExcludedRawIndices.size === 0);
+    renderTraineeImportPreviewTable(parsedPasteTrainees, 'traineesPastePreviewBody', 'traineesPastePreviewSummary', 'paste', pasteSkippedSubHeaderCount, pasteExcludedRawIndices.size);
 }
 
 function onPasteColMappingChange(colIdx, newField) {

@@ -379,4 +379,27 @@ assert(snapAll3.includes('สรุปโครงการจำแนกตา
 assert(snapAll3.includes('สรุปหลักสูตรการฝึกอบรมจำแนกตามระดับ L1–L3'), 'Snapshot PDF all3 must include Training Level section');
 assert(snapAll3.includes('สรุปจำนวนบุคลากรสมาคมกีฬาฯ จำแนกตามประเภท'), 'Snapshot PDF all3 must include Personnel Role section');
 
-console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Parser/Import/BulkDelete + Guest Snapshot PDF verified');
+// Sub-header auto-skip & per-row preview exclude/restore tests
+const strippedSub = browserCtx.stripLeadingSubHeaderRows([
+  { prefix: 'นาย/นาง/น.ส./ยศ', firstName: '', lastName: '' },
+  { prefix: 'นาย', firstName: 'ธีรพงษ์', lastName: 'ลิ้มรักษา', citizenId: '1929900126131', province: 'กรุงเทพมหานคร' },
+  { prefix: 'นางสาว', firstName: 'ฐิตินันท์', lastName: 'แสงแก้ว' }
+]);
+assert.strictEqual(strippedSub.skippedCount, 1);
+assert.strictEqual(strippedSub.rows.length, 2);
+assert.strictEqual(strippedSub.rows[0].firstName, 'ธีรพงษ์');
+
+browserCtx.document.getElementById('traineesPasteHasHeader').checked = true;
+browserCtx.document.getElementById('traineesPasteSkipDup').checked = true;
+browserCtx.document.getElementById('traineesPasteInput').value = 'คำนำหน้า\tชื่อ\tนามสกุล\nนาย/นาง/น.ส./ยศ\t\t\nนาย\tธีรพงษ์\tลิ้มรักษา\nนางสาว\tฐิตินันท์\tแสงแก้ว';
+browserCtx.parseTraineesPasteInput();
+assert.strictEqual(vm.runInContext('parsedPasteTrainees.length', browserCtx), 2);
+assert.strictEqual(vm.runInContext('parsedPasteTrainees[0].firstName', browserCtx), 'ธีรพงษ์');
+browserCtx.removeTraineeImportPreviewRow('paste', 0);
+assert.strictEqual(vm.runInContext('parsedPasteTrainees.length', browserCtx), 1);
+assert.strictEqual(vm.runInContext('parsedPasteTrainees[0].firstName', browserCtx), 'ฐิตินันท์');
+assert.strictEqual(vm.runInContext('parsedPasteTrainees[0].rowNo', browserCtx), 1);
+browserCtx.restoreExcludedImportRows('paste');
+assert.strictEqual(vm.runInContext('parsedPasteTrainees.length', browserCtx), 2);
+
+console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Parser/Import/Exclude + Guest Snapshot PDF verified');
