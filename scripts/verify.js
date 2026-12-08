@@ -366,4 +366,17 @@ assert.strictEqual(vm.runInContext('selectedTraineeIds.size', browserCtx), 1);
 browserCtx.clearTraineeSelection();
 assert.strictEqual(vm.runInContext('selectedTraineeIds.size', browserCtx), 0);
 
-console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Parser/Import/BulkDelete verified');
+// Guest 1-Page Executive Snapshot PDF tests ('current' + breakdown sub-panel, and 'all3')
+vm.runInContext('currentUser = null; activeDashboardInsightTab = "projectLevels"; selectedProjectLevelBreakdown = { projLevelKey: "ระดับชาติ", title: "🇹🇭 ระดับชาติ" }; selectedProjectBreakdownMode = "trainingLevel";', browserCtx);
+const snapCurrent = browserCtx.buildDashboardSnapshotPdfHtml('current');
+assert(snapCurrent.includes('ผู้เข้าชมทั่วไป'), 'Snapshot PDF must support Guest users');
+assert(snapCurrent.includes('270,000 ฿'), 'Snapshot PDF current tab must show ระดับชาติ approved budget');
+assert(snapCurrent.includes('300,000 ฿'), 'Snapshot PDF current tab must show ระดับนานาชาติ approved budget');
+assert(snapCurrent.includes('แยกระดับหลักสูตรภายใน'), 'Snapshot PDF current tab must include open breakdown sub-panel');
+
+const snapAll3 = browserCtx.buildDashboardSnapshotPdfHtml('all3');
+assert(snapAll3.includes('สรุปโครงการจำแนกตามระดับโครงการ'), 'Snapshot PDF all3 must include Project Level section');
+assert(snapAll3.includes('สรุปหลักสูตรการฝึกอบรมจำแนกตามระดับ L1–L3'), 'Snapshot PDF all3 must include Training Level section');
+assert(snapAll3.includes('สรุปจำนวนบุคลากรสมาคมกีฬาฯ จำแนกตามประเภท'), 'Snapshot PDF all3 must include Personnel Role section');
+
+console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Parser/Import/BulkDelete + Guest Snapshot PDF verified');

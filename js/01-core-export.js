@@ -1993,6 +1993,39 @@ function renderProjectLevelBreakdownSubCardsHtml(buckets, selectedProjFilter, cl
 let selectedRoleBreakdown = null;
 let selectedRoleBreakdownMode = 'trainingLevel';
 
+function computePersonnelRoleSummaryData(data) {
+    const buckets = {
+        referee: { key: 'referee', label: '⚖️ ผู้ตัดสิน', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        coach: { key: 'coach', label: '📣 ผู้ฝึกสอน', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        abroad: { key: 'abroad', label: '✈️ ส่งไปต่างประเทศ', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        specialist: { key: 'specialist', label: '🎯 บุคลากรเฉพาะทาง', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
+        other: { key: 'other', label: '📌 อื่นๆ / ไม่ระบุ', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 }
+    };
+    let totalCount = 0, totalPassed = 0, totalTarget = 0, totalApprovedBudget = 0, totalUsedBudget = 0;
+
+    (Array.isArray(data) ? data : []).forEach(item => {
+        if (!(item.Main_Category || '').includes('สมาคมกีฬา')) return;
+        if (isInactiveOp(item.Operation_Status)) return;
+        const role = classifyPersonnelCategory(item);
+        const passed = parseSafeNumber(item.Passed_People);
+        const target = parseSafeNumber(item.Target_People);
+        const approvedBudget = parseSafeNumber(item.Approved_Budget);
+        const usedBudget = parseSafeNumber(item.Used_Budget);
+        buckets[role].passed += passed;
+        buckets[role].target += target;
+        buckets[role].approvedBudget += approvedBudget;
+        buckets[role].usedBudget += usedBudget;
+        buckets[role].count += 1;
+        totalCount += 1;
+        totalPassed += passed;
+        totalTarget += target;
+        totalApprovedBudget += approvedBudget;
+        totalUsedBudget += usedBudget;
+    });
+
+    return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
+}
+
 function updatePersonnelRoleSummary(data) {
     const summarySection = document.getElementById('personnel-role-summary');
     const categoryFilter = document.getElementById('globalFilterCategory').value;
@@ -2008,24 +2041,7 @@ function updatePersonnelRoleSummary(data) {
         summarySection.classList.remove('hidden');
     }
 
-    const stats = {
-        referee: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
-        coach: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
-        abroad: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
-        specialist: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 },
-        other: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0 }
-    };
-
-    data.forEach(item => {
-        if (!(item.Main_Category || '').includes('สมาคมกีฬา')) return;
-        if (isInactiveOp(item.Operation_Status)) return;
-        const role = classifyPersonnelCategory(item);
-        stats[role].passed += parseSafeNumber(item.Passed_People);
-        stats[role].target += parseSafeNumber(item.Target_People);
-        stats[role].approvedBudget += parseSafeNumber(item.Approved_Budget);
-        stats[role].usedBudget += parseSafeNumber(item.Used_Budget);
-        stats[role].count += 1;
-    });
+    const { buckets: stats } = computePersonnelRoleSummaryData(data);
 
     ['referee', 'coach', 'abroad', 'specialist', 'other'].forEach(role => {
         const s = stats[role];
@@ -2198,25 +2214,41 @@ function renderRoleBreakdownPanel(data) {
 }
 
 // อัปเดตการ์ดสรุประดับหลักสูตรการฝึกอบรม 5 การ์ด (รวมทั้ง กกท. และ สมาคมกีฬาฯ, ตัดรายการยกเลิกออก)
-function updateTrainingLevelSummary(data) {
-    const stats = {
-        L1: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L1' },
-        L2: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L2' },
-        L3: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L3' },
-        'อื่นๆ': { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'other' },
-        unassigned: { passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'unassigned' }
+function computeTrainingLevelSummaryData(data) {
+    const buckets = {
+        L1: { key: 'L1', label: '🟢 L1 พื้นฐาน', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L1' },
+        L2: { key: 'L2', label: '🟡 L2 กลาง', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L2' },
+        L3: { key: 'L3', label: '🟣 L3 สูง', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'L3' },
+        'อื่นๆ': { key: 'อื่นๆ', label: '⚪ อื่นๆ / ผู้บริหาร', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'other' },
+        unassigned: { key: 'unassigned', label: '⚠️ รอระบุระดับ', passed: 0, target: 0, approvedBudget: 0, usedBudget: 0, count: 0, elId: 'unassigned' }
     };
+    let totalCount = 0, totalPassed = 0, totalTarget = 0, totalApprovedBudget = 0, totalUsedBudget = 0;
 
-    data.forEach(item => {
+    (Array.isArray(data) ? data : []).forEach(item => {
         if (isInactiveOp(item.Operation_Status)) return;
         const { level } = getEffectiveTrainingLevel(item);
-        const bucket = stats[level] || stats.unassigned;
-        bucket.passed += parseSafeNumber(item.Passed_People);
-        bucket.target += parseSafeNumber(item.Target_People);
-        bucket.approvedBudget += parseSafeNumber(item.Approved_Budget);
-        bucket.usedBudget += parseSafeNumber(item.Used_Budget);
+        const bucket = buckets[level] || buckets.unassigned;
+        const passed = parseSafeNumber(item.Passed_People);
+        const target = parseSafeNumber(item.Target_People);
+        const approvedBudget = parseSafeNumber(item.Approved_Budget);
+        const usedBudget = parseSafeNumber(item.Used_Budget);
+        bucket.passed += passed;
+        bucket.target += target;
+        bucket.approvedBudget += approvedBudget;
+        bucket.usedBudget += usedBudget;
         bucket.count += 1;
+        totalCount += 1;
+        totalPassed += passed;
+        totalTarget += target;
+        totalApprovedBudget += approvedBudget;
+        totalUsedBudget += usedBudget;
     });
+
+    return { buckets, totalCount, totalPassed, totalTarget, totalApprovedBudget, totalUsedBudget };
+}
+
+function updateTrainingLevelSummary(data) {
+    const { buckets: stats } = computeTrainingLevelSummaryData(data);
 
     Object.keys(stats).forEach(key => {
         const s = stats[key];
@@ -2611,4 +2643,356 @@ function renderProjectLevelBreakdownPanel(data) {
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">${subCardsHtml}</div>
     `;
     panel.classList.remove('hidden');
+}
+
+// ======================== 1-Page Executive Dashboard Snapshot PDF (Guest + Logged-in) ========================
+const PDF_CARD_STYLES = {
+    'ระดับชาติ': { accent: '#f43f5e', valCls: '#be123c', pillBg: '#fff1f2', pillTxt: '#be123c' },
+    'ระดับนานาชาติ': { accent: '#0ea5e9', valCls: '#0369a1', pillBg: '#f0f9ff', pillTxt: '#0369a1' },
+    'อื่นๆ': { accent: '#64748b', valCls: '#334155', pillBg: '#f1f5f9', pillTxt: '#334155' },
+    unspecified: { accent: '#f59e0b', valCls: '#b45309', pillBg: '#fffbeb', pillTxt: '#b45309' },
+    L1: { accent: '#10b981', valCls: '#047857', pillBg: '#ecfdf5', pillTxt: '#047857' },
+    L2: { accent: '#f59e0b', valCls: '#b45309', pillBg: '#fffbeb', pillTxt: '#b45309' },
+    L3: { accent: '#a855f7', valCls: '#7e22ce', pillBg: '#faf5ff', pillTxt: '#7e22ce' },
+    unassigned: { accent: '#f43f5e', valCls: '#be123c', pillBg: '#fff1f2', pillTxt: '#be123c' },
+    referee: { accent: '#6366f1', valCls: '#4338ca', pillBg: '#eef2ff', pillTxt: '#4338ca' },
+    coach: { accent: '#10b981', valCls: '#047857', pillBg: '#ecfdf5', pillTxt: '#047857' },
+    abroad: { accent: '#0ea5e9', valCls: '#0369a1', pillBg: '#f0f9ff', pillTxt: '#0369a1' },
+    specialist: { accent: '#a855f7', valCls: '#7e22ce', pillBg: '#faf5ff', pillTxt: '#7e22ce' },
+    other: { accent: '#94a3b8', valCls: '#334155', pillBg: '#f1f5f9', pillTxt: '#334155' }
+};
+
+function renderPdfInsightCardHtml(key, b, unitLabel = 'โครงการ') {
+    const st = PDF_CARD_STYLES[key] || PDF_CARD_STYLES.other;
+    const app = parseSafeNumber(b.approvedBudget);
+    const used = parseSafeNumber(b.usedBudget);
+    const bPct = app > 0 ? ((used / app) * 100).toFixed(1) : '0.0';
+    return `<div class="snap-card" style="border-left-color:${st.accent}">
+        <div class="snap-head">
+            <span class="snap-title">${escapeHtml(b.label)}</span>
+            <span class="snap-pill" style="background:${st.pillBg};color:${st.pillTxt}">${parseSafeNumber(b.count).toLocaleString()} ${unitLabel}</span>
+        </div>
+        <div class="snap-ppl" style="color:${st.valCls}">${parseSafeNumber(b.passed).toLocaleString()} <span>/ ${parseSafeNumber(b.target).toLocaleString()} คน</span></div>
+        <div class="snap-budget">
+            <div class="snap-brow"><span>💰 งบอนุมัติ</span><b style="color:#1e3a8a">${app.toLocaleString()} ฿</b></div>
+            <div class="snap-brow sub"><span>ใช้ไป</span><b style="color:#ea580c">${used.toLocaleString()} ฿ (${bPct}%)</b></div>
+        </div>
+    </div>`;
+}
+
+function renderPdfProjectLevelsSection(data) {
+    const { buckets } = computeProjectLevelSummary(data);
+    const cards = ['ระดับชาติ', 'ระดับนานาชาติ', 'อื่นๆ', 'unspecified'].map(k => renderPdfInsightCardHtml(k, buckets[k], 'โครงการ')).join('');
+    return `<div class="sec-box">
+        <div class="sec-hdr">
+            <span>🌐 สรุปโครงการจำแนกตามระดับโครงการ (งบประมาณ • ผ่านจริง / เป้าหมาย)</span>
+            <span class="sec-note">รวม กกท. และ สมาคมกีฬาฯ • ตัดรายการยกเลิก/ไม่ส่งออก</span>
+        </div>
+        <div class="grid-4">${cards}</div>
+    </div>`;
+}
+
+function renderPdfTrainingLevelsSection(data) {
+    const { buckets } = computeTrainingLevelSummaryData(data);
+    const cards = ['L1', 'L2', 'L3', 'อื่นๆ', 'unassigned'].map(k => renderPdfInsightCardHtml(k, buckets[k], 'โครงการ')).join('');
+    return `<div class="sec-box">
+        <div class="sec-hdr">
+            <span>🎓 สรุปหลักสูตรการฝึกอบรมจำแนกตามระดับ L1–L3 (งบประมาณ • ผ่านจริง / เป้าหมาย)</span>
+            <span class="sec-note">รวม กกท. และ สมาคมกีฬาฯ • ตัดรายการยกเลิก/ไม่ส่งออก</span>
+        </div>
+        <div class="grid-5">${cards}</div>
+    </div>`;
+}
+
+function renderPdfRolesSection(data) {
+    const { buckets } = computePersonnelRoleSummaryData(data);
+    const cards = ['referee', 'coach', 'abroad', 'specialist', 'other'].map(k => renderPdfInsightCardHtml(k, buckets[k], 'โครงการ')).join('');
+    return `<div class="sec-box">
+        <div class="sec-hdr">
+            <span>👥 สรุปจำนวนบุคลากรสมาคมกีฬาฯ จำแนกตามประเภท (งบประมาณ • ผ่านจริง / เป้าหมาย)</span>
+            <span class="sec-note">เฉพาะสมาคมกีฬาฯ • ตัดรายการยกเลิก/ไม่ส่งออก</span>
+        </div>
+        <div class="grid-5">${cards}</div>
+    </div>`;
+}
+
+function renderPdfCurrentBreakdownSubPanel(data, tabKey) {
+    if (tabKey === 'projectLevels' && selectedProjectLevelBreakdown) {
+        const isTierMode = (selectedProjectBreakdownMode !== 'role');
+        const sd = isTierMode
+            ? computeProjectLevelTrainingBreakdown(data, selectedProjectLevelBreakdown.projLevelKey)
+            : computeProjectLevelRoleBreakdown(data, selectedProjectLevelBreakdown.projLevelKey);
+        const keys = isTierMode ? ['L1', 'L2', 'L3', 'อื่นๆ', 'unassigned'] : ['coach', 'referee', 'abroad', 'specialist', 'other'];
+        const cards = keys.map(k => renderPdfInsightCardHtml(k, sd.buckets[k], isTierMode ? 'โครงการ' : 'รายการ')).join('');
+        return `<div class="sub-box">
+            <div class="sub-hdr">🔎 ${isTierMode ? 'แยกระดับหลักสูตรภายใน' : 'แยกประเภทกิจกรรมภายใน'} ${escapeHtml(selectedProjectLevelBreakdown.title)} (${sd.totalCount.toLocaleString()} โครงการ • งบอนุมัติ ${sd.totalApprovedBudget.toLocaleString()} ฿)</div>
+            <div class="grid-5">${cards}</div>
+        </div>`;
+    }
+    if (tabKey === 'levels' && selectedTrainingLevelBreakdown) {
+        const isRoleMode = (selectedTrainingBreakdownMode !== 'projectLevel');
+        const sd = isRoleMode
+            ? computeTrainingLevelRoleBreakdown(data, selectedTrainingLevelBreakdown.levelKey)
+            : computeTrainingLevelProjectBreakdown(data, selectedTrainingLevelBreakdown.levelKey);
+        const keys = isRoleMode ? ['coach', 'referee', 'abroad', 'specialist', 'other'] : ['ระดับชาติ', 'ระดับนานาชาติ', 'อื่นๆ', 'unspecified'];
+        const cards = keys.map(k => renderPdfInsightCardHtml(k, sd.buckets[k], isRoleMode ? 'รายการ' : 'โครงการ')).join('');
+        return `<div class="sub-box">
+            <div class="sub-hdr">🔎 ${isRoleMode ? 'แยกประเภทกิจกรรมภายใน' : 'แยกระดับโครงการภายใน'} ${escapeHtml(selectedTrainingLevelBreakdown.title)} (${sd.totalCount.toLocaleString()} โครงการ • งบอนุมัติ ${sd.totalApprovedBudget.toLocaleString()} ฿)</div>
+            <div class="${isRoleMode ? 'grid-5' : 'grid-4'}">${cards}</div>
+        </div>`;
+    }
+    if (tabKey === 'roles' && selectedRoleBreakdown) {
+        const isTierMode = (selectedRoleBreakdownMode !== 'projectLevel');
+        const sd = isTierMode
+            ? computeRoleTrainingBreakdown(data, selectedRoleBreakdown.roleKey)
+            : computeRoleProjectBreakdown(data, selectedRoleBreakdown.roleKey);
+        const keys = isTierMode ? ['L1', 'L2', 'L3', 'อื่นๆ', 'unassigned'] : ['ระดับชาติ', 'ระดับนานาชาติ', 'อื่นๆ', 'unspecified'];
+        const cards = keys.map(k => renderPdfInsightCardHtml(k, sd.buckets[k], 'โครงการ')).join('');
+        return `<div class="sub-box">
+            <div class="sub-hdr">🔎 ${isTierMode ? 'แยกระดับ L1–L3 ภายใน' : 'แยกระดับโครงการภายใน'} ${escapeHtml(selectedRoleBreakdown.roleTitle)} (${sd.totalCount.toLocaleString()} โครงการ • งบอนุมัติ ${sd.totalApprovedBudget.toLocaleString()} ฿)</div>
+            <div class="${isTierMode ? 'grid-5' : 'grid-4'}">${cards}</div>
+        </div>`;
+    }
+    return '';
+}
+
+function renderPdfAgencySection(data, categoryFilter, coordFilter) {
+    const satData = (categoryFilter === '' && !coordFilter) ? data.filter(i => (i.Main_Category || '').includes('การกีฬา')) : categoryFilter === 'กกท.' ? data : [];
+    const assocData = (categoryFilter === '' || coordFilter) ? data.filter(i => (i.Main_Category || '').includes('สมาคมกีฬา')) : categoryFilter === 'สมาคมกีฬา' ? data : [];
+    const calcSet = (list) => {
+        const active = list.filter(i => !isNotSubmittedOp(i.Operation_Status));
+        const app = active.reduce((s, i) => s + parseSafeNumber(i.Approved_Budget), 0);
+        const used = active.reduce((s, i) => s + parseSafeNumber(i.Used_Budget), 0);
+        const target = active.reduce((s, i) => s + parseSafeNumber(i.Target_People), 0);
+        const passed = active.reduce((s, i) => s + parseSafeNumber(i.Passed_People), 0);
+        return { app, used, rem: app - used, target, passed, count: list.length };
+    };
+    const renderRow = (title, s) => `<div class="sec-box" style="margin-bottom:8px">
+        <div class="sec-hdr"><span>${title} (${s.count.toLocaleString()} โครงการ)</span></div>
+        <div class="grid-4">
+            <div class="snap-card" style="border-left-color:#1e3a8a"><div class="snap-title">งบประมาณอนุมัติรวม</div><div class="snap-ppl" style="color:#1e293b">${s.app.toLocaleString()} ฿</div></div>
+            <div class="snap-card" style="border-left-color:#f97316"><div class="snap-title">งบประมาณที่ใช้ไป</div><div class="snap-ppl" style="color:#ea580c">${s.used.toLocaleString()} ฿</div></div>
+            <div class="snap-card" style="border-left-color:#eab308"><div class="snap-title">งบประมาณคงเหลือ</div><div class="snap-ppl" style="color:${s.rem < 0 ? '#dc2626' : '#2563eb'}">${s.rem.toLocaleString()} ฿</div></div>
+            <div class="snap-card" style="border-left-color:#10b981"><div class="snap-title">ผู้ผ่านการอบรม / เป้าหมาย</div><div class="snap-ppl" style="color:#059669">${s.passed.toLocaleString()} <span>/ ${s.target.toLocaleString()} คน</span></div></div>
+        </div>
+    </div>`;
+    let out = '';
+    if (categoryFilter !== 'สมาคมกีฬา' && !coordFilter) out += renderRow('🏢 การกีฬาแห่งประเทศไทย (กกท.)', calcSet(satData));
+    if (categoryFilter !== 'กกท.') out += renderRow('🏅 สมาคมกีฬาแห่งประเทศไทย', calcSet(assocData));
+    return out;
+}
+
+function renderPdfStatusOverviewSection(data, stats) {
+    const payCounts = {};
+    data.forEach(i => {
+        const p = String(i.Payment_Status || '').trim() || 'ไม่ระบุ';
+        payCounts[p] = (payCounts[p] || 0) + 1;
+    });
+    const payEntries = Object.keys(payCounts).map(k => `<div class="snap-brow"><span>${escapeHtml(k)}</span><b>${payCounts[k].toLocaleString()} โครงการ</b></div>`).join('');
+    return `<div class="sec-box">
+        <div class="sec-hdr"><span>📊 สรุปสถานะการดำเนินงานและการเบิกจ่าย</span><span class="sec-note">จากโครงการทั้งหมด ${data.length.toLocaleString()} โครงการในช่วงที่เลือก</span></div>
+        <div class="grid-2">
+            <div class="snap-card" style="border-left-color:#4f46e5">
+                <div class="snap-title" style="margin-bottom:4px">สถานะการดำเนินงาน</div>
+                <div class="snap-brow"><span>✅ ดำเนินงานเสร็จสิ้น</span><b style="color:#047857">${stats.done.toLocaleString()} โครงการ</b></div>
+                <div class="snap-brow"><span>⏳ อยู่ระหว่างดำเนินการ</span><b style="color:#b45309">${stats.prog.toLocaleString()} โครงการ</b></div>
+                <div class="snap-brow"><span>❌ ยกเลิก / 🚫 ไม่ส่ง</span><b style="color:#be123c">${stats.cancel.toLocaleString()} / ${stats.notSub.toLocaleString()} โครงการ</b></div>
+            </div>
+            <div class="snap-card" style="border-left-color:#059669">
+                <div class="snap-title" style="margin-bottom:4px">สถานะการเบิกจ่ายงบประมาณ</div>
+                ${payEntries}
+            </div>
+        </div>
+    </div>`;
+}
+
+function buildDashboardSnapshotPdfHtml(mode = 'current') {
+    const data = Array.isArray(currentFilteredData) ? currentFilteredData : [];
+    const yearFilter = (document.getElementById('globalFilterYear') || {}).value || '';
+    const categoryFilter = (document.getElementById('globalFilterCategory') || {}).value || '';
+    const coordFilter = (document.getElementById('globalFilterCoordinator') || {}).value || '';
+
+    let app = 0, used = 0, target = 0, passed = 0, done = 0, prog = 0, cancel = 0, notSub = 0;
+    data.forEach(item => {
+        const isCancel = item.Operation_Status === 'ยกเลิก';
+        const isNotSub = isNotSubmittedOp(item.Operation_Status);
+        const isInactive = isCancel || isNotSub;
+        if (!isNotSub) {
+            app += parseSafeNumber(item.Approved_Budget);
+            used += parseSafeNumber(item.Used_Budget);
+        }
+        if (!isInactive) {
+            target += parseSafeNumber(item.Target_People);
+            passed += parseSafeNumber(item.Passed_People);
+        }
+        if (item.Operation_Status === 'ดำเนินงานเสร็จสิ้น') done++;
+        else if (isCancel) cancel++;
+        else if (isNotSub) notSub++;
+        else prog++;
+    });
+
+    const rem = app - used;
+    const budgetPct = app > 0 ? ((used / app) * 100).toFixed(1) : '0.0';
+    const peoplePct = target > 0 ? ((passed / target) * 100).toFixed(1) : '0.0';
+    const cov = getInactiveAssociationsContext();
+    const totalScopeAssocs = cov.scopedAssociations.length;
+    const activeScopeAssocs = totalScopeAssocs - cov.inactiveAssociations.length;
+    const assocCovPct = totalScopeAssocs > 0 ? ((activeScopeAssocs / totalScopeAssocs) * 100).toFixed(0) : '0';
+
+    const scopeParts = [yearFilter ? `ประจำปีงบประมาณ พ.ศ. ${yearFilter}` : 'รวมทุกปีงบประมาณ'];
+    if (categoryFilter === 'กกท.') scopeParts.push('เฉพาะ กกท.');
+    else if (categoryFilter === 'สมาคมกีฬา') scopeParts.push('เฉพาะสมาคมกีฬาฯ');
+    else scopeParts.push('กกท. และ สมาคมกีฬาฯ');
+    if (coordFilter === UNASSIGNED_COORD_KEY) scopeParts.push('ผู้ประสานงาน: ยังไม่ระบุ');
+    else if (coordFilter) scopeParts.push(`ผู้ประสานงาน: ${coordFilter}`);
+    else if (typeof isStaff === 'function' && isStaff() && currentUser) scopeParts.push(currentUser.displayName);
+
+    const lastSyncEl = document.getElementById('lastSyncText');
+    const syncInfo = lastSyncEl && lastSyncEl.innerText ? lastSyncEl.innerText.trim() : '';
+    const printedAt = new Date().toLocaleString('th-TH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.';
+    const actorLabel = (typeof currentUser !== 'undefined' && currentUser && currentUser.displayName) ? currentUser.displayName : 'ผู้เข้าชมทั่วไป';
+
+    const curTab = (typeof activeDashboardInsightTab !== 'undefined' && activeDashboardInsightTab) ? activeDashboardInsightTab : 'charts';
+    const isAll3 = (mode === 'all3');
+    let bodySectionsHtml = '';
+    if (isAll3) {
+        bodySectionsHtml = renderPdfProjectLevelsSection(data)
+            + renderPdfTrainingLevelsSection(data)
+            + (categoryFilter === 'กกท.' ? '' : renderPdfRolesSection(data));
+    } else if (curTab === 'projectLevels') {
+        bodySectionsHtml = renderPdfProjectLevelsSection(data) + renderPdfCurrentBreakdownSubPanel(data, curTab);
+    } else if (curTab === 'levels') {
+        bodySectionsHtml = renderPdfTrainingLevelsSection(data) + renderPdfCurrentBreakdownSubPanel(data, curTab);
+    } else if (curTab === 'roles') {
+        bodySectionsHtml = (categoryFilter === 'กกท.' ? '<div class="sec-box"><div class="sec-hdr"><span>👥 มุมมองประเภทบุคลากรเฉพาะสมาคมกีฬาฯ (ตัวกรองปัจจุบันเลือกเฉพาะ กกท.)</span></div></div>' : renderPdfRolesSection(data) + renderPdfCurrentBreakdownSubPanel(data, curTab));
+    } else if (curTab === 'agency') {
+        bodySectionsHtml = renderPdfAgencySection(data, categoryFilter, coordFilter);
+    } else {
+        bodySectionsHtml = renderPdfStatusOverviewSection(data, { done, prog, cancel, notSub });
+    }
+
+    const assocCardHtml = categoryFilter === 'กกท.'
+        ? `<div class="kpi-card" style="border-left-color:#f59e0b"><div class="kpi-top"><span>🏢 หน่วยงานที่รับผิดชอบ</span></div><div class="kpi-big" style="color:#b45309">กกท.</div><div class="kpi-foot">แสดงเฉพาะโครงการการกีฬาแห่งประเทศไทย</div></div>`
+        : `<div class="kpi-card" style="border-left-color:#f59e0b"><div class="kpi-top"><span>🏅 ความครอบคลุมสมาคมกีฬาฯ</span><span class="kpi-pill" style="background:#fffbeb;color:#92400e">${assocCovPct}%</span></div><div class="kpi-big" style="color:#b45309">${activeScopeAssocs} <span class="kpi-unit">/ ${totalScopeAssocs} สมาคม</span></div><div class="kpi-foot">สมาคมกีฬาที่มีโครงการในช่วงที่เลือก</div></div>`;
+
+    const modeBadgeText = isAll3 ? 'รายงานสรุป 1 หน้า (ครบ 3 มิติ)' : 'รายงานสรุป 1 หน้า (ตามหน้าจอที่เลือก)';
+
+    return `<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>รายงานสรุปภาพรวม SRTD ${escapeHtml(scopeParts.join(' '))}</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4 landscape; margin: 8mm; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+body { font-family: 'Prompt', sans-serif; margin: 0; padding: 12px; background: #eef2f7; color: #1e293b; font-size: 10px; }
+.bar { max-width: 1120px; margin: 0 auto 10px; background: #1e293b; color: #fff; padding: 8px 14px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
+.bar button { border: none; padding: 6px 12px; border-radius: 7px; font-family: 'Prompt', sans-serif; font-weight: 600; cursor: pointer; font-size: 11.5px; margin-left: 6px; }
+.btn-p { background: #eab308; color: #1e3a8a; }
+.btn-c { background: #475569; color: #fff; }
+.wrap { max-width: 1120px; margin: 0 auto; background: #fff; padding: ${isAll3 ? '12px 15px' : '15px 18px'}; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+.hdr { background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%); color: #fff; padding: ${isAll3 ? '9px 14px' : '11px 16px'}; border-radius: 10px; border-bottom: 3px solid #eab308; display: flex; justify-content: space-between; align-items: center; margin-bottom: ${isAll3 ? '9px' : '12px'}; }
+.hdr h1 { margin: 0 0 2px; font-size: ${isAll3 ? '14.5px' : '16px'}; }
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: ${isAll3 ? '9px' : '12px'}; }
+.kpi-blue { background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%); color: #fff; border-radius: 10px; padding: ${isAll3 ? '9px 11px' : '11px 13px'}; display: flex; flex-direction: column; justify-content: space-between; }
+.kpi-card { background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid #cbd5e1; border-radius: 10px; padding: ${isAll3 ? '9px 11px' : '11px 13px'}; display: flex; flex-direction: column; justify-content: space-between; }
+.kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10px; color: #64748b; font-weight: 600; }
+.kpi-blue .kpi-top { color: #dbeafe; }
+.kpi-pill { padding: 2px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+.kpi-big { font-size: ${isAll3 ? '18px' : '21px'}; font-weight: 700; line-height: 1.2; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.kpi-unit { font-size: 11px; color: #94a3b8; font-weight: 500; }
+.kpi-foot { font-size: 9.5px; color: #64748b; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.kpi-blue .kpi-foot { color: #dbeafe; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 4px; }
+.kpi-pills-row { display: flex; flex-wrap: wrap; gap: 4px; font-size: 9.5px; font-weight: 700; }
+.mini-badge { padding: 2px 6px; border-radius: 5px; }
+.sec-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: ${isAll3 ? '8px 10px' : '10px 12px'}; margin-bottom: ${isAll3 ? '7px' : '10px'}; background: #fff; break-inside: avoid; }
+.sec-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: ${isAll3 ? '11px' : '12px'}; font-weight: 700; color: #1e40af; margin-bottom: ${isAll3 ? '6px' : '8px'}; }
+.sec-note { font-size: 9px; font-weight: 400; color: #64748b; }
+.sub-box { border: 1px solid #bfdbfe; background: #f8fafc; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; break-inside: avoid; }
+.sub-hdr { font-size: 11px; font-weight: 700; color: #1e3a8a; border-bottom: 1px solid #dbeafe; padding-bottom: 5px; margin-bottom: 7px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: ${isAll3 ? '7px' : '9px'}; }
+.grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: ${isAll3 ? '7px' : '8px'}; }
+.snap-card { background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid #cbd5e1; border-radius: 8px; padding: ${isAll3 ? '6px 8px' : '8px 10px'}; }
+.snap-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.snap-title { font-size: ${isAll3 ? '9.5px' : '10.5px'}; font-weight: 600; color: #334155; }
+.snap-pill { padding: 1px 6px; border-radius: 999px; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.snap-ppl { font-size: ${isAll3 ? '14px' : '16px'}; font-weight: 700; margin: ${isAll3 ? '3px 0' : '5px 0'}; font-variant-numeric: tabular-nums; }
+.snap-ppl span { font-size: 9.5px; color: #94a3b8; font-weight: 500; }
+.snap-budget { border-top: 1px solid #f1f5f9; padding-top: 4px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.snap-brow { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: ${isAll3 ? '9px' : '10px'}; color: #475569; }
+.snap-brow.sub { font-size: ${isAll3 ? '8.5px' : '9.5px'}; color: #64748b; }
+.footer-note { margin-top: 4px; font-size: 8.5px; color: #64748b; display: flex; justify-content: space-between; gap: 8px; }
+@media print { body { background: #fff; padding: 0; } .wrap { box-shadow: none; padding: 0; max-width: 100%; } .no-print { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar no-print">
+    <div>📄 ${escapeHtml(modeBadgeText)} (A4 แนวนอน) — กด <b>บันทึกเป็น PDF / พิมพ์</b> แล้วเลือก <b>Save as PDF</b></div>
+    <div><button class="btn-p" onclick="window.print()">🖨️ บันทึกเป็น PDF / พิมพ์</button><button class="btn-c" onclick="window.close()">✖ ปิด</button></div>
+</div>
+<div class="wrap">
+    <div class="hdr">
+        <div>
+            <h1>📊 รายงานสรุปภาพรวม Smart Real-Time Dashboard (SRTD)</h1>
+            <div style="font-size:10.5px;opacity:.94">${escapeHtml(scopeParts.join(' • '))}</div>
+        </div>
+        <div style="text-align:right;font-size:9.5px;line-height:1.45">
+            <div><b>${escapeHtml(modeBadgeText)}</b></div>
+            ${syncInfo ? `<div>${escapeHtml(syncInfo)}</div>` : ''}
+            <div><b>พิมพ์เมื่อ:</b> ${escapeHtml(printedAt)} • <b>โดย:</b> ${escapeHtml(actorLabel)}</div>
+        </div>
+    </div>
+
+    <div class="kpi-grid">
+        <div class="kpi-blue">
+            <div class="kpi-top"><span>💰 งบประมาณอนุมัติรวม</span><span class="kpi-pill" style="background:rgba(255,255,255,0.2);color:#fff">เบิกจ่าย ${budgetPct}%</span></div>
+            <div class="kpi-big" style="color:#fff">${app.toLocaleString()} ฿</div>
+            <div class="kpi-foot"><span>ใช้ไป: ${used.toLocaleString()} ฿</span><span>คงเหลือ: ${rem.toLocaleString()} ฿</span></div>
+        </div>
+        <div class="kpi-card" style="border-left-color:#10b981">
+            <div class="kpi-top"><span>👥 ผู้ผ่านการอบรม / เป้าหมาย</span><span class="kpi-pill" style="background:#ecfdf5;color:#047857">${peoplePct}%</span></div>
+            <div class="kpi-big" style="color:#047857">${passed.toLocaleString()} <span class="kpi-unit">/ ${target.toLocaleString()} คน</span></div>
+            <div class="kpi-foot">ตัดรายการยกเลิก/ไม่ส่งออกจากการคำนวณ</div>
+        </div>
+        <div class="kpi-card" style="border-left-color:#6366f1">
+            <div class="kpi-top"><span>📁 โครงการทั้งหมดในช่วงที่เลือก</span></div>
+            <div class="kpi-big" style="color:#312e81">${data.length.toLocaleString()} โครงการ</div>
+            <div class="kpi-pills-row">
+                <span class="mini-badge" style="background:#d1fae5;color:#047857">✅ เสร็จสิ้น ${done}</span>
+                <span class="mini-badge" style="background:#fef3c7;color:#92400e">⏳ ดำเนินงาน ${prog}</span>
+                <span class="mini-badge" style="background:#ffe4e6;color:#be123c">❌ ยกเลิก ${cancel}${notSub > 0 ? ` | 🚫 ไม่ส่ง ${notSub}` : ''}</span>
+            </div>
+        </div>
+        ${assocCardHtml}
+    </div>
+
+    ${bodySectionsHtml}
+
+    <div class="footer-note">
+        <span>หมายเหตุ: การ์ดจำแนกมิติตัดรายการยกเลิกและไม่ส่งจัดอบรมออกจากการคำนวณ</span>
+        <span>SRTD • Smart Real-Time Dashboard</span>
+    </div>
+</div>
+<script>(function(){const t=()=>setTimeout(()=>window.print(),350);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(t).catch(t);else window.addEventListener('load',t);})();<\/script>
+</body>
+</html>`;
+}
+
+function exportDashboardSnapshotPdf(mode = 'current') {
+    const data = Array.isArray(currentFilteredData) ? currentFilteredData : [];
+    if (data.length === 0) {
+        showToast('ไม่มีข้อมูลโครงการสำหรับสร้างรายงาน PDF ในช่วงที่เลือก', true);
+        return;
+    }
+    const html = buildDashboardSnapshotPdfHtml(mode);
+    const win = window.open('', '_blank', 'width=1240,height=860');
+    if (!win) {
+        showToast('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up แล้วลองใหม่อีกครั้ง', true);
+        return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
 }
