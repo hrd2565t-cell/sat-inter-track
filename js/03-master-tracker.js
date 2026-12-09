@@ -836,48 +836,454 @@ function updateExecutiveKpiAndAlerts(data) {
         }
     }
 
-    // Bottleneck Alerts Bar (ซ่อนสำหรับ Guest เพื่อความสะอาดตาและเป็นข้อมูลภายใน)
-    const alertsBar = document.getElementById('executive-alerts-bar');
-    const alertsPills = document.getElementById('executive-alerts-pills');
-    if (alertsBar && alertsPills) {
-        if (!loggedInView) {
-            alertsPills.innerHTML = '';
-            alertsBar.classList.add('hidden');
-            return;
-        }
-        const { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems, missingRosterItems } = getBottleneckCountsAndLists(list);
-        const pills = [];
-        if (returnedItems.length > 0) {
-            pills.push(`<button type="button" onclick="handleAlertFilterClick('returned', 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)')" class="px-2.5 py-1 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold transition shadow-xs">🔴 ส่งกลับเพื่อปรับปรุง (โดยผจก.): ${returnedItems.length}</button>`);
-        }
-        if (overdueItems.length > 0) {
-            pills.push(`<button type="button" onclick="handleAlertFilterClick('overdue', 'เลยกำหนดวันอบรมแล้วยังไม่ปิดงาน')" class="px-2.5 py-1 rounded-full bg-orange-100 hover:bg-orange-200 text-orange-800 border border-orange-300 text-xs font-bold transition shadow-xs">🟠 เลยกำหนดวันอบรมแล้วยังไม่ปิดงาน: ${overdueItems.length}</button>`);
-        }
-        if (doneUnpaidItems.length > 0) {
-            pills.push(`<button type="button" onclick="handleAlertFilterClick('done_unpaid', 'ดำเนินงานเสร็จสิ้นแต่รอเบิกจ่าย')" class="px-2.5 py-1 rounded-full bg-yellow-100 hover:bg-yellow-200 text-yellow-900 border border-yellow-300 text-xs font-bold transition shadow-xs">🟡 ดำเนินงานเสร็จสิ้นแต่รอเบิกจ่าย: ${doneUnpaidItems.length}</button>`);
-        }
-        if (missingRosterItems.length > 0) {
-            pills.push(`<button type="button" onclick="handleAlertFilterClick('missing_roster', 'เสร็จสิ้น/มียอดผ่านแต่ยังไม่ลงรายชื่อ')" class="px-2.5 py-1 rounded-full bg-teal-100 hover:bg-teal-200 text-teal-900 border border-teal-300 text-xs font-bold transition shadow-xs">👥 ยังไม่ลงรายชื่อผู้ผ่านอบรม: ${missingRosterItems.length}</button>`);
-        }
-        if (unassignedTierItems.length > 0) {
-            pills.push(`<button type="button" onclick="handleAlertFilterClick('unassigned_tier', 'รอระบุระดับหลักสูตร (L1–L3)')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition shadow-xs">⚠️ รอระบุระดับหลักสูตร: ${unassignedTierItems.length}</button>`);
-        }
-        const dq = computeDataQualityIssues(list);
-        const urgentDateErrs = dq.buddhistDates.length + dq.invertedDates.length;
-        if (urgentDateErrs > 0) {
-            const initTab = dq.buddhistDates.length > 0 ? 'buddhist' : 'inverted';
-            pills.push(`<button type="button" onclick="openDataQualityModal('${initTab}')" class="px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-xs font-bold transition shadow-xs">🩺 ตรวจพบวันที่ผิดรูปแบบ: ${urgentDateErrs} รายการ →</button>`);
-        } else if (dq.fyMismatch.length > 0) {
-            pills.push(`<button type="button" onclick="openDataQualityModal('fyMismatch')" class="px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-bold transition shadow-xs">🩺 ตรวจสุขภาพข้อมูล (ปีงบไม่ตรงวันเริ่ม: ${dq.fyMismatch.length})</button>`);
-        }
-        if (pills.length > 0) {
-            alertsPills.innerHTML = pills.join('');
-            alertsBar.classList.remove('hidden');
-        } else {
-            alertsPills.innerHTML = '';
-            alertsBar.classList.add('hidden');
+    // Unified Role-Based Action Hub (ซ่อนสำหรับ Guest เพื่อความสะอาดตา)
+    if (typeof renderRoleActionHub === 'function') {
+        renderRoleActionHub(list);
+    }
+}
+
+const ROLE_HUB_COLLAPSE_KEY = 'srtd_role_hub_collapsed_v1';
+let roleHubCollapsed = false;
+try {
+    roleHubCollapsed = localStorage.getItem(ROLE_HUB_COLLAPSE_KEY) === '1';
+} catch (e) {}
+
+function toggleRoleActionHub(forceState = null) {
+    roleHubCollapsed = (forceState !== null) ? Boolean(forceState) : !roleHubCollapsed;
+    try { localStorage.setItem(ROLE_HUB_COLLAPSE_KEY, roleHubCollapsed ? '1' : '0'); } catch (e) {}
+    const body = document.getElementById('roleHubBody');
+    const btn = document.getElementById('btnToggleRoleHub');
+    if (body) body.classList.toggle('hidden', roleHubCollapsed);
+    if (btn) btn.innerText = roleHubCollapsed ? '▼ กางออก' : '▲ พับเก็บ';
+}
+
+function computeRoleActionHubModel(role, scopedData, allData) {
+    const cleanRole = String(role || 'GUEST').trim().toUpperCase();
+    const list = Array.isArray(scopedData) ? scopedData : [];
+    const fullData = Array.isArray(allData) ? allData : (typeof globalData !== 'undefined' ? globalData : list);
+
+    const { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems, missingRosterItems } = getBottleneckCountsAndLists(list);
+    const dq = computeDataQualityIssues(list);
+    const urgentDateErrs = dq.buddhistDates.length + dq.invertedDates.length;
+    const fyMismatchCount = dq.fyMismatch.length;
+    const cov = getInactiveAssociationsContext();
+    const inactiveAssocs = Array.isArray(cov.inactiveAssociations) ? cov.inactiveAssociations.length : 0;
+
+    const counts = {
+        returned: returnedItems.length,
+        overdue: overdueItems.length,
+        missingRoster: missingRosterItems.length,
+        doneUnpaid: doneUnpaidItems.length,
+        unassignedTier: unassignedTierItems.length,
+        urgentDateErrs,
+        fyMismatch: fyMismatchCount,
+        inactiveAssocs
+    };
+
+    const todoItems = [];
+    if (counts.returned > 0) {
+        todoItems.push({
+            key: 'returned',
+            priority: 1,
+            urgencyLabel: 'ด่วนที่สุด',
+            badgeCls: 'bg-rose-100 text-rose-800 border-rose-300',
+            rowCls: 'bg-rose-50/70 border-rose-200',
+            btnCls: 'bg-rose-600 hover:bg-rose-700 text-white',
+            title: '🔴 แก้ไขรายการที่ถูกส่งกลับ (โดยผจก.)',
+            desc: 'ตรวจสอบหมายเหตุแล้วกดแก้ไขข้อมูลเพื่อส่งตรวจใหม่',
+            count: counts.returned,
+            unit: 'โครงการ',
+            actionText: 'ดูและแก้ไข →',
+            onclickAttr: "handleAlertFilterClick('returned', 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)')"
+        });
+    }
+    if (counts.overdue > 0) {
+        todoItems.push({
+            key: 'overdue',
+            priority: 2,
+            urgencyLabel: 'เร่งด่วน',
+            badgeCls: 'bg-orange-100 text-orange-800 border-orange-300',
+            rowCls: 'bg-orange-50/70 border-orange-200',
+            btnCls: 'bg-orange-600 hover:bg-orange-700 text-white',
+            title: '🟠 ปิดงานโครงการที่เลยวันอบรมแล้ว',
+            desc: 'เลยวันสิ้นสุดโครงการแล้ว — อัปเดตสถานะเสร็จสิ้นและยอดผู้ผ่าน',
+            count: counts.overdue,
+            unit: 'โครงการ',
+            actionText: 'อัปเดตสถานะ →',
+            onclickAttr: "handleAlertFilterClick('overdue', 'เลยกำหนดวันอบรมแล้วยังไม่ปิดงาน')"
+        });
+    }
+    if (counts.missingRoster > 0) {
+        todoItems.push({
+            key: 'missing_roster',
+            priority: 3,
+            urgencyLabel: 'สำคัญ',
+            badgeCls: 'bg-teal-100 text-teal-900 border-teal-300',
+            rowCls: 'bg-teal-50/70 border-teal-200',
+            btnCls: 'bg-teal-700 hover:bg-teal-800 text-white',
+            title: '👥 นำเข้ารายชื่อผู้ผ่านการอบรม (ยังค้างอยู่)',
+            desc: 'โครงการเสร็จ/มียอดผ่านแล้ว — กดปุ่ม 👥 รายชื่อ เพื่อนำเข้า Excel/วางข้อมูล',
+            count: counts.missingRoster,
+            unit: 'โครงการ',
+            actionText: 'ลงรายชื่อ →',
+            onclickAttr: "handleAlertFilterClick('missing_roster', 'เสร็จสิ้น/มียอดผ่านแต่ยังไม่ลงรายชื่อ')"
+        });
+    }
+    if (counts.urgentDateErrs > 0) {
+        const initTab = dq.buddhistDates.length > 0 ? 'buddhist' : 'inverted';
+        todoItems.push({
+            key: 'date_errors',
+            priority: 4,
+            urgencyLabel: 'ข้อมูลผิด',
+            badgeCls: 'bg-amber-100 text-amber-950 border-amber-400',
+            rowCls: 'bg-amber-50/70 border-amber-300',
+            btnCls: 'bg-amber-600 hover:bg-amber-700 text-white',
+            title: '🩺 แก้ไขวันที่ผิดรูปแบบ (พ.ศ.ปน ค.ศ. / วันกลับ)',
+            desc: 'กรุณาตรวจแก้ให้เป็นรูปแบบวันที่ถูกต้อง',
+            count: counts.urgentDateErrs,
+            unit: 'รายการ',
+            actionText: 'เปิดตรวจแก้ →',
+            onclickAttr: `openDataQualityModal('${initTab}')`
+        });
+    }
+    if (counts.doneUnpaid > 0) {
+        todoItems.push({
+            key: 'done_unpaid',
+            priority: 5,
+            urgencyLabel: 'ติดตามเบิกจ่าย',
+            badgeCls: 'bg-yellow-100 text-yellow-900 border-yellow-300',
+            rowCls: 'bg-yellow-50/60 border-yellow-200',
+            btnCls: 'bg-yellow-500 hover:bg-yellow-600 text-blue-950',
+            title: '🟡 ดำเนินงานเสร็จสิ้นแต่ยังรอเบิกจ่าย',
+            desc: 'ติดตามเอกสารเบิกจ่ายเพื่ออัปเดตสถานะเป็นส่งเบิก/โอนแล้ว',
+            count: counts.doneUnpaid,
+            unit: 'โครงการ',
+            actionText: 'ตามเบิกจ่าย →',
+            onclickAttr: "handleAlertFilterClick('done_unpaid', 'ดำเนินงานเสร็จสิ้นแต่รอเบิกจ่าย')"
+        });
+    }
+    if (counts.unassignedTier > 0) {
+        todoItems.push({
+            key: 'unassigned_tier',
+            priority: 6,
+            urgencyLabel: 'เก็บตกข้อมูล',
+            badgeCls: 'bg-slate-100 text-slate-800 border-slate-300',
+            rowCls: 'bg-slate-50/80 border-slate-200',
+            btnCls: 'bg-slate-700 hover:bg-slate-800 text-white',
+            title: '⚠️ ระบุระดับหลักสูตร (L1 / L2 / L3 / อื่นๆ)',
+            desc: 'เพื่อให้ระบบวิเคราะห์เส้นทางพัฒนา L1–L3 ของสมาคมได้แม่นยำ',
+            count: counts.unassignedTier,
+            unit: 'โครงการ',
+            actionText: 'ระบุระดับ →',
+            onclickAttr: "handleAlertFilterClick('unassigned_tier', 'รอระบุระดับหลักสูตร (L1–L3)')"
+        });
+    }
+    if (counts.inactiveAssocs > 0 && cleanRole === 'STAFF') {
+        todoItems.push({
+            key: 'inactive_assocs',
+            priority: 7,
+            urgencyLabel: 'ยังไม่มีโครงการ',
+            badgeCls: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+            rowCls: 'bg-indigo-50/60 border-indigo-200',
+            btnCls: 'bg-indigo-700 hover:bg-indigo-800 text-white',
+            title: '🏅 สมาคมในความดูแลที่ยังไม่มีโครงการในช่วงนี้',
+            desc: 'ตรวจสอบว่าได้รับอนุมัติหรือมีแผนจัดอบรมในปีงบประมาณนี้หรือไม่',
+            count: counts.inactiveAssocs,
+            unit: 'สมาคม',
+            actionText: 'ดูรายชื่อ →',
+            onclickAttr: 'openInactiveAssocsModal()'
+        });
+    }
+
+    let pathwaySummary = { readyL2: 0, readyL3: 0, inProgress: 0, none: 0 };
+    if ((cleanRole === 'EXECUTIVE' || cleanRole === 'ADMIN') && typeof computePathwayMatrixData === 'function') {
+        const thresholds = (typeof pathwayState !== 'undefined' && pathwayState)
+            ? { minL1ForL2: pathwayState.minL1ForL2, minL2ForL3: pathwayState.minL2ForL3 }
+            : { minL1ForL2: 30, minL2ForL3: 15 };
+        const pwRes = computePathwayMatrixData(fullData, {
+            scope: 'assoc_all',
+            track: 'all',
+            thresholds
+        });
+        if (pwRes && pwRes.statusCounts) {
+            pathwaySummary = {
+                readyL2: pwRes.statusCounts.ready_l2 || 0,
+                readyL3: pwRes.statusCounts.ready_l3 || 0,
+                inProgress: pwRes.statusCounts.in_progress || 0,
+                none: pwRes.statusCounts.none || 0
+            };
         }
     }
+
+    const totalPendingCount = todoItems.reduce((s, it) => s + it.count, 0);
+    const urgentCount = counts.returned + counts.overdue + counts.missingRoster + counts.urgentDateErrs;
+
+    return {
+        role: cleanRole,
+        todoItems,
+        totalPendingCount,
+        urgentCount,
+        counts,
+        pathwaySummary
+    };
+}
+
+function buildExecutiveBottleneckPillsHtml(model) {
+    const c = model.counts;
+    const pills = [];
+    if (c.returned > 0) {
+        pills.push(`<button type="button" onclick="handleAlertFilterClick('returned', 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)')" class="px-2 py-1 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-[11px] font-bold transition">🔴 ส่งกลับ ${c.returned}</button>`);
+    }
+    if (c.overdue > 0) {
+        pills.push(`<button type="button" onclick="handleAlertFilterClick('overdue', 'เลยกำหนดวันอบรมแล้วยังไม่ปิดงาน')" class="px-2 py-1 rounded-full bg-orange-100 hover:bg-orange-200 text-orange-800 border border-orange-300 text-[11px] font-bold transition">🟠 เลยกำหนด ${c.overdue}</button>`);
+    }
+    if (c.missingRoster > 0) {
+        pills.push(`<button type="button" onclick="openMissingRosterModal()" class="px-2 py-1 rounded-full bg-teal-100 hover:bg-teal-200 text-teal-900 border border-teal-300 text-[11px] font-bold transition">👥 ค้างลงรายชื่อ ${c.missingRoster}</button>`);
+    }
+    if (c.doneUnpaid > 0) {
+        pills.push(`<button type="button" onclick="handleAlertFilterClick('done_unpaid', 'ดำเนินงานเสร็จสิ้นแต่รอเบิกจ่าย')" class="px-2 py-1 rounded-full bg-yellow-100 hover:bg-yellow-200 text-yellow-900 border border-yellow-300 text-[11px] font-bold transition">🟡 รอเบิกจ่าย ${c.doneUnpaid}</button>`);
+    }
+    return pills;
+}
+
+function renderRoleActionHub(data) {
+    const hub = document.getElementById('role-action-hub');
+    const headerEl = document.getElementById('roleHubHeader');
+    const titleEl = document.getElementById('roleHubTitle');
+    const badgeEl = document.getElementById('roleHubBadge');
+    const bodyEl = document.getElementById('roleHubBody');
+    const toggleBtn = document.getElementById('btnToggleRoleHub');
+    if (!hub || !bodyEl) return;
+
+    if (!isLoggedIn()) {
+        hub.classList.add('hidden');
+        bodyEl.innerHTML = '';
+        return;
+    }
+
+    hub.classList.remove('hidden');
+    bodyEl.classList.toggle('hidden', roleHubCollapsed);
+    if (toggleBtn) toggleBtn.innerText = roleHubCollapsed ? '▼ กางออก' : '▲ พับเก็บ';
+
+    const model = computeRoleActionHubModel(currentUser.role, data, globalData);
+    const displayName = escapeHtml(currentUser.displayName || currentUser.username || '');
+
+    if (model.role === 'STAFF') {
+        if (headerEl) headerEl.className = 'px-4 py-3 bg-gradient-to-r from-indigo-50 via-blue-50 to-white border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2';
+        if (titleEl) titleEl.innerText = `✅ สิ่งที่ต้องทำวันนี้ • ${currentUser.displayName || ''}`;
+        if (badgeEl) {
+            badgeEl.className = model.urgentCount > 0
+                ? 'px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-bold whitespace-nowrap'
+                : 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold whitespace-nowrap';
+            badgeEl.innerText = model.urgentCount > 0
+                ? `⚠️ เร่งด่วน ${model.urgentCount.toLocaleString()} รายการ`
+                : (model.totalPendingCount > 0 ? `เก็บตก ${model.totalPendingCount.toLocaleString()} รายการ` : '✅ ครบถ้วน');
+        }
+
+        const listHtml = model.todoItems.length === 0
+            ? `<div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="text-xs sm:text-sm font-bold">🎉 เยี่ยมมาก! ไม่มีงานค้างด่วนในความรับผิดชอบของ ${displayName} ในช่วงที่เลือก</div>
+                <span class="text-xs text-emerald-700">หากมีโครงการใหม่เพิ่มเติม สามารถกด "+ บันทึกโครงการใหม่" ด้านล่างได้ทันที</span>
+               </div>`
+            : `<div class="space-y-2">${model.todoItems.map((it, idx) => `<div class="p-2.5 sm:px-3.5 rounded-xl border ${it.rowCls} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <span class="w-6 h-6 rounded-full bg-white border border-gray-300 text-gray-800 text-xs font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="font-bold text-xs sm:text-sm text-gray-900">${escapeHtml(it.title)}</span>
+                            <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${it.badgeCls}">${it.count.toLocaleString()} ${escapeHtml(it.unit)}</span>
+                        </div>
+                        <div class="text-[11px] text-gray-600 mt-0.5">${escapeHtml(it.desc)}</div>
+                    </div>
+                </div>
+                <button type="button" onclick="${it.onclickAttr}" class="px-3 py-1.5 rounded-lg text-xs font-bold shadow-xs transition whitespace-nowrap self-end sm:self-center ${it.btnCls}">${escapeHtml(it.actionText)}</button>
+               </div>`).join('')}</div>`;
+
+        bodyEl.innerHTML = `${listHtml}
+            <div class="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] text-gray-500 font-medium">ทางลัดใช้งานบ่อยสำหรับเจ้าหน้าที่:</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="switchTab('form')" class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold shadow-xs transition">➕ บันทึกโครงการใหม่</button>
+                    <button type="button" onclick="openMissingRosterModal()" class="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-bold transition">👥 สรุปค้างลงรายชื่อ</button>
+                    <button type="button" onclick="switchTab('personnel')" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition">🎓 ทะเบียนบุคลากร</button>
+                </div>
+            </div>`;
+        return;
+    }
+
+    const isAdminRole = (model.role === 'ADMIN');
+    if (headerEl) {
+        headerEl.className = isAdminRole
+            ? 'px-4 py-3 bg-gradient-to-r from-slate-100 via-blue-50 to-white border-b border-blue-200 flex flex-wrap items-center justify-between gap-2'
+            : 'px-4 py-3 bg-gradient-to-r from-amber-50 via-blue-50 to-white border-b border-amber-200 flex flex-wrap items-center justify-between gap-2';
+    }
+    if (titleEl) {
+        titleEl.innerText = isAdminRole
+            ? `⚡ ศูนย์ควบคุมและติดตามงาน (ADMIN) • ${currentUser.displayName || ''}`
+            : `🏛️ 3 จุดสำคัญสำหรับผู้บริหาร • ${currentUser.displayName || ''}`;
+    }
+    if (badgeEl) {
+        badgeEl.className = model.urgentCount > 0
+            ? 'px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold whitespace-nowrap'
+            : 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold whitespace-nowrap';
+        badgeEl.innerText = model.urgentCount > 0
+            ? `🔔 จุดติดตามเร่งด่วน ${model.urgentCount.toLocaleString()} รายการ`
+            : '✅ ภาพรวมปกติ';
+    }
+
+    const bottleneckPills = buildExecutiveBottleneckPillsHtml(model);
+    const pillsBlock = bottleneckPills.length > 0
+        ? `<div class="flex flex-wrap gap-1.5 mt-2">${bottleneckPills.join('')}</div>`
+        : '<div class="text-xs text-emerald-700 font-semibold mt-2">✅ ไม่มีรายการส่งกลับ / เลยกำหนด / ค้างลงรายชื่อในช่วงนี้</div>';
+
+    const adminExtraStrip = isAdminRole ? (() => {
+        const extraBtns = [];
+        if (model.counts.urgentDateErrs > 0) {
+            const initTab = (computeDataQualityIssues(data).buddhistDates.length > 0) ? 'buddhist' : 'inverted';
+            extraBtns.push(`<button type="button" onclick="openDataQualityModal('${initTab}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-[11px] font-bold transition">🩺 วันที่ผิดรูปแบบ (${model.counts.urgentDateErrs})</button>`);
+        } else if (model.counts.fyMismatch > 0) {
+            extraBtns.push(`<button type="button" onclick="openDataQualityModal('fyMismatch')" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-[11px] font-bold transition">🩺 ปีงบไม่ตรงวันเริ่ม (${model.counts.fyMismatch})</button>`);
+        }
+        if (model.counts.unassignedTier > 0) {
+            extraBtns.push(`<button type="button" onclick="handleAlertFilterClick('unassigned_tier', 'รอระบุระดับหลักสูตร (L1–L3)')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold transition">⚠️ รอ L1–L3 (${model.counts.unassignedTier})</button>`);
+        }
+        return `<div class="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-gray-500 mr-1">🛠️ ดูแลข้อมูล &amp; ระบบ:</span>
+                ${extraBtns.join('') || '<span class="text-[11px] text-emerald-700 font-semibold">✅ สุขภาพข้อมูลเรียบร้อยดี</span>'}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="switchTab('form')" class="px-2.5 py-1 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-[11px] font-bold transition">➕ บันทึกโครงการ</button>
+                <button type="button" onclick="switchTab('master')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold transition">⚙️ Master Data</button>
+            </div>
+        </div>`;
+    })() : '';
+
+    bodyEl.innerHTML = `<div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div class="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 flex flex-col justify-between">
+            <div>
+                <div class="text-xs font-extrabold text-amber-950 flex items-center gap-1.5"><span>🚨</span><span>1. งานค้างที่ต้องติดตาม / เร่งรัด</span></div>
+                ${pillsBlock}
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-amber-200/70 flex flex-wrap gap-1.5">
+                <button type="button" onclick="switchTab('tracker')" class="px-2.5 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-[11px] font-bold transition">👥 ติดตามผู้ประสานงาน →</button>
+                <button type="button" onclick="openMissingRosterModal()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-teal-50 text-teal-900 border border-teal-300 text-[11px] font-bold transition">👥 ดูค้างลงรายชื่อ</button>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 flex flex-col justify-between">
+            <div>
+                <div class="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5"><span>🧭</span><span>2. แผนต่อยอดงบ (เส้นทาง L1–L3)</span></div>
+                <div class="flex flex-wrap items-center gap-2 mt-2 text-xs">
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold border border-emerald-200">🚀 พร้อมขึ้น L2: ${model.pathwaySummary.readyL2} แห่ง</span>
+                    <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold border border-amber-200">⭐ พร้อมขึ้น L3: ${model.pathwaySummary.readyL3} แห่ง</span>
+                </div>
+                <div class="text-[11px] text-gray-600 mt-1.5">คัดกรองจากประวัติการอบรม 5 ปีย้อนหลัง (ตัดรายการยกเลิก/ไม่ส่งแล้ว)</div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-emerald-200/70">
+                <button type="button" onclick="switchTab('pathway')" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition">🧭 เปิดเส้นทางพัฒนา L1–L3 →</button>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 flex flex-col justify-between">
+            <div>
+                <div class="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5"><span>🎓</span><span>3. ทะเบียนบุคลากร &amp; ออกรายงาน</span></div>
+                <div class="text-[11px] text-gray-600 mt-2 leading-relaxed">ดูสถิติบุคลากรหน้าใหม่ vs เดิม/Re-skill รายคน หรือออกไฟล์ PDF สรุปสำหรับนำเสนอเข้าประชุม</div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-indigo-200/70 flex flex-wrap gap-1.5">
+                <button type="button" onclick="switchTab('personnel')" class="px-2.5 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-bold transition">🎓 ทะเบียนบุคลากร →</button>
+                <button type="button" onclick="exportDashboardSnapshotPdf('current')" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold transition">📄 PDF หน้านี้</button>
+                <button type="button" onclick="exportExecutiveOverviewPdf()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold transition">📊 PDF ผู้บริหาร</button>
+            </div>
+        </div>
+    </div>${adminExtraStrip}`;
+}
+
+function openRoleGuideModal() {
+    renderRoleGuideModal();
+    const modal = document.getElementById('roleGuideModal');
+    const content = document.getElementById('roleGuideModalContent');
+    if (modal && content) {
+        modal.classList.remove('hidden');
+        setTimeout(() => content.classList.remove('scale-95', 'opacity-0'), 10);
+    }
+}
+
+function closeRoleGuideModal() {
+    const modal = document.getElementById('roleGuideModal');
+    const content = document.getElementById('roleGuideModalContent');
+    if (!modal || modal.classList.contains('hidden')) return;
+    if (content) content.classList.add('scale-95', 'opacity-0');
+    setTimeout(() => modal.classList.add('hidden'), 200);
+}
+
+function jumpFromRoleGuide(tabName) {
+    closeRoleGuideModal();
+    switchTab(tabName);
+}
+
+function renderRoleGuideModal() {
+    const titleEl = document.getElementById('roleGuideTitle');
+    const subEl = document.getElementById('roleGuideSubtitle');
+    const bodyEl = document.getElementById('roleGuideBody');
+    if (!bodyEl) return;
+
+    const role = isLoggedIn() ? String(currentUser.role || '').toUpperCase() : 'GUEST';
+    const guides = {
+        STAFF: {
+            title: '❓ คู่มือสำหรับผู้รับผิดชอบโครงการ (STAFF)',
+            sub: `สิทธิ์ของคุณ: ดูแลเฉพาะสมาคมที่ได้รับมอบหมาย (${(currentUser?.allowedAssociations || []).length} สมาคม)`,
+            steps: [
+                { step: '1', title: 'ตรวจกล่อง "สิ่งที่ต้องทำวันนี้" บนสุดของหน้าแรก', desc: 'ไล่จัดการตามลำดับความด่วน: (1) แก้รายการถูกส่งกลับ → (2) ปิดงานโครงการที่เลยวันอบรม → (3) กดปุ่ม 👥 รายชื่อ เพื่อนำเข้ารายชื่อผู้ผ่านอบรม', btnText: 'ไปหน้าภาพรวม', action: "jumpFromRoleGuide('dashboard')" },
+                { step: '2', title: 'บันทึกโครงการใหม่ / นำเข้าหลายรายการ', desc: 'ใช้เมนู "+ บันทึกข้อมูลโครงการ" เมื่อได้รับอนุมัติโครงการใหม่ พร้อมระบุระดับ L1–L3 ให้ครบ', btnText: 'เปิดฟอร์มบันทึก', action: "jumpFromRoleGuide('form')" },
+                { step: '3', title: 'นำเข้ารายชื่อผู้ผ่านการอบรม (Excel / วางตาราง)', desc: 'เปิดตารางโครงการแล้วกดปุ่ม "👥 รายชื่อ" ของโครงการนั้นๆ — เผลอลบก็กู้คืนจากถังขยะรายชื่อได้', btnText: 'ดูสรุปค้างรายชื่อ', action: "closeRoleGuideModal(); openMissingRosterModal()" },
+                { step: '4', title: 'ดูภาพรวมคนผ่านอบรมหน้าใหม่ vs เดิม', desc: 'ตรวจข้อมูลเฉพาะสมาคมที่รับผิดชอบได้ที่หน้า "🎓 ทะเบียนบุคลากร" และ "🧭 เส้นทางพัฒนา L1–L3"', btnText: 'เปิดทะเบียนบุคลากร', action: "jumpFromRoleGuide('personnel')" }
+            ]
+        },
+        EXECUTIVE: {
+            title: '❓ คู่มือสำหรับผู้บริหาร (EXECUTIVE)',
+            sub: 'ดูรายงานภาพรวม ติดตามงาน 9 ผู้ประสานงาน และวางแผนงบ L1–L3',
+            steps: [
+                { step: '1', title: 'ดู 3 โฟกัสบนสุดของหน้าแรก (Executive Focus)', desc: 'เช็กยอดค้างทั้งหมด, สมาคมที่พร้อมขึ้น L2/L3, และปุ่มออก PDF ภายใน 1 คลิก', btnText: 'ไปหน้าภาพรวม', action: "jumpFromRoleGuide('dashboard')" },
+                { step: '2', title: 'ติดตามงานผู้ประสานงาน 9 ท่าน & สมาคมที่ค้าง', desc: 'ดูความคืบหน้ารายผู้รับผิดชอบ (ยังไม่กรอก / เลยกำหนด / ค้างลงรายชื่อ) พร้อมก๊อปส่ง LINE หรือ PDF', btnText: 'เปิดหน้าติดตามงาน', action: "jumpFromRoleGuide('tracker')" },
+                { step: '3', title: 'วางแผนสนับสนุนงบตามเส้นทาง L1–L3 (5 ปี)', desc: 'ตรวจสมาคมที่มีฐาน L1/L2 แน่นพอจะต่อยอดระดับถัดไป แยกสายผู้ฝึกสอนและผู้ตัดสิน', btnText: 'เปิดเส้นทาง L1–L3', action: "jumpFromRoleGuide('pathway')" },
+                { step: '4', title: 'ดูสถิติบุคลากรหน้าใหม่ vs เดิม / Re-skill', desc: 'ติดตามการกลับมาอบรมต่อยอดข้ามปีและระดับสูงสุดของบุคลากรในระบบ', btnText: 'เปิดทะเบียนบุคลากร', action: "jumpFromRoleGuide('personnel')" }
+            ]
+        },
+        ADMIN: {
+            title: '❓ คู่มือสำหรับผู้ดูแลระบบ (ADMIN)',
+            sub: 'จัดการข้อมูลทั้งระบบ ตรวจสอบคุณภาพข้อมูล สิทธิ์ผู้ใช้ และ Master Data',
+            steps: [
+                { step: '1', title: 'เช็ก "ศูนย์ควบคุมแอดมิน" หน้าแรก', desc: 'ดูทั้งงานค้าง, ความสมบูรณ์รายชื่อ, วันที่ผิดรูปแบบ, ปีงบไม่ตรง และความพร้อม L1–L3 ในจุดเดียว', btnText: 'ไปหน้าภาพรวม', action: "jumpFromRoleGuide('dashboard')" },
+                { step: '2', title: 'ติดตามผู้ประสานงาน 9 ท่าน & รายการค้างลงรายชื่อ', desc: 'กดดูภาพรวมการลงข้อมูลโครงการและรายชื่อผู้ผ่านอบรมของทุกสมาคม', btnText: 'เปิดหน้าติดตามงาน', action: "jumpFromRoleGuide('tracker')" },
+                { step: '3', title: 'จัดการผู้ใช้งาน สิทธิ์สมาคม และ Master Data', desc: 'ปรับรายชื่อสมาคม ปีงบประมาณที่รองรับ และผูกผู้ประสานงานแต่ละท่าน', btnText: 'เปิด Master Data', action: "jumpFromRoleGuide('master')" },
+                { step: '4', title: 'ตรวจสอบประวัติแก้ไข & กู้คืนรายการ', desc: 'ดู Audit Log ย้อนหลังและกู้คืนโครงการหรือรายชื่อที่ถูกลบได้ตลอด', btnText: 'เปิด Audit Log', action: "jumpFromRoleGuide('audit')" }
+            ]
+        },
+        GUEST: {
+            title: '❓ คู่มือสำหรับผู้เข้าชมทั่วไป',
+            sub: 'สามารถดูภาพรวม วิเคราะห์แผนที่ เส้นทาง L1–L3 และส่งออก PDF รายงานสรุปได้ทันที',
+            steps: [
+                { step: '1', title: 'หน้าภาพรวม (📊)', desc: 'ดูตัวเลขงบประมาณ ผู้ผ่านการอบรม ประเภทบุคลากร ระดับ L1–L3 และยอดรวมหน้าใหม่ vs เดิม (PDPA-safe)', btnText: 'ไปหน้าภาพรวม', action: "jumpFromRoleGuide('dashboard')" },
+                { step: '2', title: 'เส้นทางพัฒนา L1–L3 (🧭)', desc: 'วิเคราะห์ความพร้อมต่อยอด L1→L2→L3 ของแต่ละสมาคมกีฬาฯ พร้อมส่งออก Excel/PDF', btnText: 'เปิดเส้นทาง L1–L3', action: "jumpFromRoleGuide('pathway')" },
+                { step: '3', title: 'เข้าสู่ระบบ (สำหรับเจ้าหน้าที่ / ผู้บริหาร)', desc: 'เข้าสู่ระบบเพื่อบันทึกข้อมูล นำเข้ารายชื่อ ติดตามผู้ประสานงาน และดูทะเบียนประวัติบุคลากร', btnText: 'เข้าสู่ระบบ', action: 'closeRoleGuideModal(); openLoginModal()' }
+            ]
+        }
+    };
+
+    const g = guides[role] || guides.GUEST;
+    if (titleEl) titleEl.innerText = g.title;
+    if (subEl) subEl.innerText = g.sub;
+    bodyEl.innerHTML = g.steps.map(s => `<div class="p-3.5 rounded-xl bg-white border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div class="flex items-start gap-3 min-w-0">
+            <span class="w-7 h-7 rounded-full bg-blue-900 text-yellow-300 text-xs font-extrabold flex items-center justify-center shrink-0">${s.step}</span>
+            <div class="min-w-0">
+                <div class="font-bold text-xs sm:text-sm text-gray-900">${escapeHtml(s.title)}</div>
+                <div class="text-xs text-gray-600 mt-0.5 leading-relaxed">${escapeHtml(s.desc)}</div>
+            </div>
+        </div>
+        <button type="button" onclick="${s.action}" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-900 text-blue-900 hover:text-white border border-blue-200 text-xs font-bold transition whitespace-nowrap self-end sm:self-center">${escapeHtml(s.btnText)} →</button>
+    </div>`).join('');
 }
 
 function handleAlertFilterClick(alertKey, title) {

@@ -596,4 +596,48 @@ assert(elements['btnDashMissingRoster'].innerText.includes('ค้างลง�
 const mrBottle = browserCtx.getBottleneckCountsAndLists(mrProjects);
 assert.strictEqual(mrBottle.missingRosterItems.length, 2);
 
-console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts verified');
+// Role-Based Action Hub & Role Guide Modal tests
+const rhProjects = [
+  { ID: 'NSDF-69-01/200', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Operation_Status: 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)', Start_Date: '2025-11-01', End_Date: '2025-11-03', Training_Level: 'L1', Passed_People: 0, Target_People: 30 },
+  { ID: 'NSDF-69-01/201', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Start_Date: '2025-11-01', End_Date: '2025-11-05', Training_Level: 'L1', Passed_People: 0, Target_People: 30 },
+  { ID: 'NSDF-69-01/202', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Start_Date: '2025-11-01', End_Date: '2025-11-05', Training_Level: 'L1', Passed_People: 40, Target_People: 40 }
+];
+vm.runInContext('globalData = ' + JSON.stringify(rhProjects) + '; traineeCountsMap = {}; traineeCountsLoaded = true;', browserCtx);
+
+// 1. Guest hides Role Hub cleanly
+vm.runInContext('currentUser = null; authToken = "";', browserCtx);
+browserCtx.renderRoleActionHub(rhProjects);
+assert.strictEqual(elements['roleHubBody'].innerHTML, '');
+
+// 2. STAFF gets priority-ordered My To-Do (returned -> overdue -> missing_roster)
+vm.runInContext('currentUser = { username: "staff1", displayName: "พี่เหมียว", role: "STAFF", allowedAssociations: ["สมาคม A"] }; authToken = "tok";', browserCtx);
+const staffModel = browserCtx.computeRoleActionHubModel('STAFF', rhProjects, rhProjects);
+assert.strictEqual(staffModel.todoItems[0].key, 'returned');
+assert.strictEqual(staffModel.todoItems[1].key, 'overdue');
+assert.strictEqual(staffModel.todoItems[2].key, 'missing_roster');
+browserCtx.renderRoleActionHub(rhProjects);
+assert(elements['roleHubTitle'].innerText.includes('สิ่งที่ต้องทำวันนี้'));
+assert(elements['roleHubBody'].innerHTML.includes('ดูและแก้ไข'));
+
+// 3. STAFF with clean projects & no bottlenecks gets celebration message
+const cleanStaffProj = [{ ID: 'NSDF-69-01/299', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Payment_Status: 'โอนเงินแล้ว', Start_Date: '2025-11-01', End_Date: '2025-11-05', Training_Level: 'L1', Passed_People: 30, Target_People: 30 }];
+vm.runInContext('globalData = ' + JSON.stringify(cleanStaffProj) + '; traineeCountsMap = {"NSDF-69-01/299": {total: 30, passed: 30}};', browserCtx);
+browserCtx.renderRoleActionHub(cleanStaffProj);
+assert(elements['roleHubBody'].innerHTML.includes('ไม่มีงานค้างด่วน'));
+
+// 4. EXECUTIVE gets 3-pillar focus with L1-L3 counts
+vm.runInContext('globalData = ' + JSON.stringify(rhProjects) + '; currentUser = { username: "exec1", displayName: "ผู้บริหาร", role: "EXECUTIVE" };', browserCtx);
+browserCtx.renderRoleActionHub(rhProjects);
+assert(elements['roleHubTitle'].innerText.includes('3 จุดสำคัญสำหรับผู้บริหาร'));
+assert(elements['roleHubBody'].innerHTML.includes('พร้อมขึ้น L2: 1 แห่ง'));
+assert(elements['roleHubBody'].innerHTML.includes('เปิดเส้นทางพัฒนา L1–L3'));
+
+// 5. ADMIN gets control center + Role Guide Modal renders per role
+vm.runInContext('currentUser = { username: "admin1", displayName: "Admin", role: "ADMIN" };', browserCtx);
+browserCtx.renderRoleActionHub(rhProjects);
+assert(elements['roleHubTitle'].innerText.includes('ศูนย์ควบคุมและติดตามงาน'));
+assert(elements['roleHubBody'].innerHTML.includes('Master Data'));
+browserCtx.renderRoleGuideModal();
+assert(elements['roleGuideTitle'].innerText.includes('ADMIN'));
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub verified');

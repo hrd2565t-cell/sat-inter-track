@@ -320,6 +320,7 @@ async function logoutUser() {
     if (typeof publicPersonnelSummaryCache !== 'undefined') publicPersonnelSummaryCache = null;
     if (typeof closeTraineesModal === 'function') closeTraineesModal();
     if (typeof closeMissingRosterModal === 'function') closeMissingRosterModal();
+    if (typeof closeRoleGuideModal === 'function') closeRoleGuideModal();
     if (typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
     if (typeof closeDataQualityModal === 'function') closeDataQualityModal();
     auditLogsCache = [];
@@ -885,6 +886,8 @@ document.addEventListener('keydown', (e) => {
         if (!projModalOpen && pwM && !pwM.classList.contains('hidden') && typeof closePathwayDetailModal === 'function') closePathwayDetailModal();
         const mrM = document.getElementById('missingRosterModal');
         if (!projModalOpen && mrM && !mrM.classList.contains('hidden') && typeof closeMissingRosterModal === 'function') closeMissingRosterModal();
+        const rgM = document.getElementById('roleGuideModal');
+        if (!projModalOpen && rgM && !rgM.classList.contains('hidden') && typeof closeRoleGuideModal === 'function') closeRoleGuideModal();
         const persM = document.getElementById('personnelDetailModal');
         if (persM && !persM.classList.contains('hidden') && typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
         if (!document.getElementById('inactiveAssocsModal').classList.contains('hidden')) closeInactiveAssocsModal();
