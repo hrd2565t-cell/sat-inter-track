@@ -719,9 +719,33 @@ function getBottleneckCountsAndLists(data) {
     return { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems, missingRosterItems };
 }
 
+let assocYearStatusesMap = {};
+
+function applyAssocYearStatuses(map) {
+    assocYearStatusesMap = (map && typeof map === 'object') ? map : {};
+}
+
+function getTargetFiscalYearForNoBudget() {
+    const yr = String((document.getElementById('globalFilterYear') || {}).value || '').trim();
+    if (/^25\d{2}$/.test(yr)) return yr;
+    const yrs = (typeof SUPPORTED_FISCAL_YEARS !== 'undefined' && Array.isArray(SUPPORTED_FISCAL_YEARS) && SUPPORTED_FISCAL_YEARS.length > 0)
+        ? [...SUPPORTED_FISCAL_YEARS].sort((a, b) => Number(a) - Number(b))
+        : ['2570'];
+    return yrs[yrs.length - 1] || '2570';
+}
+
+function getAssocNoBudgetInfo(assocName, fiscalYear) {
+    const fy = String(fiscalYear || '').trim();
+    const clean = String(assocName || '').trim();
+    if (!fy || !clean || !assocYearStatusesMap || !assocYearStatusesMap[fy]) return null;
+    const entry = assocYearStatusesMap[fy][clean];
+    return (entry && entry.status === 'no_budget') ? entry : null;
+}
+
 function getInactiveAssociationsContext() {
     const coordFilter = (document.getElementById('globalFilterCoordinator') || {}).value || '';
     const categoryFilter = (document.getElementById('globalFilterCategory') || {}).value || '';
+    const yr = String((document.getElementById('globalFilterYear') || {}).value || '').trim();
 
     let scopedAssociations = [];
     if (currentUser && currentUser.role === 'STAFF') {
@@ -735,7 +759,7 @@ function getInactiveAssociationsContext() {
     }
 
     if (categoryFilter === 'กกท.') {
-        return { scopedAssociations: [], activeCount: 0, inactiveAssociations: [] };
+        return { scopedAssociations: [], activeCount: 0, inactiveAssociations: [], noBudgetAssociations: [], fiscalYear: yr };
     }
 
     const yearData = getYearFilteredData(globalData);
@@ -746,11 +770,24 @@ function getInactiveAssociationsContext() {
         if (sub && sub !== '-') activeSet.add(sub);
     });
 
-    const inactiveAssociations = scopedAssociations.filter(name => !activeSet.has(name));
+    const inactiveAssociations = [];
+    const noBudgetAssociations = [];
+    scopedAssociations.forEach(name => {
+        if (activeSet.has(name)) return;
+        const nb = yr ? getAssocNoBudgetInfo(name, yr) : null;
+        if (nb) {
+            noBudgetAssociations.push({ name, reason: nb.reason || 'ไม่ได้รับงบประมาณ', updatedAt: nb.updatedAt || '' });
+        } else {
+            inactiveAssociations.push(name);
+        }
+    });
+
     return {
         scopedAssociations,
-        activeCount: scopedAssociations.length - inactiveAssociations.length,
-        inactiveAssociations
+        activeCount: scopedAssociations.length - (inactiveAssociations.length + noBudgetAssociations.length),
+        inactiveAssociations,
+        noBudgetAssociations,
+        fiscalYear: yr
     };
 }
 
@@ -826,9 +863,11 @@ function updateExecutiveKpiAndAlerts(data) {
         if (btnInactive) {
             btnInactive.classList.toggle('hidden', !loggedInView);
             if (loggedInView) {
+                const nbCnt = cov.noBudgetAssociations ? cov.noBudgetAssociations.length : 0;
+                const nbTxt = nbCnt > 0 ? ` • ไม่ได้รับงบ ${nbCnt}` : '';
                 btnInactive.innerText = cov.inactiveAssociations.length > 0
-                    ? `ดูสมาคมที่ยังไม่มีโครงการ (${cov.inactiveAssociations.length}) →`
-                    : `✅ ครบทุกสมาคมในขอบเขตนี้แล้ว`;
+                    ? `ดูสมาคมที่ยังไม่มีโครงการ (${cov.inactiveAssociations.length}${nbTxt}) →`
+                    : `✅ รายงานครบทุกสมาคมแล้ว${nbCnt > 0 ? ` (ไม่ได้รับงบ ${nbCnt})` : ''}`;
             }
         }
         if (guestAssocNote) {
@@ -1830,8 +1869,11 @@ function openInactiveAssocsModal() {
     const searchEl = document.getElementById('inactiveAssocsSearch');
     if (searchEl) searchEl.value = '';
     const ctx = getInactiveAssociationsContext();
-    const yr = document.getElementById('globalFilterYear').value;
-    if (sub) sub.innerText = `${yr ? 'ปีงบประมาณ พ.ศ. ' + yr : 'ทุกปีงบประมาณ'} • ยังไม่มีโครงการ ${ctx.inactiveAssociations.length} จากทั้งหมด ${ctx.scopedAssociations.length} สมาคม`;
+    const yr = ctx.fiscalYear;
+    const nbCnt = ctx.noBudgetAssociations ? ctx.noBudgetAssociations.length : 0;
+    if (sub) {
+        sub.innerText = `${yr ? 'ปีงบประมาณ พ.ศ. ' + yr : 'ทุกปีงบประมาณ'} • รอรายงาน/ยังไม่กรอก ${ctx.inactiveAssociations.length} สมาคม${nbCnt > 0 ? ` • ไม่ได้รับงบ ${nbCnt} สมาคม` : ''} (จาก ${ctx.scopedAssociations.length} สมาคม)`;
+    }
     renderInactiveAssocsList();
     modal.classList.remove('hidden');
     setTimeout(() => {
@@ -1851,27 +1893,135 @@ function renderInactiveAssocsList() {
     if (!body) return;
     const q = String((document.getElementById('inactiveAssocsSearch') || {}).value || '').trim().toLowerCase();
     const ctx = getInactiveAssociationsContext();
-    const filtered = ctx.inactiveAssociations.filter(name => {
+    const targetYr = getTargetFiscalYearForNoBudget();
+    const matchFilter = (name) => {
         if (!q) return true;
         const coord = getCoordinatorForAssociation(name);
         return name.toLowerCase().includes(q) || coord.toLowerCase().includes(q);
-    });
-    if (filtered.length === 0) {
-        body.innerHTML = `<div class="p-6 text-center text-gray-500">${ctx.inactiveAssociations.length === 0 ? '🎉 ทุกสมาคมในขอบเขตนี้มีโครงการเรียบร้อยแล้ว!' : 'ไม่พบสมาคมที่ตรงกับคำค้นหา'}</div>`;
+    };
+
+    const filteredInactive = ctx.inactiveAssociations.filter(matchFilter);
+    const filteredNoBudget = (ctx.noBudgetAssociations || []).filter(item => matchFilter(item.name));
+
+    if (filteredInactive.length === 0 && filteredNoBudget.length === 0) {
+        const emptyMsg = (ctx.inactiveAssociations.length === 0 && (!ctx.noBudgetAssociations || ctx.noBudgetAssociations.length === 0))
+            ? '🎉 ทุกสมาคมในขอบเขตนี้มีโครงการเรียบร้อยแล้ว!'
+            : (ctx.inactiveAssociations.length === 0 ? '✅ ทุกสมาคมที่เหลือยืนยันไม่ได้รับงบเรียบร้อยแล้ว (ไม่มีรายการค้าง)' : 'ไม่พบสมาคมที่ตรงกับคำค้นหา');
+        body.innerHTML = `<div class="p-6 text-center text-gray-500">${emptyMsg}</div>`;
         return;
     }
-    body.innerHTML = filtered.map((name, idx) => {
-        const coord = getCoordinatorForAssociation(name);
-        const canAdd = canWriteAnyProject() && (isAdmin() || (Array.isArray(currentUser.allowedAssociations) && currentUser.allowedAssociations.includes(name)));
-        const safeName = escapeJsString(name);
-        return `<div class="p-3 rounded-xl border border-gray-200 hover:border-indigo-300 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-                <div class="font-semibold text-gray-800">${idx + 1}. ${escapeHtml(name)}</div>
-                <div class="text-xs text-gray-500 mt-0.5">👤 ผู้ประสานงาน: ${escapeHtml(coord)}</div>
-            </div>
-            ${canAdd ? `<button type="button" onclick="closeInactiveAssocsModal(); openQuickFormForAssociation('${safeName}');" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded-lg text-xs font-bold transition whitespace-nowrap">+ บันทึกโครงการ</button>` : ''}
-        </div>`;
-    }).join('');
+
+    const canEditAssoc = (name) => canWriteAnyProject() && (isAdmin() || (Array.isArray(currentUser?.allowedAssociations) && currentUser.allowedAssociations.includes(name)));
+    const chunks = [];
+
+    if (filteredInactive.length > 0) {
+        if (filteredNoBudget.length > 0) {
+            chunks.push(`<div class="text-xs font-extrabold text-rose-800 px-1 pt-1">🔴 ยังไม่มีโครงการ / รอยืนยัน (${filteredInactive.length} สมาคม)</div>`);
+        }
+        chunks.push(filteredInactive.map((name, idx) => {
+            const coord = getCoordinatorForAssociation(name);
+            const canAdd = canEditAssoc(name);
+            const safeName = escapeJsString(name);
+            const safeYr = escapeJsString(targetYr);
+            const actionBtns = canAdd
+                ? `<div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="confirmSetAssociationNoBudget('${safeName}', '${safeYr}');" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-700 text-slate-700 hover:text-white border border-slate-300 rounded-lg text-xs font-bold transition whitespace-nowrap">🚫 ไม่ได้รับงบปี ${escapeHtml(targetYr)}</button>
+                    <button type="button" onclick="closeInactiveAssocsModal(); openQuickFormForAssociation('${safeName}');" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded-lg text-xs font-bold transition whitespace-nowrap">+ บันทึกโครงการ</button>
+                   </div>`
+                : '';
+            return `<div class="p-3 rounded-xl border border-gray-200 hover:border-indigo-300 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <div class="font-semibold text-gray-800">${idx + 1}. ${escapeHtml(name)}</div>
+                    <div class="text-xs text-gray-500 mt-0.5">👤 ผู้ประสานงาน: ${escapeHtml(coord)}</div>
+                </div>
+                ${actionBtns}
+            </div>`;
+        }).join(''));
+    }
+
+    if (filteredNoBudget.length > 0) {
+        chunks.push(`<div class="text-xs font-extrabold text-slate-700 px-1 pt-2">🚫 ยืนยันไม่ได้รับงบในปี ${escapeHtml(ctx.fiscalYear || targetYr)} แล้ว (${filteredNoBudget.length} สมาคม)</div>`);
+        chunks.push(filteredNoBudget.map((item, idx) => {
+            const coord = getCoordinatorForAssociation(item.name);
+            const canUndo = canEditAssoc(item.name);
+            const safeName = escapeJsString(item.name);
+            const safeYr = escapeJsString(ctx.fiscalYear || targetYr);
+            return `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <div class="font-semibold text-slate-700">${idx + 1}. ${escapeHtml(item.name)} <span class="ml-1 px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">🚫 ${escapeHtml(item.reason)}</span></div>
+                    <div class="text-xs text-gray-500 mt-0.5">👤 ผู้ประสานงาน: ${escapeHtml(coord)}</div>
+                </div>
+                ${canUndo ? `<button type="button" onclick="confirmClearAssociationNoBudget('${safeName}', '${safeYr}');" class="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-gray-600 hover:text-rose-700 border border-gray-300 rounded-lg text-xs font-bold transition whitespace-nowrap self-start sm:self-center">↩️ ยกเลิกสถานะ</button>` : ''}
+            </div>`;
+        }).join(''));
+    }
+
+    body.innerHTML = chunks.join('');
+}
+
+async function confirmSetAssociationNoBudget(assocName, fiscalYear) {
+    if (!isLoggedIn()) { openLoginModal(); return; }
+    const yr = String(fiscalYear || getTargetFiscalYearForNoBudget()).trim();
+    const clean = String(assocName || '').trim();
+    if (!clean || !yr) return;
+    const reason = prompt(`ยืนยันว่า "${clean}" ไม่ได้รับการสนับสนุนงบประมาณในปีงบ ${yr}?\n(ระบุเหตุผลสั้นๆ หรือกด ตกลง เพื่อใช้ค่าเริ่มต้น — จะไม่นับว่าผู้รับผิดชอบกรอกข้อมูลไม่ครบ)`, 'ไม่ได้รับการสนับสนุนงบประมาณ');
+    if (reason === null) return;
+
+    try {
+        const res = await postApiAction({
+            action: 'setAssociationYearStatus',
+            token: authToken,
+            fiscalYear: yr,
+            association: clean,
+            status: 'no_budget',
+            reason: reason.trim() || 'ไม่ได้รับการสนับสนุนงบประมาณ'
+        }, 2);
+        if (handleUnauthorizedResponse(res)) return;
+        if (res && res.status === 'success') {
+            if (res.assocYearStatuses) applyAssocYearStatuses(res.assocYearStatuses);
+            if (typeof saveCachedProjectsData === 'function' && Array.isArray(globalData)) saveCachedProjectsData(globalData);
+            applyGlobalFilter();
+            const modal = document.getElementById('inactiveAssocsModal');
+            if (modal && !modal.classList.contains('hidden')) openInactiveAssocsModal();
+            showToast(res.message || `บันทึกสถานะไม่ได้รับงบปี ${yr} แล้ว`);
+        } else {
+            alert((res && res.message) || 'ไม่สามารถบันทึกสถานะได้');
+        }
+    } catch (e) {
+        alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+    }
+}
+
+async function confirmClearAssociationNoBudget(assocName, fiscalYear) {
+    if (!isLoggedIn()) { openLoginModal(); return; }
+    const yr = String(fiscalYear || getTargetFiscalYearForNoBudget()).trim();
+    const clean = String(assocName || '').trim();
+    if (!clean || !yr) return;
+    if (!confirm(`ต้องการยกเลิกสถานะ "ไม่ได้รับงบปี ${yr}" ของ "${clean}" เพื่อกลับมาติดตามข้อมูลตามปกติใช่หรือไม่?`)) return;
+
+    try {
+        const res = await postApiAction({
+            action: 'setAssociationYearStatus',
+            token: authToken,
+            fiscalYear: yr,
+            association: clean,
+            status: 'clear',
+            reason: ''
+        }, 2);
+        if (handleUnauthorizedResponse(res)) return;
+        if (res && res.status === 'success') {
+            if (res.assocYearStatuses) applyAssocYearStatuses(res.assocYearStatuses);
+            if (typeof saveCachedProjectsData === 'function' && Array.isArray(globalData)) saveCachedProjectsData(globalData);
+            applyGlobalFilter();
+            const modal = document.getElementById('inactiveAssocsModal');
+            if (modal && !modal.classList.contains('hidden')) openInactiveAssocsModal();
+            showToast(res.message || `ยกเลิกสถานะไม่ได้รับงบปี ${yr} แล้ว`);
+        } else {
+            alert((res && res.message) || 'ไม่สามารถยกเลิกสถานะได้');
+        }
+    } catch (e) {
+        alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+    }
 }
 
 function copyInactiveAssocsList() {
@@ -1933,7 +2083,9 @@ function computeCoordinatorTrackerStats() {
     });
 
     function buildCoordGroup(coordName, assocs, idx, isUnassignedGroup = false) {
+        const yr = String((document.getElementById('globalFilterYear') || {}).value || '').trim();
         let filledCount = 0;
+        let noBudgetCount = 0;
         let missingCount = 0;
         let totalProjects = 0;
         let totalBudget = 0;
@@ -1946,6 +2098,7 @@ function computeCoordinatorTrackerStats() {
         const assocDetails = assocs.map(assocName => {
             const b = byAssoc[assocName];
             const count = b ? b.items.length : 0;
+            let noBudgetInfo = null;
             if (count > 0) {
                 filledCount++;
                 totalProjects += count;
@@ -1956,11 +2109,14 @@ function computeCoordinatorTrackerStats() {
                 missingRosterCount += b.missingRosterCount;
                 if (b.latestUpdated && b.latestUpdated > latestUpdated) latestUpdated = b.latestUpdated;
             } else {
-                missingCount++;
+                noBudgetInfo = yr ? getAssocNoBudgetInfo(assocName, yr) : null;
+                if (noBudgetInfo) noBudgetCount++;
+                else missingCount++;
             }
             return {
                 name: assocName,
                 count: count,
+                noBudgetInfo: noBudgetInfo,
                 budget: b ? b.budget : 0,
                 usedBudget: b ? b.usedBudget : 0,
                 target: b ? b.target : 0,
@@ -1974,13 +2130,14 @@ function computeCoordinatorTrackerStats() {
         });
 
         const totalAssocs = assocs.length;
-        const pct = totalAssocs > 0 ? Math.round((filledCount / totalAssocs) * 100) : 0;
+        const pct = totalAssocs > 0 ? Math.round(((filledCount + noBudgetCount) / totalAssocs) * 100) : 0;
         return {
             idx,
             isUnassignedGroup,
             name: coordName,
             totalAssocs,
             filledCount,
+            noBudgetCount,
             missingCount,
             pct,
             totalProjects,
@@ -2003,12 +2160,14 @@ function computeCoordinatorTrackerStats() {
         coords.push(buildCoordGroup('ยังไม่ระบุผู้ประสานงาน (รอจัดสรร)', unassignedAssocs, coordKeys.length, true));
     }
 
+    const unassignedCoordObj = coords.find(c => c.isUnassignedGroup);
     const totals = {
         totalAssocs: coords.reduce((s, c) => s + c.totalAssocs, 0),
         filledAssocs: coords.reduce((s, c) => s + c.filledCount, 0),
+        noBudgetAssocs: coords.reduce((s, c) => s + c.noBudgetCount, 0),
         missingAssocs: coords.reduce((s, c) => s + c.missingCount, 0),
         coordsWithMissing: coords.filter(c => !c.isUnassignedGroup && c.missingCount > 0).length,
-        unassignedMissing: unassignedAssocs.filter(a => !byAssoc[a] || byAssoc[a].items.length === 0).length,
+        unassignedMissing: unassignedCoordObj ? unassignedCoordObj.missingCount : 0,
         totalProjects: coords.reduce((s, c) => s + c.totalProjects, 0),
         totalBudget: coords.reduce((s, c) => s + c.totalBudget, 0),
         overdueCount: coords.reduce((s, c) => s + c.overdueCount, 0),
@@ -2095,7 +2254,7 @@ function renderCoordinatorTracker() {
     const kpiAlertSub = document.getElementById('tracker-kpi-alerts-sub');
 
     if (kpiCov) kpiCov.innerText = `${totals.filledAssocs} / ${totals.totalAssocs} สมาคม`;
-    if (kpiCovSub) kpiCovSub.innerText = `คิดเป็น ${covPct}%`;
+    if (kpiCovSub) kpiCovSub.innerText = `คิดเป็น ${covPct}%${totals.noBudgetAssocs > 0 ? ` • ไม่ได้รับงบ ${totals.noBudgetAssocs} สมาคม` : ''}`;
     if (kpiMiss) kpiMiss.innerText = `${totals.missingAssocs} สมาคม`;
     if (kpiMissSub) {
         const unText = totals.unassignedMissing > 0 ? ` (+รอจัดสรร ${totals.unassignedMissing} สมาคม)` : '';
@@ -2132,7 +2291,8 @@ function renderCoordinatorTracker() {
     const rendered = sorted.map(coord => {
         const coordNameMatches = query && coord.name.toLowerCase().includes(query);
         const visibleAssocs = coord.assocDetails.filter(a => {
-            if (mode === 'missing' && a.count > 0) return false;
+            if (mode === 'missing' && (a.count > 0 || a.noBudgetInfo)) return false;
+            if (mode === 'no_budget' && !a.noBudgetInfo) return false;
             if (mode === 'filled' && a.count === 0) return false;
             if (mode === 'missing_roster' && a.missingRosterCount === 0) return false;
             if (mode === 'alerts' && (a.overdueCount + a.returnedCount + a.unassignedCount + a.missingRosterCount) === 0) return false;
@@ -2146,7 +2306,7 @@ function renderCoordinatorTracker() {
         const isExpanded = Boolean(query) || trackerExpandedSet.has(coord.idx);
         const barColor = coord.pct === 100 ? 'bg-emerald-500' : coord.pct >= 50 ? 'bg-blue-600' : 'bg-amber-500';
         const statusBadge = coord.missingCount === 0
-            ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✅ ครบทุกสมาคม</span>`
+            ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✅ รายงานครบทุกสมาคม</span>`
             : `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">🔴 ยังไม่กรอก ${coord.missingCount} สมาคม</span>`;
         const avatarHtml = coord.isUnassignedGroup
             ? `<span class="w-8 h-8 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-sm font-bold flex items-center justify-center shrink-0">📌</span>`
@@ -2156,9 +2316,12 @@ function renderCoordinatorTracker() {
             ? `<tr><td colspan="6" class="p-4 text-center text-xs text-gray-400">ไม่มีสมาคมที่ตรงกับตัวกรองในขณะนี้</td></tr>`
             : visibleAssocs.map((a, rIdx) => {
                 const safeAssoc = escapeJsString(a.name);
-                const stCell = a.count === 0
-                    ? `<span class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">🔴 ยังไม่กรอก</span>`
-                    : `<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">✅ กรอกแล้ว (${a.count} โครงการ)</span>`;
+                const safeYr = escapeJsString(yr);
+                const stCell = a.count > 0
+                    ? `<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">✅ กรอกแล้ว (${a.count} โครงการ)</span>`
+                    : (a.noBudgetInfo
+                        ? `<span class="inline-block px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-xs font-bold" title="${escapeHtml(a.noBudgetInfo.reason || 'ไม่ได้รับงบประมาณ')}">🚫 ไม่ได้รับงบ (${escapeHtml(a.noBudgetInfo.reason || 'ไม่ได้รับงบ')})</span>`
+                        : `<span class="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">🔴 ยังไม่กรอก</span>`);
                 const qualityTag = [
                     a.overdueCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">⏰ เลยกำหนด ${a.overdueCount}</span>` : '',
                     a.returnedCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">ส่งกลับ ${a.returnedCount}</span>` : '',
@@ -2167,8 +2330,13 @@ function renderCoordinatorTracker() {
                 ].join('');
                 const actionBtn = a.count > 0
                     ? `<button type="button" onclick="jumpToAssociationFromTracker('${safeAssoc}')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 rounded-lg text-xs font-bold transition whitespace-nowrap">ดูรายการ →</button>`
-                    : `<span class="text-xs text-gray-400">-</span>`;
-                return `<tr class="${a.count === 0 ? 'bg-rose-50/40' : 'hover:bg-blue-50/30'} border-b border-gray-100">
+                    : (isAdmin() && yr
+                        ? (a.noBudgetInfo
+                            ? `<button type="button" onclick="confirmClearAssociationNoBudget('${safeAssoc}', '${safeYr}')" class="px-2 py-1 bg-white hover:bg-rose-50 text-gray-600 hover:text-rose-700 border border-gray-300 rounded-lg text-[11px] font-bold transition whitespace-nowrap">↩️ ยกเลิก</button>`
+                            : `<button type="button" onclick="confirmSetAssociationNoBudget('${safeAssoc}', '${safeYr}')" class="px-2 py-1 bg-slate-100 hover:bg-slate-700 text-slate-700 hover:text-white border border-slate-300 rounded-lg text-[11px] font-bold transition whitespace-nowrap">🚫 ไม่ได้รับงบ</button>`)
+                        : `<span class="text-xs text-gray-400">-</span>`);
+                const rowBg = a.count === 0 ? (a.noBudgetInfo ? 'bg-slate-50/70' : 'bg-rose-50/40') : 'hover:bg-blue-50/30';
+                return `<tr class="${rowBg} border-b border-gray-100">
                     <td class="p-2.5 text-center text-xs text-gray-500">${rIdx + 1}</td>
                     <td class="p-2.5 text-xs sm:text-sm font-medium text-gray-800">${escapeHtml(a.name)}${qualityTag}</td>
                     <td class="p-2.5 text-center">${stCell}</td>
@@ -2186,6 +2354,7 @@ function renderCoordinatorTracker() {
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="font-bold text-gray-900 text-sm sm:text-base">${escapeHtml(coord.name)}</h3>
                             ${statusBadge}
+                            ${coord.noBudgetCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold">🚫 ไม่ได้รับงบ ${coord.noBudgetCount}</span>` : ''}
                             ${coord.overdueCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-bold">⏰ เลยกำหนด ${coord.overdueCount}</span>` : ''}
                             ${coord.returnedCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">ส่งกลับ ${coord.returnedCount}</span>` : ''}
                             ${coord.missingRosterCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">👥 ค้างรายชื่อ ${coord.missingRosterCount}</span>` : ''}
@@ -2276,7 +2445,7 @@ function copyTrackerLineSummary() {
     const coordCount = Object.keys(COORDINATORS_MAP).length;
     const lines = [
         `📊 สรุปความคืบหน้าการกรอกข้อมูลผู้ประสานงาน ${coordCount} ท่าน (${yrLabel})`,
-        `• ภาพรวม: กรอกแล้ว ${totals.filledAssocs}/${totals.totalAssocs} สมาคม (${covPct}%) | ยังไม่กรอก ${totals.missingAssocs} สมาคม${totals.overdueCount > 0 ? ` | ⏰ เลยกำหนด ${totals.overdueCount} รายการ` : ''}${rosterTotTxt}`,
+        `• ภาพรวม: กรอกแล้ว ${totals.filledAssocs}/${totals.totalAssocs} สมาคม (${covPct}%)${totals.noBudgetAssocs > 0 ? ` | ไม่ได้รับงบ ${totals.noBudgetAssocs} สมาคม` : ''} | ยังไม่กรอก ${totals.missingAssocs} สมาคม${totals.overdueCount > 0 ? ` | ⏰ เลยกำหนด ${totals.overdueCount} รายการ` : ''}${rosterTotTxt}`,
         ``
     ];
 
@@ -2284,11 +2453,12 @@ function copyTrackerLineSummary() {
         const labelPrefix = c.isUnassignedGroup ? '📌 ' : `${i + 1}. `;
         const overdueNote = c.overdueCount > 0 ? ` [เลยกำหนด ${c.overdueCount}]` : '';
         const rosterNote = (canRoster && c.missingRosterCount > 0) ? ` [ค้างรายชื่อ ${c.missingRosterCount}]` : '';
-        const missingNames = c.assocDetails.filter(a => a.count === 0).map(a => a.name);
+        const nbNote = c.noBudgetCount > 0 ? ` (ไม่ได้รับงบ ${c.noBudgetCount})` : '';
+        const missingNames = c.assocDetails.filter(a => a.count === 0 && !a.noBudgetInfo).map(a => a.name);
         if (missingNames.length === 0) {
-            lines.push(`${labelPrefix}${c.name}: ✅ ครบ ${c.filledCount}/${c.totalAssocs} สมาคม (${c.totalProjects} โครงการ)${overdueNote}${rosterNote}`);
+            lines.push(`${labelPrefix}${c.name}: ✅ ครบ ${c.filledCount + c.noBudgetCount}/${c.totalAssocs} สมาคม${nbNote} (${c.totalProjects} โครงการ)${overdueNote}${rosterNote}`);
         } else {
-            lines.push(`${labelPrefix}${c.name}: ${c.filledCount}/${c.totalAssocs} สมาคม (ค้าง ${missingNames.length}): ${missingNames.join(', ')}${overdueNote}${rosterNote}`);
+            lines.push(`${labelPrefix}${c.name}: ${c.filledCount}/${c.totalAssocs} สมาคม${nbNote} (ค้าง ${missingNames.length}): ${missingNames.join(', ')}${overdueNote}${rosterNote}`);
         }
     });
 
@@ -2303,11 +2473,11 @@ function exportTrackerPdf() {
     const covPct = totals.totalAssocs > 0 ? ((totals.filledAssocs / totals.totalAssocs) * 100).toFixed(1) : '0.0';
 
     const summaryRows = coords.map((c, i) => {
-        const missingNames = c.assocDetails.filter(a => a.count === 0).map(a => a.name);
+        const missingNames = c.assocDetails.filter(a => a.count === 0 && !a.noBudgetInfo).map(a => a.name);
         return `<tr>
             <td class="text-center">${c.isUnassignedGroup ? '📌' : (i + 1)}</td>
             <td><b>${escapeHtml(c.name)}</b></td>
-            <td class="text-center">${c.filledCount} / ${c.totalAssocs} (${c.pct}%)</td>
+            <td class="text-center">${c.filledCount} / ${c.totalAssocs} (${c.pct}%)${c.noBudgetCount > 0 ? `<div style="font-size:8.5px;color:#64748b">ไม่ได้รับงบ ${c.noBudgetCount}</div>` : ''}</td>
             <td class="text-center" style="color:${c.missingCount > 0 ? '#dc2626' : '#059669'};font-weight:700">${c.missingCount}</td>
             <td class="text-center">${c.totalProjects}</td>
             <td class="text-center" style="color:${c.overdueCount > 0 ? '#c2410c' : '#64748b'};font-weight:700">${c.overdueCount}</td>
@@ -2414,7 +2584,7 @@ function exportTrackerExcel() {
     const summaryRows = coords.map((c, i) => [
         c.isUnassignedGroup ? 'รอจัดสรร' : (i + 1), c.name, c.totalAssocs, c.filledCount, c.missingCount,
         c.pct + '%', c.totalProjects, c.totalBudget, c.overdueCount, c.unassignedCount, c.returnedCount,
-        c.latestUpdated || '-', c.assocDetails.filter(a => a.count === 0).map(a => a.name).join(', ') || 'ครบทุกสมาคม'
+        c.latestUpdated || '-', c.assocDetails.filter(a => a.count === 0 && !a.noBudgetInfo).map(a => a.name).join(', ') || (c.noBudgetCount > 0 ? `ครบ (ไม่ได้รับงบ ${c.noBudgetCount})` : 'ครบทุกสมาคม')
     ]);
 
     const detailHeaders = [
@@ -2424,8 +2594,9 @@ function exportTrackerExcel() {
     const detailRows = [];
     coords.forEach((c, i) => {
         c.assocDetails.forEach(a => {
+            const stText = a.count > 0 ? 'กรอกแล้ว' : (a.noBudgetInfo ? `ไม่ได้รับงบ (${a.noBudgetInfo.reason || ''})` : 'ยังไม่กรอก');
             detailRows.push([
-                c.isUnassignedGroup ? 'รอจัดสรร' : (i + 1), c.name, a.name, a.count > 0 ? 'กรอกแล้ว' : 'ยังไม่กรอก', a.count,
+                c.isUnassignedGroup ? 'รอจัดสรร' : (i + 1), c.name, a.name, stText, a.count,
                 a.budget, a.usedBudget, a.passed, a.target, a.overdueCount, a.latestUpdated || '-'
             ]);
         });

@@ -263,7 +263,8 @@ function saveCachedProjectsData(list, masterCfg = null) {
             lastUpdated: masterConfigMeta.lastUpdated || '',
             updatedBy: masterConfigMeta.updatedBy || ''
         };
-        localStorage.setItem(DATA_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: sanitizedList, masterConfig: cfgToSave }));
+        const statusesToSave = (typeof assocYearStatusesMap !== 'undefined' && assocYearStatusesMap && typeof assocYearStatusesMap === 'object') ? assocYearStatusesMap : {};
+        localStorage.setItem(DATA_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: sanitizedList, masterConfig: cfgToSave, assocYearStatuses: statusesToSave }));
     } catch (e) {}
 }
 
@@ -285,6 +286,9 @@ function hydrateDataFromCache() {
     if (!cached) return false;
     if (cached.masterConfig && typeof applyMasterConfig === 'function') {
         applyMasterConfig(cached.masterConfig, { silent: true });
+    }
+    if (cached.assocYearStatuses && typeof applyAssocYearStatuses === 'function') {
+        applyAssocYearStatuses(cached.assocYearStatuses);
     }
     globalData = normalizeProjectRows(cached.data);
     applyGlobalFilter();

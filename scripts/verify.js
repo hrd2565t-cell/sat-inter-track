@@ -62,6 +62,10 @@ assert(gas.includes('getPublicPersonnelSummary'), 'gas/รหัส.js missing g
 assert(gas.includes('computePublicPersonnelSummary'), 'gas/รหัส.js missing computePublicPersonnelSummary helper');
 assert(gas.includes('makeProjectDedupTracker'), 'gas/รหัส.js missing makeProjectDedupTracker helper');
 assert(gas.includes('computePreviewCidToken'), 'gas/รหัส.js missing computePreviewCidToken helper');
+assert(gas.includes('ASSOC_YEAR_STATUS_SHEET_NAME'), 'gas/รหัส.js missing ASSOC_YEAR_STATUS_SHEET_NAME');
+assert(gas.includes('loadAssocYearStatusesCore'), 'gas/รหัส.js missing loadAssocYearStatusesCore');
+assert(gas.includes('setAssocYearStatusCore'), 'gas/รหัส.js missing setAssocYearStatusCore');
+assert(gas.includes('setAssociationYearStatus'), 'gas/รหัส.js missing setAssociationYearStatus action');
 console.log(`PASS: sw.js precaches CSS + all ${MODULE_FILES.length} modules, gas/รหัส.js OK (${gasFns.length} fns, 0 duplicates)`);
 
 console.log('\n=== 3. Modular JS Syntax, Duplicate & Cross-Module Runtime Checks ===');
@@ -680,4 +684,42 @@ assert.strictEqual(pvRes[3]._dupSource, '');
 assert.strictEqual(pvRes[4]._dupSource, 'batch');
 assert.strictEqual(pvRes[4]._dupReason, 'cid');
 
-console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub + Dual-Key Dedup verified');
+// Association No-Budget Per-Year Status (Option 1B) tests
+const nbProjects = [
+  { ID: 'NSDF-69-01/301', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม B', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Approved_Budget: 50000, Used_Budget: 50000, Passed_People: 20, Target_People: 20 },
+  { ID: 'NSDF-70-01/302', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Approved_Budget: 80000, Used_Budget: 0, Passed_People: 0, Target_People: 30 }
+];
+browserCtx.applyMasterConfig({ associations: ['สมาคม A', 'สมาคม B'], coordinatorsMap: { 'ผู้ประสานงาน 1': ['สมาคม A', 'สมาคม B'] }, fiscalYears: ['2569', '2570'] }, { silent: true });
+vm.runInContext('currentUser = { username: "staffB", displayName: "Staff B", role: "STAFF", allowedAssociations: ["สมาคม B"] };', browserCtx);
+vm.runInContext('globalData = ' + JSON.stringify(nbProjects) + ';', browserCtx);
+browserCtx.applyAssocYearStatuses({ '2570': { 'สมาคม B': { status: 'no_budget', reason: 'ไม่ได้รับงบปี 2570' } } });
+
+// Year 2570: สมาคม B has no projects in 2570, but is marked no_budget -> inactiveAssociations is empty for staffB!
+browserCtx.document.getElementById('globalFilterYear').value = '2570';
+browserCtx.document.getElementById('globalFilterCategory').value = '';
+const nbCtx2570 = browserCtx.getInactiveAssociationsContext();
+assert.strictEqual(nbCtx2570.inactiveAssociations.length, 0, 'No-budget association must NOT count as inactive/missing');
+assert.strictEqual(nbCtx2570.noBudgetAssociations.length, 1);
+assert.strictEqual(nbCtx2570.noBudgetAssociations[0].name, 'สมาคม B');
+
+// Coordinator Tracker (EXECUTIVE/ADMIN) in 2570: 1 filled (สมาคม A) + 1 no_budget (สมาคม B) + 0 missing -> 100% progress!
+vm.runInContext('currentUser = { username: "exec", displayName: "Exec", role: "EXECUTIVE" };', browserCtx);
+const nbTracker2570 = browserCtx.computeCoordinatorTrackerStats();
+assert.strictEqual(nbTracker2570.totals.filledAssocs, 1);
+assert.strictEqual(nbTracker2570.totals.noBudgetAssocs, 1);
+assert.strictEqual(nbTracker2570.totals.missingAssocs, 0);
+assert.strictEqual(nbTracker2570.coords[0].pct, 100);
+
+// Year 2569: สมาคม B has project in 2569, สมาคม A has no project and is NOT marked no_budget in 2569
+vm.runInContext('currentUser = { username: "admin", displayName: "Admin", role: "ADMIN" };', browserCtx);
+browserCtx.document.getElementById('globalFilterYear').value = '2569';
+const nbTracker2569 = browserCtx.computeCoordinatorTrackerStats();
+assert.strictEqual(nbTracker2569.totals.filledAssocs, 1);
+assert.strictEqual(nbTracker2569.totals.noBudgetAssocs, 0);
+assert.strictEqual(nbTracker2569.totals.missingAssocs, 1);
+
+// Reset no-budget state cleanly
+browserCtx.applyAssocYearStatuses({});
+browserCtx.document.getElementById('globalFilterYear').value = '';
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub + Dual-Key Dedup + No-Budget Year Status verified');

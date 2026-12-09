@@ -1002,6 +1002,9 @@ async function loadData(retryCount = 3, preserveState = false, showSuccessToast 
                 if (result.masterConfig && typeof applyMasterConfig === 'function') {
                     applyMasterConfig(result.masterConfig, { silent: false });
                 }
+                if (result.assocYearStatuses && typeof applyAssocYearStatuses === 'function') {
+                    applyAssocYearStatuses(result.assocYearStatuses);
+                }
                 rawLegacyAssocRowCount = countLegacyAssocRowsInRaw(result.data);
                 globalData = normalizeProjectRows(result.data);
                 if (isAdmin()) applyAdminUpdatedByMapToGlobalData();

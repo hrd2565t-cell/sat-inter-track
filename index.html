@@ -2020,7 +2020,8 @@
                         <input type="text" id="trackerSearchInput" oninput="renderCoordinatorTracker()" placeholder="🔍 ค้นหาชื่อผู้ประสานงาน หรือชื่อสมาคมกีฬา..." class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-full sm:w-72 focus:ring-blue-500 focus:border-blue-500 outline-none">
                         <select id="trackerAssocMode" onchange="renderCoordinatorTracker()" class="border border-blue-200 bg-blue-50/70 text-blue-900 font-semibold rounded-lg px-3 py-2 text-sm cursor-pointer">
                             <option id="trackerFilterAllOption" value="all">📋 แสดงสมาคมทั้งหมด (94 สมาคม)</option>
-                            <option value="missing">🔴 เฉพาะที่ยังไม่กรอก (0 โครงการ)</option>
+                            <option value="missing">🔴 เฉพาะที่ยังไม่กรอก (รอรายงาน)</option>
+                            <option value="no_budget">🚫 เฉพาะที่ยืนยันไม่ได้รับงบในปีนี้</option>
                             <option value="missing_roster">👥 เฉพาะสมาคมที่ค้างลงรายชื่อผู้ผ่านอบรม</option>
                             <option value="filled">✅ เฉพาะที่กรอกข้อมูลแล้ว</option>
                             <option value="alerts">⚠️ เฉพาะสมาคมที่มีงานค้าง/เลยกำหนด/ส่งกลับ</option>

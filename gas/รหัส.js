@@ -8,6 +8,8 @@ const AUDIT_SHEET_NAME = "Audit_Log";
 const DELETED_SHEET_NAME = "Deleted_Projects";
 const MASTER_CONFIG_SHEET_NAME = "Master_Config";
 const MASTER_CONFIG_HEADERS = ["Key", "Value_JSON", "Last_Updated", "Updated_By"];
+const ASSOC_YEAR_STATUS_SHEET_NAME = "Association_Year_Status";
+const ASSOC_YEAR_STATUS_HEADERS = ["Fiscal_Year", "Association", "Status", "Reason", "Updated_At", "Updated_By"];
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 ชั่วโมง (สำหรับเครื่องส่วนกลาง)
 const REMEMBER_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 วัน (จดจำการเข้าสู่ระบบ)
 const SLIDING_RENEW_THRESHOLD_MS = 60 * 24 * 60 * 60 * 1000; // ต่ออายุอัตโนมัติเมื่อเหลือ < 60 วัน
@@ -1679,11 +1681,12 @@ function doGet(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const masterConfig = loadMasterConfigCore(ss);
+    const assocYearStatuses = loadAssocYearStatusesCore(ss, false);
     const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
     const data = sheet.getDataRange().getValues();
 
     if (data.length === 0 || String(data[0][0] || "").trim() === "") {
-      return createJsonResponse({ status: 'success', data: [], masterConfig: masterConfig });
+      return createJsonResponse({ status: 'success', data: [], masterConfig: masterConfig, assocYearStatuses: assocYearStatuses });
     }
 
     const headers = data.shift();
@@ -1706,7 +1709,7 @@ function doGet(e) {
         return obj;
       });
 
-    const jsonOut = JSON.stringify({ status: 'success', data: result, masterConfig: masterConfig });
+    const jsonOut = JSON.stringify({ status: 'success', data: result, masterConfig: masterConfig, assocYearStatuses: assocYearStatuses });
     writeCachedDataJson(jsonOut);
     return ContentService
       .createTextOutput(jsonOut)
@@ -2178,6 +2181,152 @@ function saveMasterConfigCore(ss, cfg, actorUser) {
       updatedBy: actorLabel
     },
     cascadeSummary: cascadeSummary
+  };
+}
+
+function getOrCreateAssocYearStatusSheet(ss) {
+  let sheet = ss.getSheetByName(ASSOC_YEAR_STATUS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(ASSOC_YEAR_STATUS_SHEET_NAME);
+    sheet.appendRow(ASSOC_YEAR_STATUS_HEADERS);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, ASSOC_YEAR_STATUS_HEADERS.length).setFontWeight("bold").setBackground("#e2e8f0");
+    sheet.getRange(2, 1, 200, 1).setNumberFormat("@");
+  }
+  return sheet;
+}
+
+function loadAssocYearStatusesCore(ss, includeUpdatedBy) {
+  const out = {};
+  if (!ss) return out;
+  const sheet = ss.getSheetByName(ASSOC_YEAR_STATUS_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() <= 1) return out;
+
+  const tz = Session.getScriptTimeZone();
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(h => String(h || "").trim());
+  const fyIdx = headers.indexOf("Fiscal_Year");
+  const assocIdx = headers.indexOf("Association");
+  const stIdx = headers.indexOf("Status");
+  const rsnIdx = headers.indexOf("Reason");
+  const updAtIdx = headers.indexOf("Updated_At");
+  const updByIdx = headers.indexOf("Updated_By");
+  if (fyIdx === -1 || assocIdx === -1 || stIdx === -1) return out;
+
+  for (let r = 1; r < values.length; r++) {
+    const fy = String(values[r][fyIdx] || "").trim();
+    const rawAssoc = String(values[r][assocIdx] || "").trim();
+    const status = String(values[r][stIdx] || "").trim();
+    if (!fy || !rawAssoc || status !== "no_budget") continue;
+    const normAssoc = normalizeAssociationName(rawAssoc) || rawAssoc;
+    const reason = rsnIdx !== -1 ? String(values[r][rsnIdx] || "").trim() : "";
+    let updatedAt = "";
+    if (updAtIdx !== -1 && values[r][updAtIdx]) {
+      const rawDt = values[r][updAtIdx];
+      updatedAt = (rawDt instanceof Date)
+        ? Utilities.formatDate(rawDt, tz, "yyyy-MM-dd HH:mm:ss")
+        : String(rawDt).trim();
+    }
+    if (!out[fy]) out[fy] = {};
+    const entry = {
+      status: "no_budget",
+      reason: reason || "ไม่ได้รับการสนับสนุนงบประมาณ",
+      updatedAt: updatedAt
+    };
+    if (includeUpdatedBy && updByIdx !== -1) {
+      entry.updatedBy = String(values[r][updByIdx] || "").trim();
+    }
+    out[fy][normAssoc] = entry;
+  }
+  return out;
+}
+
+function setAssocYearStatusCore(ss, fiscalYear, assocName, status, reason, actorUser) {
+  const fy = String(fiscalYear || "").trim();
+  if (!/^25\d{2}$/.test(fy)) {
+    return { status: "error", message: `ปีงบประมาณไม่ถูกต้อง (${fy})` };
+  }
+  const normAssoc = normalizeAssociationName(String(assocName || "").trim());
+  if (!normAssoc) {
+    return { status: "error", message: "ไม่พบชื่อสมาคมกีฬาที่ต้องการบันทึกสถานะ" };
+  }
+  const cleanStatus = String(status || "").trim().toLowerCase();
+  const isClear = (!cleanStatus || cleanStatus === "clear" || cleanStatus === "none");
+  const cleanReason = sanitizeText(String(reason || "").trim()) || "ไม่ได้รับการสนับสนุนงบประมาณ";
+
+  const sheet = getOrCreateAssocYearStatusSheet(ss);
+  const headers = ensureSheetHeaders(sheet, ASSOC_YEAR_STATUS_HEADERS);
+  const values = sheet.getDataRange().getValues();
+  const fyIdx = headers.indexOf("Fiscal_Year");
+  const assocIdx = headers.indexOf("Association");
+
+  const matchRowNums = [];
+  for (let r = 1; r < values.length; r++) {
+    const rFy = String(values[r][fyIdx] || "").trim();
+    const rAssoc = normalizeAssociationName(String(values[r][assocIdx] || "").trim());
+    if (rFy === fy && rAssoc === normAssoc) {
+      matchRowNums.push(r + 1);
+    }
+  }
+
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const username = actorUser ? actorUser.username : "system";
+  const displayName = actorUser ? actorUser.displayName : "System";
+  const role = actorUser ? actorUser.role : "STAFF";
+  const actorLabel = `${displayName} (${username})`;
+
+  if (isClear) {
+    if (matchRowNums.length > 0) {
+      deleteSheetRowIndicesFast(sheet, matchRowNums);
+    }
+  } else {
+    if (matchRowNums.length > 1) {
+      deleteSheetRowIndicesFast(sheet, matchRowNums.slice(1));
+    }
+    const rowMap = {
+      Fiscal_Year: fy,
+      Association: normAssoc,
+      Status: "no_budget",
+      Reason: cleanReason,
+      Updated_At: nowStr,
+      Updated_By: actorLabel
+    };
+    const rowArr = headers.map(h => Object.prototype.hasOwnProperty.call(rowMap, h) ? rowMap[h] : "");
+    if (matchRowNums.length >= 1) {
+      const targetRow = matchRowNums[0];
+      sheet.getRange(targetRow, 1).setNumberFormat("@");
+      sheet.getRange(targetRow, 1, 1, headers.length).setValues([rowArr]);
+    } else {
+      const targetRow = sheet.getLastRow() + 1;
+      sheet.getRange(targetRow, 1).setNumberFormat("@");
+      sheet.getRange(targetRow, 1, 1, headers.length).setValues([rowArr]);
+    }
+  }
+
+  appendAuditLogs(ss, [{
+    timestamp: nowStr,
+    username: username,
+    displayName: displayName,
+    role: role,
+    action: "ASSOC_YEAR_STATUS",
+    projectId: `FY-${fy}`,
+    mainCategory: "สมาคมกีฬา",
+    subCategory: normAssoc,
+    changedFields: isClear
+      ? `ยกเลิกสถานะ "ไม่ได้รับงบปี ${fy}" (กลับมาติดตามปกติ)`
+      : `ยืนยัน "ไม่ได้รับงบปี ${fy}" (${cleanReason})`
+  }]);
+
+  SpreadsheetApp.flush();
+  invalidateDataCache();
+
+  return {
+    status: "success",
+    message: isClear
+      ? `ยกเลิกสถานะไม่ได้รับงบปี ${fy} ของ "${normAssoc}" เรียบร้อยแล้ว`
+      : `บันทึกสถานะ "ไม่ได้รับงบปี ${fy}" ของ "${normAssoc}" เรียบร้อยแล้ว`,
+    assocYearStatuses: loadAssocYearStatusesCore(ss, false)
   };
 }
 
@@ -4370,6 +4519,36 @@ function doPost(e) {
         try { CacheService.getScriptCache().put(cacheKey, outJson, DATA_CACHE_TTL_SEC); } catch (e) {}
       }
       return ContentService.createTextOutput(outJson).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 7.16 บันทึก/ยกเลิกสถานะสมาคมไม่ได้รับงบประจำปี (setAssociationYearStatus — Write Lock + Scope Check)
+    if (action === "setAssociationYearStatus") {
+      const user = verifyToken(ss, payload && payload.token);
+      if (!user) {
+        return createJsonResponse({ status: 'unauthorized', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกสถานะสมาคม' });
+      }
+      if (user.role === "EXECUTIVE") {
+        return createJsonResponse({ status: 'forbidden', message: 'บัญชีผู้บริหาร (EXECUTIVE) ดูรายงานอย่างเดียว ไม่สามารถบันทึกสถานะได้' });
+      }
+      const fiscalYear = String((payload && payload.fiscalYear) || "").trim();
+      const assocName = normalizeAssociationName(String((payload && payload.association) || "").trim());
+      if (!assocName) {
+        return createJsonResponse({ status: 'error', message: 'ไม่พบชื่อสมาคมกีฬา' });
+      }
+      if (!canUserAccessScope(user, "สมาคมกีฬา", assocName)) {
+        return createJsonResponse({ status: 'forbidden', message: `คุณไม่มีสิทธิ์แก้ไขสถานะของ "${assocName}"` });
+      }
+      return withWriteLock(() => {
+        const res = setAssocYearStatusCore(
+          ss,
+          fiscalYear,
+          assocName,
+          payload && payload.status,
+          payload && payload.reason,
+          user
+        );
+        return createJsonResponse(res);
+      });
     }
 
     if (action && action !== "saveProjects") {
