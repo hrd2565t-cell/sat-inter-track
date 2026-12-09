@@ -17,7 +17,8 @@ const MODULE_FILES = [
   'js/05-map-productivity.js',
   'js/06-trainees.js',
   'js/07-personnel-batch.js',
-  'js/08-pwa-master-init.js'
+  'js/08-pwa-master-init.js',
+  'js/09-pathway-l1l3.js'
 ];
 
 console.log('=== 1. HTML & CSS Build Checks ===');
@@ -415,4 +416,92 @@ assert.strictEqual(vm.runInContext('selectedDeletedTraineeIds.size', browserCtx)
 browserCtx.toggleSelectAllDeletedTrainees(false);
 assert.strictEqual(vm.runInContext('selectedDeletedTraineeIds.size', browserCtx), 0);
 
-console.log('PASS: All 8 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF verified');
+// 5-Year L1-L3 Development Pathway tests
+const pwAvail7 = browserCtx.getPathwayAvailableYears([
+  { ID: 'NSDF-65-01/1' }, { ID: 'NSDF-66-01/1' }, { ID: 'NSDF-67-01/1' },
+  { ID: 'NSDF-68-01/1' }, { ID: 'NSDF-69-01/1' }, { ID: 'NSDF-70-01/1' }, { ID: 'NSDF-71-01/1' }
+]);
+assert.deepStrictEqual(pwAvail7.defaultYears, ['2567', '2568', '2569', '2570', '2571']);
+const pwAvail2 = browserCtx.getPathwayAvailableYears([{ ID: 'NSDF-69-01/1' }, { ID: 'NSDF-70-01/1' }]);
+assert.deepStrictEqual(pwAvail2.defaultYears, ['2569', '2570']);
+
+const pwSampleProjects = [
+  // สมาคม A: L1 coach passed = 45, no L2 -> ready_l2; also has a cancelled L2 that MUST be ignored!
+  { ID: 'NSDF-69-01/001', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Project_Name: 'อบรมผู้ฝึกสอน L1', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 45, Target_People: 45, Approved_Budget: 100000, Used_Budget: 95000 },
+  { ID: 'NSDF-70-01/002', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Project_Name: 'อบรมผู้ฝึกสอน L2', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L2', Operation_Status: 'ยกเลิก', Passed_People: 0, Target_People: 30, Approved_Budget: 120000, Used_Budget: 0 },
+  // สมาคม A referee: L1 passed = 12 (<30) -> build_l1 when filtered by referee!
+  { ID: 'NSDF-69-01/003', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม A', Project_Name: 'อบรมผู้ตัดสิน L1', Project_Activity: 'อบรมผู้ตัดสิน', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 12, Target_People: 15, Approved_Budget: 50000, Used_Budget: 48000 },
+  // สมาคม B: L1 passed = 40, L2 ongoing target = 30 -> in_progress (do NOT double-recommend L2!)
+  { ID: 'NSDF-69-01/004', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม B', Project_Name: 'อบรมโค้ช L1', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 40, Target_People: 40, Approved_Budget: 90000, Used_Budget: 88000 },
+  { ID: 'NSDF-70-01/005', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม B', Project_Name: 'อบรมโค้ช L2', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L2', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Passed_People: 0, Target_People: 30, Approved_Budget: 140000, Used_Budget: 0 },
+  // สมาคม C: L1=35, L2=20 actual, L3=0 -> ready_l3
+  { ID: 'NSDF-69-01/006', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม C', Project_Name: 'อบรมโค้ช L1', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 35, Target_People: 35, Approved_Budget: 80000, Used_Budget: 75000 },
+  { ID: 'NSDF-70-01/007', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม C', Project_Name: 'อบรมโค้ช L2', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L2', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 20, Target_People: 25, Approved_Budget: 110000, Used_Budget: 105000 },
+  // สมาคม D: L1+L2+L3 -> complete; plus ไม่ส่งจัดอบรม that must be ignored
+  { ID: 'NSDF-69-01/008', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม D', Project_Name: 'โค้ช L1', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 30, Target_People: 30, Approved_Budget: 60000, Used_Budget: 60000 },
+  { ID: 'NSDF-69-01/009', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม D', Project_Name: 'โค้ช L2', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L2', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 18, Target_People: 20, Approved_Budget: 90000, Used_Budget: 90000 },
+  { ID: 'NSDF-70-01/010', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม D', Project_Name: 'โค้ช L3', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L3', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Passed_People: 0, Target_People: 15, Approved_Budget: 150000, Used_Budget: 0 },
+  { ID: 'NSDF-70-01/011', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคม D', Project_Name: 'อบรมพิเศษ', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L1', Operation_Status: 'ไม่ส่งจัดอบรม', Passed_People: 0, Target_People: 20, Approved_Budget: 0, Used_Budget: 0 },
+  // SAT project excluded unless scope=all_with_sat
+  { ID: 'NSDF-70-01/012', Main_Category: 'การพัฒนาบุคลากรโดยการกีฬาแห่งประเทศไทย', Sub_Category: 'หลักสูตร กกท.', Project_Name: 'อบรม L1', Project_Activity: 'อบรมผู้ฝึกสอน', Training_Level: 'L1', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 50, Target_People: 50, Approved_Budget: 200000, Used_Budget: 190000 }
+];
+const pwMasterAssocs = ['สมาคม A', 'สมาคม B', 'สมาคม C', 'สมาคม D', 'สมาคม E (ว่าง)'];
+const pwMatrixAll = browserCtx.computePathwayMatrixData(pwSampleProjects, {
+  years: ['2569', '2570'],
+  track: 'all',
+  scope: 'assoc_all',
+  thresholds: { minL1ForL2: 30, minL2ForL3: 15 },
+  masterAssociations: pwMasterAssocs
+});
+assert.strictEqual(pwMatrixAll.rows.length, 5, 'assoc_all must include 0-project association');
+const pwMap = Object.fromEntries(pwMatrixAll.rows.map(r => [r.entityName, r]));
+assert.strictEqual(pwMap['สมาคม A'].status.code, 'ready_l2');
+assert.strictEqual(pwMap['สมาคม A'].levels.L2.totalProjects, 0, 'Cancelled L2 must be excluded');
+assert.strictEqual(pwMap['สมาคม A'].levels.L1.actualPeople, 57, 'All tracks sums coach(45)+referee(12)');
+assert.strictEqual(pwMap['สมาคม B'].status.code, 'in_progress', 'Ongoing L2 must prevent duplicate ready_l2 recommendation');
+assert.strictEqual(pwMap['สมาคม B'].levels.L2.ongoingTarget, 30);
+assert.strictEqual(pwMap['สมาคม C'].status.code, 'ready_l3');
+assert.strictEqual(pwMap['สมาคม D'].status.code, 'complete');
+assert.strictEqual(pwMap['สมาคม D'].levels.L1.totalProjects, 1, 'ไม่ส่งจัดอบรม must be excluded');
+assert.strictEqual(pwMap['สมาคม E (ว่าง)'].status.code, 'none');
+
+// Track filter isolates referee vs coach
+const pwMatrixRef = browserCtx.computePathwayMatrixData(pwSampleProjects, {
+  years: ['2569', '2570'],
+  track: 'referee',
+  scope: 'assoc_active',
+  thresholds: { minL1ForL2: 30, minL2ForL3: 15 },
+  masterAssociations: pwMasterAssocs
+});
+assert.strictEqual(pwMatrixRef.rows.length, 1);
+assert.strictEqual(pwMatrixRef.rows[0].entityName, 'สมาคม A');
+assert.strictEqual(pwMatrixRef.rows[0].levels.L1.actualPeople, 12);
+assert.strictEqual(pwMatrixRef.rows[0].status.code, 'build_l1');
+
+// Lower threshold dynamically flips สมาคม A referee from build_l1 to ready_l2
+const pwMatrixRefLow = browserCtx.computePathwayMatrixData(pwSampleProjects, {
+  years: ['2569', '2570'],
+  track: 'referee',
+  scope: 'assoc_active',
+  thresholds: { minL1ForL2: 10, minL2ForL3: 5 },
+  masterAssociations: pwMasterAssocs
+});
+assert.strictEqual(pwMatrixRefLow.rows[0].status.code, 'ready_l2');
+
+// Detail modal data & PDF builders (Guest-ready)
+const pwDetailA = browserCtx.computeAssociationPathwayDetail(pwSampleProjects, 'สมาคม A', {
+  years: ['2569', '2570'],
+  thresholds: { minL1ForL2: 30, minL2ForL3: 15 }
+});
+assert.strictEqual(pwDetailA.tracks.coach.status.code, 'ready_l2');
+assert.strictEqual(pwDetailA.tracks.referee.status.code, 'build_l1');
+assert.strictEqual(pwDetailA.projects.length, 2);
+
+vm.runInContext('globalData = ' + JSON.stringify(pwSampleProjects) + '; associations = ' + JSON.stringify(pwMasterAssocs) + '; currentUser = null;', browserCtx);
+browserCtx.pathwayLastComputed = null;
+const pwOverviewPdf = browserCtx.buildPathwayOverviewPdfHtml();
+assert(pwOverviewPdf.includes('สมาคม A') && pwOverviewPdf.includes('พร้อมขึ้น L2'), 'Overview PDF must render association & status');
+const pwAssocPdf = browserCtx.buildPathwayAssociationPdfHtml('สมาคม C');
+assert(pwAssocPdf.includes('สมาคม C') && pwAssocPdf.includes('พร้อมขึ้น L3'), 'Association PDF must render Coach/Referee diagnosis');
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 verified');

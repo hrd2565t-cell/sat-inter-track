@@ -1326,6 +1326,9 @@ function applyGlobalFilter() {
     if (!document.getElementById('tab-personnel')?.classList.contains('hidden') && typeof loadPersonnelAnalyticsData === 'function') {
         loadPersonnelAnalyticsData();
     }
+    if (!document.getElementById('tab-pathway')?.classList.contains('hidden') && typeof renderPathwayView === 'function') {
+        renderPathwayView();
+    }
     processMapData();
 }
 

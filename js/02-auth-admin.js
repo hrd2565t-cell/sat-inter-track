@@ -834,7 +834,7 @@ function syncNavbarActiveState(tabName) {
             : 'px-3 py-1.5 rounded-lg font-medium text-xs lg:text-sm text-white hover:bg-blue-700/70 transition whitespace-nowrap';
     }
     const groupMap = {
-        analytics: ['analytics', 'map'],
+        analytics: ['analytics', 'map', 'pathway'],
         tracking: ['personnel', 'tracker'],
         manage: ['form', 'audit', 'users', 'master']
     };
@@ -846,7 +846,7 @@ function syncNavbarActiveState(tabName) {
             ? 'px-3 py-1.5 rounded-lg font-bold text-xs lg:text-sm bg-yellow-400 text-blue-950 shadow-xs transition whitespace-nowrap flex items-center gap-1'
             : 'px-3 py-1.5 rounded-lg font-medium text-xs lg:text-sm text-white hover:bg-blue-700/70 transition whitespace-nowrap flex items-center gap-1';
     });
-    ['analytics', 'map', 'tracker', 'personnel', 'form', 'audit', 'users', 'master'].forEach(t => {
+    ['analytics', 'map', 'pathway', 'tracker', 'personnel', 'form', 'audit', 'users', 'master'].forEach(t => {
         const itemBtn = document.getElementById(`btn-${t}`);
         if (!itemBtn) return;
         const isHidden = itemBtn.classList.contains('hidden');
@@ -870,9 +870,12 @@ document.addEventListener('keydown', (e) => {
         if (!document.getElementById('loginModal').classList.contains('hidden')) closeLoginModal();
         if (!document.getElementById('changePasswordModal').classList.contains('hidden')) closeChangePasswordModal();
         if (!document.getElementById('userManageModal').classList.contains('hidden')) closeUserManageModal();
-        if (!document.getElementById('projectDetailModal').classList.contains('hidden')) closeProjectDetailModal();
+        const projModalOpen = !document.getElementById('projectDetailModal').classList.contains('hidden');
+        if (projModalOpen) closeProjectDetailModal();
         const trM = document.getElementById('traineesModal');
         if (trM && !trM.classList.contains('hidden') && typeof closeTraineesModal === 'function') closeTraineesModal();
+        const pwM = document.getElementById('pathwayDetailModal');
+        if (!projModalOpen && pwM && !pwM.classList.contains('hidden') && typeof closePathwayDetailModal === 'function') closePathwayDetailModal();
         const persM = document.getElementById('personnelDetailModal');
         if (persM && !persM.classList.contains('hidden') && typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
         if (!document.getElementById('inactiveAssocsModal').classList.contains('hidden')) closeInactiveAssocsModal();

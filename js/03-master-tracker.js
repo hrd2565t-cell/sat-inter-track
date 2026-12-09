@@ -13,7 +13,7 @@ function switchTab(tabName) {
     if (tabName === 'users' && !isAdmin()) { showToast('เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น', true); return; }
     if (tabName === 'master' && !isAdmin()) { showToast('เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น', true); return; }
 
-    ['dashboard', 'analytics', 'map', 'tracker', 'personnel', 'form', 'audit', 'users', 'master'].forEach(t => {
+    ['dashboard', 'analytics', 'pathway', 'map', 'tracker', 'personnel', 'form', 'audit', 'users', 'master'].forEach(t => {
         const sec = document.getElementById(`tab-${t}`);
         if (sec) sec.classList.add('hidden');
     });
@@ -54,6 +54,10 @@ function switchTab(tabName) {
         loadPersonnelAnalyticsData();
     }
     if(tabName === 'dashboard' || tabName === 'analytics') loadData(2, true, false, globalData.length > 0);
+    if (tabName === 'pathway') {
+        if (typeof renderPathwayView === 'function') renderPathwayView();
+        loadData(2, true, false, globalData.length > 0);
+    }
     if(tabName === 'audit') loadAuditLogs();
     if(tabName === 'users') loadUsersList();
     if(tabName === 'master' && typeof openMasterDataTab === 'function') openMasterDataTab();

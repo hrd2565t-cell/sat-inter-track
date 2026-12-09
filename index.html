@@ -46,6 +46,7 @@
     <script defer src="js/06-trainees.js"></script>
     <script defer src="js/07-personnel-batch.js"></script>
     <script defer src="js/08-pwa-master-init.js"></script>
+    <script defer src="js/09-pathway-l1l3.js"></script>
 </head>
 <body class="bg-gray-50 min-h-screen relative">
 
@@ -105,6 +106,7 @@
                     </button>
                     <div id="nav-menu-analytics" class="nav-dropdown-menu hidden absolute left-0 mt-2 w-56 bg-white text-gray-800 rounded-xl shadow-xl border border-gray-200 py-1.5 z-[300]">
                         <button type="button" onclick="closeAllNavDropdowns(); switchTab('analytics')" id="btn-analytics" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">📈 วิเคราะห์โครงการ</button>
+                        <button type="button" onclick="closeAllNavDropdowns(); switchTab('pathway')" id="btn-pathway" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">🧭 เส้นทางพัฒนา L1–L3 (5 ปี)</button>
                         <button type="button" onclick="closeAllNavDropdowns(); switchTab('map')" id="btn-map" class="w-full text-left px-3.5 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-900 flex items-center gap-2 transition">🗺️ แผนที่งบประมาณ</button>
                     </div>
                 </div>
@@ -1692,6 +1694,136 @@
             </div>
         </section>
 
+        <!-- 🌟 TAB 3: PATHWAY L1-L3 (เส้นทางพัฒนาบุคลากร L1–L3 ย้อนหลัง 5 ปี) -->
+        <section id="tab-pathway" class="hidden space-y-6">
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-lg sm:text-xl font-bold text-blue-900">
+                                🧭 เส้นทางพัฒนาบุคลากรระดับ L1–L3 รายสมาคมกีฬา (5 ปี)
+                            </h2>
+                            <span id="pathwayYearCoverageBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold whitespace-nowrap">กำลังประมวลผลช่วงข้อมูล...</span>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-0.5">วิเคราะห์การสนับสนุนโครงการ จำนวนบุคลากร (ผ่านจริง vs กำลังจัด) และแนะนำสมาคมที่พร้อมต่อยอด L1 → L2 → L3 (ตัดรายการยกเลิก/ไม่ส่งออกแล้ว)</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0 no-print">
+                        <button type="button" onclick="exportPathwayMatrixExcel()" class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-500 text-emerald-800 px-3.5 py-2 rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 whitespace-nowrap">📥 Export Excel (เมทริกซ์)</button>
+                        <button type="button" onclick="exportPathwayOverviewPdf()" class="bg-rose-50 hover:bg-rose-100 border border-rose-400 text-rose-800 px-3.5 py-2 rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5 whitespace-nowrap">📄 Export PDF ภาพรวม (A4)</button>
+                    </div>
+                </div>
+
+                <!-- แถบตัวกรอง: ปีงบประมาณ + สายงาน + ขอบเขต + เกณฑ์แนะนำ -->
+                <div class="pt-3 border-t border-gray-100 flex flex-col xl:flex-row xl:items-center justify-between gap-3 no-print">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold text-gray-600">📅 ปีงบประมาณ:</span>
+                        <div id="pathwayYearPills" class="flex flex-wrap items-center gap-1.5"></div>
+                    </div>
+
+                    <div class="inline-flex flex-wrap bg-gray-100 p-1 rounded-xl border border-gray-200 gap-1 self-start xl:self-auto">
+                        <button type="button" id="pathway-track-all" onclick="setPathwayTrack('all')" class="px-3 py-1.5 rounded-lg bg-blue-900 text-white font-bold text-xs shadow-xs transition whitespace-nowrap">🌐 ทุกสายงาน</button>
+                        <button type="button" id="pathway-track-coach" onclick="setPathwayTrack('coach')" class="px-3 py-1.5 rounded-lg text-gray-600 hover:text-blue-900 font-semibold text-xs transition whitespace-nowrap">📣 ผู้ฝึกสอน</button>
+                        <button type="button" id="pathway-track-referee" onclick="setPathwayTrack('referee')" class="px-3 py-1.5 rounded-lg text-gray-600 hover:text-blue-900 font-semibold text-xs transition whitespace-nowrap">⚖️ ผู้ตัดสิน</button>
+                        <button type="button" id="pathway-track-other" onclick="setPathwayTrack('other')" class="px-3 py-1.5 rounded-lg text-gray-600 hover:text-blue-900 font-semibold text-xs transition whitespace-nowrap">🎯 เฉพาะทาง/อื่นๆ</button>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print bg-slate-50/70 -mx-2 px-3 py-2.5 rounded-xl border border-slate-100">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <label class="text-xs font-bold text-gray-700" for="pathwayScopeSelect">🏅 ขอบเขต:</label>
+                        <select id="pathwayScopeSelect" onchange="setPathwayScope(this.value)" class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-gray-800 bg-white focus:ring-blue-500 focus:border-blue-500">
+                            <option value="assoc_all">สมาคมกีฬาฯ ทั้งหมด (รวมที่ยังไม่เคยจัด)</option>
+                            <option value="assoc_active">เฉพาะสมาคมกีฬาฯ ที่มีโครงการ</option>
+                            <option value="all_with_sat">รวมโครงการ กกท. ด้วย</option>
+                        </select>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <span class="font-bold text-gray-700">🎯 เกณฑ์แนะนำต่อยอด:</span>
+                        <label class="inline-flex items-center gap-1.5 bg-white border border-emerald-200 rounded-lg px-2.5 py-1">
+                            <span class="text-emerald-800 font-semibold">L1 → L2 ≥</span>
+                            <input type="number" id="pathwayMinL1Input" min="1" max="9999" value="30" onchange="onPathwayThresholdChange()" class="w-14 text-center font-bold text-gray-900 border border-gray-200 rounded px-1 py-0.5 focus:outline-none focus:border-blue-500">
+                            <span class="text-gray-500">คน</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 bg-white border border-amber-200 rounded-lg px-2.5 py-1">
+                            <span class="text-amber-800 font-semibold">L2 → L3 ≥</span>
+                            <input type="number" id="pathwayMinL2Input" min="1" max="9999" value="15" onchange="onPathwayThresholdChange()" class="w-14 text-center font-bold text-gray-900 border border-gray-200 rounded px-1 py-0.5 focus:outline-none focus:border-blue-500">
+                            <span class="text-gray-500">คน</span>
+                        </label>
+                        <button type="button" onclick="resetPathwayThresholds()" title="คืนค่าเกณฑ์เริ่มต้น (30 / 15 คน)" class="px-2 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-200 text-gray-600 text-[11px] font-semibold transition">↺ ค่าเริ่มต้น</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- การ์ด KPI 6 สถานะ (คลิกเพื่อกรองตารางได้) -->
+            <div id="pathwayKpiCards" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3"></div>
+
+            <!-- กราฟวิเคราะห์ 2 ชุด -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 print:grid-cols-1">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h3 class="font-bold text-blue-900 text-sm sm:text-base">🪜 ภาพรวมฐาน L1 → L2 → L3 (ผ่านจริง vs กำลังจัด)</h3>
+                            <p class="text-[11px] text-gray-500">เทียบขนาดฐานบุคลากรหรือจำนวนโครงการในแต่ละระดับ</p>
+                        </div>
+                        <div class="inline-flex bg-gray-100 p-0.5 rounded-lg border border-gray-200 text-[11px] no-print">
+                            <button type="button" id="btn-pathway-metric-people" onclick="setPathwayChartMetric('people')" class="px-2.5 py-1 rounded-md bg-white text-blue-900 font-bold shadow-xs transition">👥 จำนวนคน</button>
+                            <button type="button" id="btn-pathway-metric-projects" onclick="setPathwayChartMetric('projects')" class="px-2.5 py-1 rounded-md text-gray-600 hover:text-blue-900 font-medium transition">📁 โครงการ</button>
+                        </div>
+                    </div>
+                    <div class="relative h-64"><canvas id="pathwayFunnelChart"></canvas></div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                    <div class="mb-3">
+                        <h3 class="font-bold text-blue-900 text-sm sm:text-base">📆 แนวโน้มระดับ L1–L3 แยกรายปีงบประมาณ</h3>
+                        <p class="text-[11px] text-gray-500">รวมยอดผ่านจริงและเป้าหมายกำลังดำเนินการในแต่ละปีงบประมาณที่เลือก</p>
+                    </div>
+                    <div class="relative h-64"><canvas id="pathwayYearlyChart"></canvas></div>
+                </div>
+            </div>
+
+            <!-- ตารางเมทริกซ์รายสมาคม -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="p-4 border-b border-gray-100 bg-gray-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-bold text-blue-900 text-sm sm:text-base">📋 ตารางเมทริกซ์ L1–L3 และคำแนะนำเส้นทางพัฒนาต่อรายสมาคม</h3>
+                        <p id="pathwayMatrixCountInfo" class="text-xs text-gray-500 mt-0.5">กำลังโหลด...</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 no-print">
+                        <button type="button" id="btnClearPathwayStatusFilter" onclick="setPathwayStatusFilter('')" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">✖ ล้างตัวกรองสถานะ</button>
+                        <input type="text" id="pathwaySearchInput" oninput="setPathwaySearch(this.value)" placeholder="🔍 ค้นหาชื่อสมาคมกีฬา หรือคำแนะนำ..." class="border border-gray-300 rounded-lg px-3 py-1.5 text-xs w-full sm:w-56 focus:ring-blue-500 focus:border-blue-500">
+                        <select id="pathwaySortSelect" onchange="setPathwaySort(this.value)" class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-gray-700 bg-white focus:ring-blue-500 focus:border-blue-500">
+                            <option value="priority">เรียงตามลำดับแนะนำ (พร้อมขึ้น L2/L3 ก่อน)</option>
+                            <option value="l1_desc">เรียงตาม L1 ผ่านจริงมาก → น้อย</option>
+                            <option value="total_people_desc">เรียงตามผู้ผ่านจริงรวมมาก → น้อย</option>
+                            <option value="budget_desc">เรียงตามงบอนุมัติรวมมาก → น้อย</option>
+                            <option value="name_asc">เรียงตามชื่อ ก–ฮ</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-blue-900 text-white text-xs">
+                                <th class="p-3 text-center w-12">#</th>
+                                <th class="p-3">สมาคมกีฬา / หน่วยงาน</th>
+                                <th class="p-3 text-right bg-emerald-900/40">🟢 L1 พื้นฐาน</th>
+                                <th class="p-3 text-right bg-amber-900/40">🟡 L2 กลาง</th>
+                                <th class="p-3 text-right bg-purple-900/40">🟣 L3 สูง</th>
+                                <th class="p-3 text-right">อื่นๆ / รอระบุ</th>
+                                <th class="p-3 text-right">รวมผ่านจริง</th>
+                                <th class="p-3">คำแนะนำเส้นทางพัฒนาต่อ</th>
+                                <th class="p-3 text-center w-24">เจาะลึก</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pathwayMatrixTableBody" class="divide-y divide-gray-100 text-xs"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
         <!-- 🌟 TAB 4: MAP DASHBOARD (แผนที่งบประมาณ) -->
         <section id="tab-map" class="hidden space-y-6">
             <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-3">
@@ -2556,6 +2688,66 @@
 
     </main>
 
+    <!-- 🌟 Modal เจาะลึกเส้นทางพัฒนา L1–L3 รายสมาคมกีฬา 🌟 -->
+    <div id="pathwayDetailModal" onclick="if(event.target.id === 'pathwayDetailModal') closePathwayDetailModal()" class="hidden fixed inset-0 bg-gray-900/70 backdrop-blur-[1px] z-[920] flex items-center justify-center p-2 sm:p-4 no-print">
+        <div id="pathwayDetailModalContent" class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden transform scale-95 opacity-0 transition-all duration-200">
+            <div class="bg-gradient-to-r from-blue-900 to-indigo-800 text-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-4 border-yellow-400 shrink-0">
+                <div class="min-w-0">
+                    <h3 id="pathwayModalTitle" class="font-bold text-base sm:text-lg truncate">🧭 เส้นทางพัฒนาบุคลากร L1–L3</h3>
+                    <p id="pathwayModalSubtitle" class="text-xs text-blue-100 mt-0.5"></p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                    <button type="button" id="btnExportPathwayEntityPdf" class="px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-blue-950 font-bold text-xs shadow transition whitespace-nowrap">📄 Export PDF ใบวิเคราะห์สมาคม (A4)</button>
+                    <button type="button" onclick="closePathwayDetailModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white text-lg font-bold flex items-center justify-center transition">&times;</button>
+                </div>
+            </div>
+            <div class="p-4 sm:p-5 overflow-y-auto space-y-5 bg-gray-50/50">
+                <div>
+                    <h4 class="text-xs font-bold text-gray-600 uppercase tracking-wide mb-2">การวินิจฉัยเส้นทางแยกสายงาน (ผู้ฝึกสอน vs ผู้ตัดสิน)</h4>
+                    <div id="pathwayModalTrackCards" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs">
+                    <div class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 font-bold text-xs sm:text-sm text-blue-900">📅 สรุปรายปีงบประมาณ (ปี × ระดับ L1–L3)</div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-gray-100 text-gray-700">
+                                    <th class="p-2.5">ปีงบประมาณ</th>
+                                    <th class="p-2.5 text-right text-emerald-800">L1 พื้นฐาน</th>
+                                    <th class="p-2.5 text-right text-amber-800">L2 กลาง</th>
+                                    <th class="p-2.5 text-right text-purple-800">L3 สูง</th>
+                                    <th class="p-2.5 text-right">อื่นๆ/รอระบุ</th>
+                                    <th class="p-2.5 text-right">รวมผ่านจริง</th>
+                                    <th class="p-2.5 text-right">งบอนุมัติรวม</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pathwayModalYearTableBody" class="divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs">
+                    <div class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 font-bold text-xs sm:text-sm text-blue-900">📁 โครงการทั้งหมดในช่วงที่เลือก (คลิกรหัสโครงการเพื่อดูรายละเอียดเต็ม)</div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-gray-100 text-gray-700">
+                                    <th class="p-2.5 text-center w-10">#</th>
+                                    <th class="p-2.5">รหัสโครงการ / ปี</th>
+                                    <th class="p-2.5">ชื่อโครงการ / กิจกรรม</th>
+                                    <th class="p-2.5 text-center">ระดับ</th>
+                                    <th class="p-2.5">สายงาน</th>
+                                    <th class="p-2.5 text-right">ผ่าน / เป้าหมาย</th>
+                                    <th class="p-2.5 text-right">งบอนุมัติ / สถานะ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pathwayModalProjectsBody" class="divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
 
     <!-- 🌟 Mobile Bottom Navigation Bar (แสดงเฉพาะบนมือถือ < 768px) 🌟 -->
     <div id="mobileBottomNav" class="md:hidden no-print fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] safe-bottom">
@@ -2596,6 +2788,7 @@
             <div id="mobileMoreUserCard" class="bg-blue-50/80 border border-blue-100 rounded-2xl p-3"></div>
             <div class="grid grid-cols-2 gap-2.5 text-xs font-bold">
                 <button type="button" onclick="switchTab('map')" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">🗺️ <span>แผนที่งบประมาณ</span></button>
+                <button type="button" id="more-btn-pathway" onclick="switchTab('pathway')" class="min-h-[48px] px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 flex items-center gap-2 transition">🧭 <span>เส้นทาง L1–L3 (5 ปี)</span></button>
                 <button type="button" id="more-btn-audit" onclick="switchTab('audit')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">📜 <span>ประวัติการแก้ไข</span></button>
                 <button type="button" id="more-btn-personnel" onclick="switchTab('personnel')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 flex items-center gap-2 transition">🎓 <span>ทะเบียนบุคลากร</span></button>
                 <button type="button" id="more-btn-users" onclick="switchTab('users')" class="hidden min-h-[48px] px-3 py-2.5 rounded-xl bg-gray-50 hover:bg-blue-50 border border-gray-200 text-gray-800 flex items-center gap-2 transition">👥 <span>จัดการผู้ใช้</span></button>

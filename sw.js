@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sat-tracking-v46';
+const CACHE_NAME = 'sat-tracking-v47';
 
 const PRECACHE_ASSETS = [
     './',
@@ -12,6 +12,7 @@ const PRECACHE_ASSETS = [
     './js/06-trainees.js',
     './js/07-personnel-batch.js',
     './js/08-pwa-master-init.js',
+    './js/09-pathway-l1l3.js',
     './manifest.json',
     './icon.svg',
     './icon-192.png',
