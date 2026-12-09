@@ -1074,6 +1074,61 @@
                 </div>
             </div>
 
+            <!-- 🌟 สรุปยอดรวมบุคลากรหน้าใหม่ vs เดิม / Re-skill (เฉพาะตัวเลขรวม ไม่เปิดเผยรายชื่อบุคคล — PDPA) 🌟 -->
+            <div id="dashboard-personnel-summary-card" class="bg-white rounded-xl shadow-sm border border-gray-200 border-l-4 border-l-teal-600 p-4 print:break-inside-avoid">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <h3 class="text-sm font-bold text-blue-950 flex items-center gap-1.5">
+                            <span>🎓</span>
+                            <span>สรุปบุคลากรจากทะเบียนรายชื่อ: หน้าใหม่ vs เดิม / Re-skill</span>
+                        </h3>
+                        <span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">ตัวเลขรวมไม่ระบุตัวตน (PDPA)</span>
+                        <span id="dash-pers-scope-pill" class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">ทุกปีงบประมาณ</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 no-print">
+                        <button type="button" id="btnDashOpenPersonnel" onclick="switchTab('personnel')" class="hidden text-xs font-bold text-indigo-700 hover:text-indigo-900 hover:underline whitespace-nowrap">ดูทะเบียนประวัติบุคลากร →</button>
+                        <span id="dash-pers-guest-hint" class="text-[11px] text-gray-400 whitespace-nowrap">🔒 เข้าสู่ระบบเพื่อดูรายบุคคล</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+                    <div class="rounded-lg bg-slate-50/80 border border-slate-200 p-3">
+                        <div class="text-[11px] font-bold text-slate-600">🧑‍🎓 บุคลากรไม่ซ้ำคน (Unique)</div>
+                        <div id="dash-pers-unique" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5 tabular-nums">-</div>
+                        <div id="dash-pers-enrollments" class="text-[11px] text-gray-500 mt-0.5 tabular-nums">กำลังโหลดจากทะเบียนรายชื่อ...</div>
+                    </div>
+                    <div class="rounded-lg bg-emerald-50/60 border border-emerald-200 p-3">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-bold text-emerald-800">🆕 บุคลากรหน้าใหม่</span>
+                            <span id="dash-pers-new-pct" class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold tabular-nums">0%</span>
+                        </div>
+                        <div id="dash-pers-new" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-0.5 tabular-nums">-</div>
+                        <div id="dash-pers-new-desc" class="text-[11px] text-gray-500 mt-0.5">ยังไม่เคยมีประวัติอบรมมาก่อน</div>
+                    </div>
+                    <div class="rounded-lg bg-indigo-50/60 border border-indigo-200 p-3">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-bold text-indigo-800">🔁 เดิม / Re-skill</span>
+                            <span id="dash-pers-returning-pct" class="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold tabular-nums">0%</span>
+                        </div>
+                        <div id="dash-pers-returning" class="text-xl sm:text-2xl font-extrabold text-indigo-700 mt-0.5 tabular-nums">-</div>
+                        <div class="text-[11px] text-gray-500 mt-0.5">เคยผ่านการอบรมมาก่อนแล้ว</div>
+                    </div>
+                    <div class="rounded-lg bg-purple-50/60 border border-purple-200 p-3">
+                        <div class="text-[11px] font-bold text-purple-800">⬆️ อัปเกรดระดับ (L1→L3)</div>
+                        <div id="dash-pers-upgraded" class="text-xl sm:text-2xl font-extrabold text-purple-700 mt-0.5 tabular-nums">-</div>
+                        <div id="dash-pers-status-note" class="text-[11px] text-gray-500 mt-0.5">อ้างอิงรายชื่อที่นำเข้าจริง</div>
+                    </div>
+                </div>
+
+                <div class="mt-2.5 flex items-center gap-2.5">
+                    <div class="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden flex" title="สัดส่วนบุคลากรหน้าใหม่ vs เดิม/Re-skill">
+                        <div id="dash-pers-bar-new" class="bg-emerald-500 h-2 transition-all duration-500" style="width: 0%"></div>
+                        <div id="dash-pers-bar-returning" class="bg-indigo-500 h-2 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <span class="text-[10px] text-gray-500 whitespace-nowrap"><span class="text-emerald-700 font-bold">■ ใหม่</span> / <span class="text-indigo-700 font-bold">■ เดิม</span></span>
+                </div>
+            </div>
+
             <!-- Action Alerts Bar (แจ้งเตือนจุดคอขวด — แสดงเฉพาะผู้ใช้งานที่ Login) -->
             <div id="executive-alerts-bar" class="hidden bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 shadow-sm no-print">
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">

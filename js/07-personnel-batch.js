@@ -3,6 +3,122 @@
 let personnelAnalyticsCache = null;
 let personnelYearlyChartInstance = null;
 let personnelLevelChartInstance = null;
+let publicPersonnelSummaryCache = null;
+let publicPersonnelSummaryLoading = false;
+
+function selectDashboardPersonnelSlice(cache, yearFilter = '', categoryFilter = '') {
+    const empty = { enrollments: 0, uniquePersons: 0, newPersons: 0, returningPersons: 0, upgradedPersons: 0 };
+    if (!cache || !cache.byFilter || typeof cache.byFilter !== 'object') return empty;
+    const yrKey = String(yearFilter || '').trim() || 'all';
+    let catKey = 'all';
+    if (categoryFilter === 'กกท.') catKey = 'sat';
+    else if (categoryFilter === 'สมาคมกีฬา') catKey = 'assoc';
+    return cache.byFilter[`${yrKey}|${catKey}`] || empty;
+}
+
+function renderDashboardPersonnelSummaryCard() {
+    const uniqEl = document.getElementById('dash-pers-unique');
+    if (!uniqEl) return;
+
+    const yrFilter = (document.getElementById('globalFilterYear') || {}).value || '';
+    const catFilter = (document.getElementById('globalFilterCategory') || {}).value || '';
+    const loggedIn = (typeof isLoggedIn === 'function') ? isLoggedIn() : false;
+
+    const openBtn = document.getElementById('btnDashOpenPersonnel');
+    const guestHint = document.getElementById('dash-pers-guest-hint');
+    if (openBtn) openBtn.classList.toggle('hidden', !loggedIn);
+    if (guestHint) guestHint.classList.toggle('hidden', loggedIn);
+
+    const scopePill = document.getElementById('dash-pers-scope-pill');
+    if (scopePill) {
+        const parts = [yrFilter ? `ปีงบ ${yrFilter}` : 'ทุกปีงบประมาณ'];
+        if (catFilter === 'กกท.') parts.push('กกท.');
+        else if (catFilter === 'สมาคมกีฬา') parts.push('สมาคมกีฬาฯ');
+        if (publicPersonnelSummaryCache && publicPersonnelSummaryCache.scopedForStaff) parts.push('เฉพาะสมาคมที่รับผิดชอบ');
+        scopePill.innerText = parts.join(' • ');
+    }
+
+    const enrEl = document.getElementById('dash-pers-enrollments');
+    const newEl = document.getElementById('dash-pers-new');
+    const newPctEl = document.getElementById('dash-pers-new-pct');
+    const newDescEl = document.getElementById('dash-pers-new-desc');
+    const retEl = document.getElementById('dash-pers-returning');
+    const retPctEl = document.getElementById('dash-pers-returning-pct');
+    const upgEl = document.getElementById('dash-pers-upgraded');
+    const noteEl = document.getElementById('dash-pers-status-note');
+    const barNew = document.getElementById('dash-pers-bar-new');
+    const barRet = document.getElementById('dash-pers-bar-returning');
+
+    if (!publicPersonnelSummaryCache) {
+        uniqEl.innerText = '-';
+        if (newEl) newEl.innerText = '-';
+        if (retEl) retEl.innerText = '-';
+        if (upgEl) upgEl.innerText = '-';
+        if (newPctEl) newPctEl.innerText = '0%';
+        if (retPctEl) retPctEl.innerText = '0%';
+        if (barNew) barNew.style.width = '0%';
+        if (barRet) barRet.style.width = '0%';
+        if (enrEl) enrEl.innerText = publicPersonnelSummaryLoading ? 'กำลังโหลดจากทะเบียนรายชื่อ...' : 'ยังไม่มีข้อมูลจากทะเบียนรายชื่อ';
+        return;
+    }
+
+    const slice = selectDashboardPersonnelSlice(publicPersonnelSummaryCache, yrFilter, catFilter);
+    const uniq = parseSafeNumber(slice.uniquePersons);
+    const enr = parseSafeNumber(slice.enrollments);
+    const newP = parseSafeNumber(slice.newPersons);
+    const retP = parseSafeNumber(slice.returningPersons);
+    const upgP = parseSafeNumber(slice.upgradedPersons);
+    const newPct = uniq > 0 ? ((newP / uniq) * 100).toFixed(1) : '0.0';
+    const retPct = uniq > 0 ? ((retP / uniq) * 100).toFixed(1) : '0.0';
+
+    uniqEl.innerText = uniq.toLocaleString();
+    if (enrEl) {
+        enrEl.innerText = enr > 0
+            ? `ผ่านอบรมรวม ${enr.toLocaleString()} ครั้ง/ที่นั่ง`
+            : 'ยังไม่มีรายชื่อผู้ผ่านอบรมในช่วงที่เลือก';
+    }
+    if (newEl) newEl.innerText = newP.toLocaleString();
+    if (newPctEl) newPctEl.innerText = `${newPct}%`;
+    if (newDescEl) {
+        newDescEl.innerText = yrFilter
+            ? `ยังไม่เคยมีประวัติอบรมก่อนปีงบ ${yrFilter}`
+            : 'อบรม 1 โครงการ (ยังไม่พบประวัติซ้ำ)';
+    }
+    if (retEl) retEl.innerText = retP.toLocaleString();
+    if (retPctEl) retPctEl.innerText = `${retPct}%`;
+    if (upgEl) upgEl.innerText = upgP.toLocaleString();
+    if (noteEl) {
+        const projCnt = parseSafeNumber(publicPersonnelSummaryCache.projectsWithTrainees);
+        noteEl.innerText = projCnt > 0
+            ? `อ้างอิงรายชื่อจาก ${projCnt.toLocaleString()} โครงการ`
+            : 'อ้างอิงรายชื่อที่นำเข้าจริง';
+    }
+    if (barNew) barNew.style.width = uniq > 0 ? `${(newP / uniq) * 100}%` : '0%';
+    if (barRet) barRet.style.width = uniq > 0 ? `${(retP / uniq) * 100}%` : '0%';
+}
+
+async function fetchPublicPersonnelSummary(forceRefresh = false) {
+    if (publicPersonnelSummaryLoading) return;
+    if (publicPersonnelSummaryCache && !forceRefresh) {
+        renderDashboardPersonnelSummaryCard();
+        return;
+    }
+    publicPersonnelSummaryLoading = true;
+    renderDashboardPersonnelSummaryCard();
+    try {
+        const res = await postApiAction({
+            action: 'getPublicPersonnelSummary',
+            token: (typeof authToken !== 'undefined' && authToken) ? authToken : ''
+        }, 1);
+        if (res && res.status === 'success' && res.byFilter) {
+            publicPersonnelSummaryCache = res;
+        }
+    } catch (e) {
+    } finally {
+        publicPersonnelSummaryLoading = false;
+        renderDashboardPersonnelSummaryCard();
+    }
+}
 
 function populatePersonnelAssocFilter() {
     const sel = document.getElementById('personnelAssocFilter');

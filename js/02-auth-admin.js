@@ -235,6 +235,7 @@ function updateAuthUI() {
     applyFormCategoryConstraints();
     if (typeof updateLegacyAssocMigrateBanner === 'function') updateLegacyAssocMigrateBanner();
     if (typeof syncMobileAuthAndInstallUI === 'function') syncMobileAuthAndInstallUI();
+    if (typeof renderDashboardPersonnelSummaryCard === 'function') renderDashboardPersonnelSummaryCard();
 }
 
 async function restoreSession() {
@@ -292,6 +293,8 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
             updateAuthUI();
             applyGlobalFilter();
             if (typeof fetchTraineeCounts === 'function') fetchTraineeCounts();
+            if (typeof publicPersonnelSummaryCache !== 'undefined') publicPersonnelSummaryCache = null;
+            if (typeof fetchPublicPersonnelSummary === 'function') fetchPublicPersonnelSummary(true);
             if (isAdmin() && typeof fetchAdminProjectMeta === 'function') fetchAdminProjectMeta();
             showToast(`ยินดีต้อนรับ ${currentUser.displayName} (${currentUser.role})${rememberMe ? ' • จดจำการเข้าสู่ระบบ 90 วัน' : ''}`);
         } else {
@@ -313,6 +316,7 @@ async function logoutUser() {
     if (typeof clearBulkSelection === 'function') clearBulkSelection();
     if (typeof traineeCountsMap !== 'undefined') traineeCountsMap = {};
     if (typeof personnelAnalyticsCache !== 'undefined') personnelAnalyticsCache = null;
+    if (typeof publicPersonnelSummaryCache !== 'undefined') publicPersonnelSummaryCache = null;
     if (typeof closeTraineesModal === 'function') closeTraineesModal();
     if (typeof closePersonnelDetailModal === 'function') closePersonnelDetailModal();
     if (typeof closeDataQualityModal === 'function') closeDataQualityModal();
@@ -322,6 +326,7 @@ async function logoutUser() {
     if (Array.isArray(globalData)) globalData.forEach(d => { if (d) d.Updated_By = ''; });
     updateAuthUI();
     applyGlobalFilter();
+    if (typeof fetchPublicPersonnelSummary === 'function') fetchPublicPersonnelSummary(true);
     showToast('ออกจากระบบเรียบร้อยแล้ว');
     if (tok) {
         try { await postApiAction({ action: 'logout', token: tok }, 1); } catch (e) {}

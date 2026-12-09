@@ -1453,6 +1453,108 @@ function computePersonnelAnalyticsReport(allRecords, options) {
   };
 }
 
+function computePublicPersonnelSummary(allRecords, options) {
+  const opts = options || {};
+  const supportedYears = Array.isArray(opts.supportedYears) && opts.supportedYears.length > 0
+    ? opts.supportedYears
+    : ["2569", "2570", "2571"];
+  const scopeFilterFn = typeof opts.scopeFilterFn === "function" ? opts.scopeFilterFn : (() => true);
+
+  const globalIdx = buildGlobalPersonIndex(allRecords);
+  const scopedRecords = (allRecords || []).filter(scopeFilterFn);
+  const scopedPassed = scopedRecords.filter(r => r.isPassed);
+
+  const scopedByPersonAll = {};
+  scopedRecords.slice().sort(sortTraineeRecordsChrono).forEach(r => {
+    if (!scopedByPersonAll[r.personKey]) scopedByPersonAll[r.personKey] = [];
+    scopedByPersonAll[r.personKey].push(r);
+  });
+
+  const upgradeSetByPerson = {};
+  Object.keys(scopedByPersonAll).forEach(pk => {
+    const recs = scopedByPersonAll[pk];
+    const rankedLevels = {};
+    let maxRankSeen = -1;
+    let hasUpgrade = false;
+    recs.forEach(r => {
+      if (!r.isPassed) return;
+      const rank = getTrainingLevelRank(r.trainingLevel);
+      if (rank >= 1) rankedLevels[r.trainingLevel] = true;
+      if (rank >= 1 && maxRankSeen >= 1 && rank > maxRankSeen) {
+        hasUpgrade = true;
+      }
+      if (rank > maxRankSeen) maxRankSeen = rank;
+    });
+    if (!hasUpgrade && Object.keys(rankedLevels).length >= 2) hasUpgrade = true;
+    upgradeSetByPerson[pk] = hasUpgrade;
+  });
+
+  const yearSet = {};
+  supportedYears.forEach(y => {
+    const clean = String(y || "").trim();
+    if (clean) yearSet[clean] = true;
+  });
+  scopedPassed.forEach(r => {
+    if (r.fiscalYear) yearSet[r.fiscalYear] = true;
+  });
+  const allYears = Object.keys(yearSet).sort();
+
+  const summarizeSlice = (slicePassed, fiscalYear) => {
+    const targetYrNum = fiscalYear ? (parseInt(fiscalYear, 10) || 0) : 0;
+    const personSeen = {};
+    slicePassed.forEach(r => {
+      personSeen[r.personKey] = true;
+    });
+    const keys = Object.keys(personSeen);
+    let newPersons = 0;
+    let returningPersons = 0;
+    let upgradedPersons = 0;
+    keys.forEach(pk => {
+      const gp = globalIdx.byPerson[pk];
+      const isReturning = targetYrNum > 0
+        ? Boolean(gp && gp.firstFiscalYearNum > 0 && gp.firstFiscalYearNum < targetYrNum)
+        : Boolean(gp && gp.totalPassedCount >= 2);
+      if (isReturning) returningPersons++;
+      else newPersons++;
+      if (upgradeSetByPerson[pk]) upgradedPersons++;
+    });
+    return {
+      enrollments: slicePassed.length,
+      uniquePersons: keys.length,
+      newPersons: newPersons,
+      returningPersons: returningPersons,
+      upgradedPersons: upgradedPersons
+    };
+  };
+
+  const catBuckets = {
+    all: scopedPassed,
+    sat: scopedPassed.filter(r => String(r.mainCategory || "").includes("การกีฬา")),
+    assoc: scopedPassed.filter(r => String(r.mainCategory || "").includes("สมาคมกีฬา"))
+  };
+
+  const byFilter = {};
+  const yearKeys = [""].concat(allYears);
+  yearKeys.forEach(fy => {
+    const yrKey = fy || "all";
+    Object.keys(catBuckets).forEach(catKey => {
+      const list = fy ? catBuckets[catKey].filter(r => r.fiscalYear === fy) : catBuckets[catKey];
+      byFilter[`${yrKey}|${catKey}`] = summarizeSlice(list, fy);
+    });
+  });
+
+  const projSet = {};
+  scopedPassed.forEach(r => { if (r.projectId) projSet[r.projectId] = true; });
+
+  return {
+    status: "success",
+    hasAnyData: scopedPassed.length > 0,
+    projectsWithTrainees: Object.keys(projSet).length,
+    years: allYears,
+    byFilter: byFilter
+  };
+}
+
 // ======================== HTTP Endpoints ========================
 
 function readCachedDataJson() {
@@ -4170,6 +4272,42 @@ function doPost(e) {
         totalMatchedPersons: report.totalMatchedPersons
       };
       const outJson = JSON.stringify(outObj);
+      if (cacheKey && outJson.length < 95000) {
+        try { CacheService.getScriptCache().put(cacheKey, outJson, DATA_CACHE_TTL_SEC); } catch (e) {}
+      }
+      return ContentService.createTextOutput(outJson).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 7.15B สรุปยอดรวมบุคลากรหน้าใหม่ vs เดิม/Re-skill แบบไม่ระบุตัวตน (getPublicPersonnelSummary — PDPA-safe Aggregate Only)
+    if (action === "getPublicPersonnelSummary") {
+      const user = (payload && payload.token) ? verifyToken(ss, payload.token) : null;
+      const isStaffScoped = Boolean(user && user.role === "STAFF");
+      const cacheKey = !isStaffScoped ? `SRTD_PUB_PERS_SUM_${getTraineeCacheVersion()}` : "";
+      if (cacheKey) {
+        try {
+          const cached = CacheService.getScriptCache().get(cacheKey);
+          if (cached) {
+            return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+          }
+        } catch (e) {}
+      }
+
+      const projectMetaMap = loadProjectMetaMap(ss);
+      const allRecords = loadAllTraineeRecords(ss, projectMetaMap);
+      const masterCfg = loadMasterConfigCore(ss);
+      const supportedYears = (masterCfg && Array.isArray(masterCfg.fiscalYears) && masterCfg.fiscalYears.length > 0)
+        ? masterCfg.fiscalYears
+        : ["2569", "2570", "2571"];
+      const scopeFilterFn = isStaffScoped
+        ? ((r) => canUserAccessScope(user, r.mainCategory, r.subCategory))
+        : (() => true);
+
+      const summaryObj = computePublicPersonnelSummary(allRecords, {
+        scopeFilterFn: scopeFilterFn,
+        supportedYears: supportedYears
+      });
+      summaryObj.scopedForStaff = isStaffScoped;
+      const outJson = JSON.stringify(summaryObj);
       if (cacheKey && outJson.length < 95000) {
         try { CacheService.getScriptCache().put(cacheKey, outJson, DATA_CACHE_TTL_SEC); } catch (e) {}
       }

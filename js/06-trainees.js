@@ -425,6 +425,7 @@ function updateTraineeCountInMap(projectId, summary) {
         const startIdx = (currentPage - 1) * itemsPerPage;
         renderTable(finalDataForTable.slice(startIdx, startIdx + itemsPerPage));
     }
+    if (typeof fetchPublicPersonnelSummary === 'function') fetchPublicPersonnelSummary(true);
 }
 
 function updateSingleCitizenIdHint() {

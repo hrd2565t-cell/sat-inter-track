@@ -1018,6 +1018,7 @@ async function loadData(retryCount = 3, preserveState = false, showSuccessToast 
                 updateLastSyncTimestamp();
                 overlay.classList.add('hidden');
                 if (isLoggedIn() && typeof fetchTraineeCounts === 'function') fetchTraineeCounts();
+                if (typeof fetchPublicPersonnelSummary === 'function') fetchPublicPersonnelSummary(Boolean(showSuccessToast));
                 if (isAdmin()) fetchAdminProjectMeta();
                 if (btnRefresh) btnRefresh.disabled = false;
                 if (showSuccessToast) showToast('รีเฟรชข้อมูลล่าสุดจากฐานข้อมูลเรียบร้อยแล้ว');
@@ -1080,6 +1081,7 @@ function refreshDashboardAfterEdit() {
     renderAnalytics(yearData);
     if (canViewTracker()) renderCoordinatorTracker();
     if (!thailandGeoJson) initMap(); else processMapData();
+    if (typeof renderDashboardPersonnelSummaryCard === 'function') renderDashboardPersonnelSummaryCard();
 }
 
 // Auto-Save สถานะการเบิกจ่ายจากตาราง (ตรวจสอบความสอดคล้องกับสถานะงาน)
@@ -1329,6 +1331,7 @@ function applyGlobalFilter() {
     if (!document.getElementById('tab-pathway')?.classList.contains('hidden') && typeof renderPathwayView === 'function') {
         renderPathwayView();
     }
+    if (typeof renderDashboardPersonnelSummaryCard === 'function') renderDashboardPersonnelSummaryCard();
     processMapData();
 }
 

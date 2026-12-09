@@ -57,7 +57,9 @@ assert(gas.includes('restoreDeletedTrainees'), 'gas/รหัส.js missing rest
 assert(gas.includes('deleteSheetRowIndicesFast'), 'gas/รหัส.js missing deleteSheetRowIndicesFast helper');
 assert(gas.includes('payload.targetProjectId || payload.projectId'), 'gas/รหัส.js deleteTraineesBatch should accept targetProjectId');
 assert(gas.includes('action && action !== "saveProjects"'), 'gas/รหัส.js must guard against unknown actions falling through to saveProjects');
-console.log(`PASS: sw.js precaches CSS + all 8 modules, gas/รหัส.js OK (${gasFns.length} fns, 0 duplicates)`);
+assert(gas.includes('getPublicPersonnelSummary'), 'gas/รหัส.js missing getPublicPersonnelSummary action');
+assert(gas.includes('computePublicPersonnelSummary'), 'gas/รหัส.js missing computePublicPersonnelSummary helper');
+console.log(`PASS: sw.js precaches CSS + all ${MODULE_FILES.length} modules, gas/รหัส.js OK (${gasFns.length} fns, 0 duplicates)`);
 
 console.log('\n=== 3. Modular JS Syntax, Duplicate & Cross-Module Runtime Checks ===');
 let allFeFns = [];
@@ -504,4 +506,58 @@ assert(pwOverviewPdf.includes('สมาคม A') && pwOverviewPdf.includes('�
 const pwAssocPdf = browserCtx.buildPathwayAssociationPdfHtml('สมาคม C');
 assert(pwAssocPdf.includes('สมาคม C') && pwAssocPdf.includes('พร้อมขึ้น L3'), 'Association PDF must render Coach/Referee diagnosis');
 
-console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 verified');
+// PDPA-safe Overview Personnel Summary (GAS computePublicPersonnelSummary + FE card rendering)
+const gasCtx = vm.createContext({
+  console, Date, Math, JSON, Set, Map, Array, Object, String, Number, Boolean, RegExp, Error,
+  parseInt, parseFloat, isNaN
+});
+vm.runInContext(gas, gasCtx, { filename: 'gas/รหัส.js' });
+const gasSampleRecords = [
+  { traineeId: 'T1', projectId: 'NSDF-69-01/1', personKey: 'P1', firstName: 'สมชาย', lastName: 'A', fiscalYear: '2569', fiscalYearNum: 2569, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคม A', isPassed: true, startDate: '2025-11-01', createdAt: '2025-11-01 09:00:00' },
+  { traineeId: 'T2', projectId: 'NSDF-70-01/2', personKey: 'P1', firstName: 'สมชาย', lastName: 'A', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L2', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคม A', isPassed: true, startDate: '2026-11-01', createdAt: '2026-11-01 09:00:00' },
+  { traineeId: 'T3', projectId: 'NSDF-70-01/2', personKey: 'P2', firstName: 'สมหญิง', lastName: 'B', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคม A', isPassed: true, startDate: '2026-11-01', createdAt: '2026-11-01 09:00:00' },
+  { traineeId: 'T4', projectId: 'NSDF-70-01/3', personKey: 'P3', firstName: 'วิชัย', lastName: 'C', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L1', mainCategory: 'การกีฬาแห่งประเทศไทย', subCategory: 'กกท.', isPassed: true, startDate: '2026-11-05', createdAt: '2026-11-05 09:00:00' },
+  { traineeId: 'T5', projectId: 'NSDF-70-01/3', personKey: 'P4', firstName: 'ไม่ผ่าน', lastName: 'D', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L1', mainCategory: 'การกีฬาแห่งประเทศไทย', subCategory: 'กกท.', isPassed: false, startDate: '2026-11-05', createdAt: '2026-11-05 09:00:00' }
+];
+const pubSum = gasCtx.computePublicPersonnelSummary(gasSampleRecords, { supportedYears: ['2569', '2570'] });
+assert.strictEqual(pubSum.hasAnyData, true);
+assert.strictEqual(pubSum.projectsWithTrainees, 3);
+assert.strictEqual(pubSum.byFilter['all|all'].uniquePersons, 3);
+assert.strictEqual(pubSum.byFilter['all|all'].enrollments, 4);
+assert.strictEqual(pubSum.byFilter['all|all'].newPersons, 2);
+assert.strictEqual(pubSum.byFilter['all|all'].returningPersons, 1);
+assert.strictEqual(pubSum.byFilter['all|all'].upgradedPersons, 1);
+assert.strictEqual(pubSum.byFilter['2570|assoc'].uniquePersons, 2);
+assert.strictEqual(pubSum.byFilter['2570|assoc'].newPersons, 1);
+assert.strictEqual(pubSum.byFilter['2570|assoc'].returningPersons, 1);
+assert.strictEqual(pubSum.byFilter['2570|sat'].uniquePersons, 1);
+const serializedPubSum = JSON.stringify(pubSum);
+['สมชาย', 'สมหญิง', 'วิชัย', 'directory', 'firstName', 'citizenId'].forEach(pii => {
+  assert(!serializedPubSum.includes(pii), `Public summary MUST NOT contain PII token: ${pii}`);
+});
+
+// FE card selection & rendering tests (Guest, Filtered, Logged-In, Empty)
+vm.runInContext('publicPersonnelSummaryCache = ' + serializedPubSum + '; currentUser = null; authToken = "";', browserCtx);
+browserCtx.document.getElementById('globalFilterYear').value = '';
+browserCtx.document.getElementById('globalFilterCategory').value = '';
+browserCtx.renderDashboardPersonnelSummaryCard();
+assert.strictEqual(elements['dash-pers-unique'].innerText, '3');
+assert.strictEqual(elements['dash-pers-new'].innerText, '2');
+assert.strictEqual(elements['dash-pers-returning'].innerText, '1');
+assert.strictEqual(elements['dash-pers-upgraded'].innerText, '1');
+assert.strictEqual(elements['dash-pers-new-pct'].innerText, '66.7%');
+assert.strictEqual(elements['dash-pers-returning-pct'].innerText, '33.3%');
+
+browserCtx.document.getElementById('globalFilterYear').value = '2570';
+browserCtx.document.getElementById('globalFilterCategory').value = 'สมาคมกีฬา';
+browserCtx.renderDashboardPersonnelSummaryCard();
+assert.strictEqual(elements['dash-pers-unique'].innerText, '2');
+assert.strictEqual(elements['dash-pers-new'].innerText, '1');
+assert.strictEqual(elements['dash-pers-returning'].innerText, '1');
+
+browserCtx.document.getElementById('globalFilterYear').value = '2571';
+browserCtx.renderDashboardPersonnelSummaryCard();
+assert.strictEqual(elements['dash-pers-unique'].innerText, '0');
+assert.strictEqual(elements['dash-pers-new-pct'].innerText, '0.0%');
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card verified');
