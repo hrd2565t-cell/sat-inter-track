@@ -2,6 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const assert = require('assert');
 const path = require('path');
+const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -59,6 +60,8 @@ assert(gas.includes('payload.targetProjectId || payload.projectId'), 'gas/รห
 assert(gas.includes('action && action !== "saveProjects"'), 'gas/รหัส.js must guard against unknown actions falling through to saveProjects');
 assert(gas.includes('getPublicPersonnelSummary'), 'gas/รหัส.js missing getPublicPersonnelSummary action');
 assert(gas.includes('computePublicPersonnelSummary'), 'gas/รหัส.js missing computePublicPersonnelSummary helper');
+assert(gas.includes('makeProjectDedupTracker'), 'gas/รหัส.js missing makeProjectDedupTracker helper');
+assert(gas.includes('computePreviewCidToken'), 'gas/รหัส.js missing computePreviewCidToken helper');
 console.log(`PASS: sw.js precaches CSS + all ${MODULE_FILES.length} modules, gas/รหัส.js OK (${gasFns.length} fns, 0 duplicates)`);
 
 console.log('\n=== 3. Modular JS Syntax, Duplicate & Cross-Module Runtime Checks ===');
@@ -640,4 +643,41 @@ assert(elements['roleHubBody'].innerHTML.includes('Master Data'));
 browserCtx.renderRoleGuideModal();
 assert(elements['roleGuideTitle'].innerText.includes('ADMIN'));
 
-console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub verified');
+// Dual-key Citizen ID + Name deduplication tests (GAS + FE Preview)
+const nodeSha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+['', 'abc', 'preview-salt-123:1100100100101', 'สวัสดีประเทศไทย-1929900126131'].forEach(sample => {
+  assert.strictEqual(browserCtx.sha256HexSync(sample), nodeSha(sample), `sha256HexSync mismatch for: ${sample}`);
+});
+
+const gasTracker = gasCtx.makeProjectDedupTracker();
+gasTracker.add('HASH_111', 'สมชาย', 'ใจดี');
+gasTracker.add('', 'สุชาติ', 'ไม่มีบัตร');
+assert.strictEqual(gasTracker.hasDuplicate('HASH_111', 'สมชาย', 'นามสกุลใหม่'), 'cid', 'Same Citizen ID with different name must be duplicate');
+assert.strictEqual(gasTracker.hasDuplicate('HASH_222', 'สุชาติ', 'ไม่มีบัตร'), 'name', 'Old record without CID + new record with same name and CID must be duplicate');
+assert.strictEqual(gasTracker.hasDuplicate('', 'สมชาย', 'ใจดี'), 'name', 'Old record with CID + new record without CID and same name must be duplicate');
+assert.strictEqual(gasTracker.hasDuplicate('HASH_999', 'สมชาย', 'ใจดี'), '', 'Same name with DIFFERENT Citizen IDs must NOT be duplicate');
+
+const pvSalt = 'uuid-test-salt-999';
+const tok111 = nodeSha(`${pvSalt}:1100100100101`).slice(0, 16);
+const pvExisting = [
+  { firstName: 'สมชาย', lastName: 'ใจดี', citizenId: '1-10xx-xxxxx-01-1', previewCidToken: tok111 },
+  { firstName: 'สุชาติ', lastName: 'ไม่มีบัตร', citizenId: '', previewCidToken: '' }
+];
+const pvIncoming = [
+  { prefix: 'นาย', firstName: 'สมชาย', lastName: 'เปลี่ยนสกุล', citizenId: '1100100100101' }, // same CID, new surname -> existing (cid)
+  { prefix: 'นาย', firstName: 'สุชาติ', lastName: 'ไม่มีบัตร', citizenId: '1234567890123' },   // old had no CID, same name -> existing (name)
+  { prefix: 'นาย', firstName: 'สมชาย', lastName: 'ใจดี', citizenId: '9999999999999' },        // same name, DIFFERENT CID -> NOT dup!
+  { prefix: 'นาง', firstName: 'สมหญิง', lastName: 'คู่แฝด', citizenId: '3100100100109' },     // fresh
+  { prefix: 'นาง', firstName: 'สมหญิง', lastName: 'เปลี่ยนชื่อ', citizenId: '3100100100109' } // batch CID dup -> batch (cid)
+];
+const pvRes = browserCtx.buildTraineeImportPreview(pvIncoming, pvExisting, true, 'ผู้ฝึกสอน', pvSalt);
+assert.strictEqual(pvRes[0]._dupSource, 'existing');
+assert.strictEqual(pvRes[0]._dupReason, 'cid');
+assert.strictEqual(pvRes[1]._dupSource, 'existing');
+assert.strictEqual(pvRes[1]._dupReason, 'name');
+assert.strictEqual(pvRes[2]._dupSource, '', 'Different Citizen ID with same name must NOT be flagged as duplicate');
+assert.strictEqual(pvRes[3]._dupSource, '');
+assert.strictEqual(pvRes[4]._dupSource, 'batch');
+assert.strictEqual(pvRes[4]._dupReason, 'cid');
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub + Dual-Key Dedup verified');

@@ -4,6 +4,7 @@ let traineeCountsMap = {};
 let traineeCountsLoaded = false;
 let activeTraineesProjectId = '';
 let activeTraineesList = [];
+let activeTraineesPreviewSalt = '';
 let activeTraineesSummary = { total: 0, passed: 0 };
 let activeTraineesCanEdit = false;
 let activeTraineesRevealed = false;
@@ -162,14 +163,135 @@ function computeTraineeDedupKeyClient(citizenId, firstName, lastName) {
     return 'N:' + f + '|' + l;
 }
 
-function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaultRole) {
-    const existingNameKeys = new Set();
+function sha256HexSync(input) {
+    const str = String(input ?? '');
+    const bytes = [];
+    for (let i = 0; i < str.length; i++) {
+        let code = str.charCodeAt(i);
+        if (code < 0x80) {
+            bytes.push(code);
+        } else if (code < 0x800) {
+            bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+        } else if (code < 0xd800 || code >= 0xe000) {
+            bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+        } else {
+            i++;
+            code = 0x10000 + (((code & 0x3ff) << 10) | (str.charCodeAt(i) & 0x3ff));
+            bytes.push(
+                0xf0 | (code >> 18),
+                0x80 | ((code >> 12) & 0x3f),
+                0x80 | ((code >> 6) & 0x3f),
+                0x80 | (code & 0x3f)
+            );
+        }
+    }
+
+    const K = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    let H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while ((bytes.length % 64) !== 56) bytes.push(0);
+    const hi = Math.floor(bitLen / 0x100000000);
+    const lo = bitLen >>> 0;
+    bytes.push((hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff);
+    bytes.push((lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
+
+    const w = new Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let offset = 0; offset < bytes.length; offset += 64) {
+        for (let i = 0; i < 16; i++) {
+            const j = offset + i * 4;
+            w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) | 0;
+        }
+        for (let i = 16; i < 64; i++) {
+            const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+            const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+        }
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let i = 0; i < 64; i++) {
+            const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            const ch = (e & f) ^ ((~e) & g);
+            const temp1 = (h + S1 + ch + K[i] + w[i]) | 0;
+            const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const temp2 = (S0 + maj) | 0;
+            h = g; g = f; f = e; e = (d + temp1) | 0;
+            d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+        }
+        H = [
+            (H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0,
+            (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + h) | 0
+        ];
+    }
+    return H.map(v => ('00000000' + (v >>> 0).toString(16)).slice(-8)).join('');
+}
+
+function computePreviewCidTokenClient(previewSalt, cleanCid) {
+    const salt = String(previewSalt || '').trim();
+    const clean = String(cleanCid || '').trim();
+    if (!salt || !clean) return '';
+    return sha256HexSync(`${salt}:${clean.toUpperCase()}`).slice(0, 16);
+}
+
+function makeClientDedupTracker() {
+    const cidSet = new Set();
+    const nameWithCidMap = new Map();
+    const nameWithoutCidSet = new Set();
+    const mkNameKey = (fn, ln) => {
+        const f = String(fn || '').trim().toLowerCase();
+        const l = String(ln || '').trim().toLowerCase();
+        return (f || l) ? `N:${f}|${l}` : '';
+    };
+    return {
+        hasDuplicate(cidKey, firstName, lastName) {
+            const ck = String(cidKey || '').trim();
+            const nk = mkNameKey(firstName, lastName);
+            if (ck && cidSet.has(ck)) return 'cid';
+            if (nk) {
+                if (!ck && (nameWithoutCidSet.has(nk) || nameWithCidMap.has(nk))) return 'name';
+                if (ck && nameWithoutCidSet.has(nk)) return 'name';
+            }
+            return '';
+        },
+        add(cidKey, firstName, lastName) {
+            const ck = String(cidKey || '').trim();
+            const nk = mkNameKey(firstName, lastName);
+            if (ck) {
+                cidSet.add(ck);
+                if (nk) {
+                    if (!nameWithCidMap.has(nk)) nameWithCidMap.set(nk, new Set());
+                    nameWithCidMap.get(nk).add(ck);
+                }
+            } else if (nk) {
+                nameWithoutCidSet.add(nk);
+            }
+        }
+    };
+}
+
+function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaultRole, previewSalt = '') {
+    const salt = String(previewSalt || '').trim();
+    const existingTracker = makeClientDedupTracker();
     (existingList || []).forEach(ex => {
-        const fn = String(ex.firstName || '').trim().toLowerCase();
-        const ln = String(ex.lastName || '').trim().toLowerCase();
-        if (fn || ln) existingNameKeys.add(`N:${fn}|${ln}`);
+        let exCidTok = String(ex.previewCidToken || '').trim();
+        if (!exCidTok && salt && ex.citizenId && !/[xX*]{2,}/.test(ex.citizenId)) {
+            const exCidClean = validateThaiCitizenIdChecksum(ex.citizenId).clean;
+            if (exCidClean) exCidTok = computePreviewCidTokenClient(salt, exCidClean);
+        }
+        existingTracker.add(exCidTok ? `T:${exCidTok}` : '', ex.firstName, ex.lastName);
     });
-    const batchSeen = new Set();
+    const batchTracker = makeClientDedupTracker();
     return (rawRows || []).map((row, idx) => {
         let prefix = cleanTraineeText(row.prefix || '');
         let firstName = cleanTraineeText(row.firstName || '');
@@ -227,18 +349,27 @@ function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaul
         const certificateNo = cleanTraineeText(row.certificateNo || '');
         const phone = cleanTraineeText(row.phone || '').replace(/[^\d]/g, '') || cleanTraineeText(row.phone || '');
 
-        const nameKey = (firstName || lastName) ? `N:${firstName.toLowerCase()}|${lastName.toLowerCase()}` : '';
-        const cidKey = cidRes.clean ? `H:${cidRes.clean}` : '';
+        const rawCidKey = cidRes.clean ? `H:${cidRes.clean.toUpperCase()}` : '';
+        const previewTok = (salt && cidRes.clean) ? computePreviewCidTokenClient(salt, cidRes.clean) : '';
+        const existingCidKey = previewTok ? `T:${previewTok}` : '';
         let dupSource = '';
+        let dupReason = '';
         if (!firstName && !lastName) {
             dupSource = 'invalid_name';
-        } else if ((cidKey && batchSeen.has(cidKey)) || (nameKey && batchSeen.has(nameKey))) {
-            dupSource = 'batch';
-        } else if (nameKey && existingNameKeys.has(nameKey)) {
-            dupSource = 'existing';
+        } else {
+            const batchDup = batchTracker.hasDuplicate(rawCidKey, firstName, lastName);
+            if (batchDup) {
+                dupSource = 'batch';
+                dupReason = batchDup;
+            } else {
+                const exDup = existingTracker.hasDuplicate(existingCidKey, firstName, lastName);
+                if (exDup) {
+                    dupSource = 'existing';
+                    dupReason = exDup;
+                }
+            }
         }
-        if (cidKey) batchSeen.add(cidKey);
-        if (nameKey) batchSeen.add(nameKey);
+        batchTracker.add(rawCidKey, firstName, lastName);
 
         return {
             _rawIdx: row._rawIdx !== undefined ? row._rawIdx : idx,
@@ -256,6 +387,7 @@ function buildTraineeImportPreview(rawRows, existingList, skipDuplicates, defaul
             resultStatus,
             phone,
             _dupSource: dupSource,
+            _dupReason: dupReason,
             _missingLastName: Boolean(firstName && !lastName),
             _missingPrefix: Boolean((firstName || lastName) && !prefix),
             _willSkip: Boolean(dupSource === 'invalid_name' || (skipDuplicates && (dupSource === 'batch' || dupSource === 'existing')))
@@ -510,6 +642,7 @@ function openTraineesModal(projectId) {
         return;
     }
     activeTraineesProjectId = cleanId;
+    activeTraineesPreviewSalt = '';
     activeTraineesRevealed = false;
     activeTraineesCanEdit = canUserEditItem(item);
     selectedTraineeIds.clear();
@@ -774,6 +907,7 @@ async function loadActiveProjectTrainees(revealSensitive = false, auditReason = 
         if (handleUnauthorizedResponse(res)) { closeTraineesModal(); return; }
         if (res && res.status === 'success') {
             activeTraineesList = Array.isArray(res.items) ? res.items : [];
+            activeTraineesPreviewSalt = String(res.previewSalt || '').trim();
             const validIds = new Set(activeTraineesList.map(t => t.traineeId));
             selectedTraineeIds.forEach(id => { if (!validIds.has(id)) selectedTraineeIds.delete(id); });
             activeTraineesCanEdit = Boolean(res.canEdit);
@@ -1193,10 +1327,12 @@ function renderTraineeImportPreviewTable(rows, tbodyId, summaryId, source = 'exc
             statusBadge = '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">✕ ไม่มีชื่อ-นามสกุล</span>';
             rowCls = 'bg-red-50/70';
         } else if (r._dupSource === 'existing') {
-            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">⚠️ ซ้ำกับข้อมูลเดิม</span>';
+            const lbl = r._dupReason === 'cid' ? '⚠️ เลขบัตรซ้ำกับข้อมูลเดิม' : '⚠️ ชื่อซ้ำกับข้อมูลเดิม';
+            statusBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">${lbl}</span>`;
             rowCls = 'bg-amber-50/60';
         } else if (r._dupSource === 'batch') {
-            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">⚠️ ซ้ำในชุดเดียวกัน</span>';
+            const lbl = r._dupReason === 'cid' ? '⚠️ เลขบัตรซ้ำในชุดเดียวกัน' : '⚠️ ชื่อซ้ำในชุดเดียวกัน';
+            statusBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">${lbl}</span>`;
             rowCls = 'bg-amber-50/60';
         } else if (r._cidStatus === 'invalid_checksum' || r._cidStatus === 'invalid_length') {
             statusBadge = '<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-semibold">⚠️ เลขบัตรไม่ตรง Checksum</span>';
@@ -1320,7 +1456,7 @@ function rebuildExcelPreviewFromMatrix(keepExistingMapping = true) {
         .filter(r => !excelExcludedRawIndices.has(r._rawIdx));
     const skipDup = document.getElementById('traineesExcelSkipDup')?.checked !== false;
     const proj = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
-    parsedExcelTrainees = buildTraineeImportPreview(taggedRows, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
+    parsedExcelTrainees = buildTraineeImportPreview(taggedRows, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj), activeTraineesPreviewSalt);
     renderTraineeImportPreviewTable(parsedExcelTrainees, 'traineesExcelPreviewBody', 'traineesExcelPreviewSummary', 'excel', excelSkippedSubHeaderCount, excelExcludedRawIndices.size);
 }
 
@@ -1445,7 +1581,7 @@ function parseTraineesPasteInput(keepExistingMapping = false) {
         .filter(r => !pasteExcludedRawIndices.has(r._rawIdx));
     const skipDup = document.getElementById('traineesPasteSkipDup')?.checked !== false;
     const proj = globalData.find(d => String(d.ID || '').trim() === activeTraineesProjectId);
-    parsedPasteTrainees = buildTraineeImportPreview(taggedRows, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj));
+    parsedPasteTrainees = buildTraineeImportPreview(taggedRows, activeTraineesList, skipDup, inferDefaultRoleFromProject(proj), activeTraineesPreviewSalt);
     prevArea?.classList.toggle('hidden', parsedPasteTrainees.length === 0 && pasteExcludedRawIndices.size === 0);
     renderTraineeImportPreviewTable(parsedPasteTrainees, 'traineesPastePreviewBody', 'traineesPastePreviewSummary', 'paste', pasteSkippedSubHeaderCount, pasteExcludedRawIndices.size);
 }

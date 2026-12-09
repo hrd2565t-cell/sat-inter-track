@@ -744,6 +744,56 @@ function computeTraineeDedupKey(citizenHash, firstName, lastName) {
   return "N:" + f + "|" + l;
 }
 
+function buildTraineeNameKey(firstName, lastName) {
+  const f = String(firstName || "").trim().toLowerCase();
+  const l = String(lastName || "").trim().toLowerCase();
+  if (!f && !l) return "";
+  return "N:" + f + "|" + l;
+}
+
+function makeProjectDedupTracker() {
+  const cidSet = new Set();
+  const nameWithCidMap = new Map();
+  const nameWithoutCidSet = new Set();
+  return {
+    hasDuplicate: function(cidKey, firstName, lastName) {
+      const ck = String(cidKey || "").trim();
+      const nk = buildTraineeNameKey(firstName, lastName);
+      if (ck && cidSet.has(ck)) return "cid";
+      if (nk) {
+        if (!ck && (nameWithoutCidSet.has(nk) || nameWithCidMap.has(nk))) return "name";
+        if (ck && nameWithoutCidSet.has(nk)) return "name";
+      }
+      return "";
+    },
+    add: function(cidKey, firstName, lastName) {
+      const ck = String(cidKey || "").trim();
+      const nk = buildTraineeNameKey(firstName, lastName);
+      if (ck) {
+        cidSet.add(ck);
+        if (nk) {
+          if (!nameWithCidMap.has(nk)) nameWithCidMap.set(nk, new Set());
+          nameWithCidMap.get(nk).add(ck);
+        }
+      } else if (nk) {
+        nameWithoutCidSet.add(nk);
+      }
+    }
+  };
+}
+
+function computePreviewCidToken(previewSalt, rawCid) {
+  const salt = String(previewSalt || "").trim();
+  const clean = normalizeCitizenId(rawCid);
+  if (!salt || !clean) return "";
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    salt + ":" + clean.toUpperCase(),
+    Utilities.Charset.UTF_8
+  );
+  return digest.map(b => ("0" + (b & 0xff).toString(16)).slice(-2)).join("").slice(0, 16);
+}
+
 function generateNextTraineeIdFactory(sheet, fySuffix) {
   let maxSeq = 0;
   if (sheet && sheet.getLastRow() > 1) {
@@ -763,7 +813,7 @@ function generateNextTraineeIdFactory(sheet, fySuffix) {
   };
 }
 
-function serializeTraineeRow(row, headers, wantReveal, tz) {
+function serializeTraineeRow(row, headers, wantReveal, tz, previewSalt) {
   const obj = {};
   headers.forEach((h, idx) => {
     if (!h) return;
@@ -775,6 +825,7 @@ function serializeTraineeRow(row, headers, wantReveal, tz) {
   });
   const rawCid = obj["Citizen_ID"] || "";
   const rawPhone = obj["Phone"] || "";
+  const previewCidToken = previewSalt ? computePreviewCidToken(previewSalt, rawCid) : "";
   return {
     traineeId: obj["Trainee_ID"] || "",
     projectId: obj["Project_ID"] || "",
@@ -783,6 +834,7 @@ function serializeTraineeRow(row, headers, wantReveal, tz) {
     lastName: obj["Last_Name"] || "",
     citizenId: wantReveal ? rawCid : maskCitizenId(rawCid),
     hasCitizenId: Boolean(rawCid),
+    previewCidToken: previewCidToken,
     gender: obj["Gender"] || "",
     roleType: obj["Role_Type"] || "",
     organization: obj["Organization"] || "",
@@ -3220,6 +3272,7 @@ function doPost(e) {
       }
       const canEdit = (user.role === "ADMIN" || (user.role === "STAFF" && canUserAccessScope(user, proj.mainCategory, proj.subCategory)));
       const wantReveal = Boolean(payload && payload.revealSensitive) && canEdit;
+      const previewSalt = canEdit ? Utilities.getUuid() : "";
 
       const items = [];
       let totalCount = 0;
@@ -3237,7 +3290,7 @@ function doPost(e) {
           if (pidIdx !== -1) {
             for (let r = 1; r < values.length; r++) {
               if (String(values[r][pidIdx] || "").trim() === projectId) {
-                const ser = serializeTraineeRow(values[r], headers, wantReveal, tz);
+                const ser = serializeTraineeRow(values[r], headers, wantReveal, tz, previewSalt);
                 items.push(ser);
                 totalCount++;
                 if (!ser.resultStatus || ser.resultStatus === "ผ่านการอบรม") passedCount++;
@@ -3295,7 +3348,8 @@ function doPost(e) {
         items: items,
         summary: { total: totalCount, passed: passedCount, newCount: newCount, returningCount: returningCount },
         canEdit: canEdit,
-        revealed: wantReveal
+        revealed: wantReveal,
+        previewSalt: previewSalt
       });
     }
 
@@ -3356,21 +3410,23 @@ function doPost(e) {
           }
         }
 
-        const existingKeys = new Set();
+        const dedupTracker = makeProjectDedupTracker();
         if (skipDuplicates && sheet.getLastRow() > 1) {
           const curVals = sheet.getDataRange().getValues();
           const pidIdx = headers.indexOf("Project_ID");
+          const cidIdx = headers.indexOf("Citizen_ID");
           const hashIdx = headers.indexOf("Citizen_ID_Hash");
           const fnIdx = headers.indexOf("First_Name");
           const lnIdx = headers.indexOf("Last_Name");
           for (let r = 1; r < curVals.length; r++) {
             if (String(curVals[r][pidIdx] || "").trim() === projectId) {
-              const k = computeTraineeDedupKey(
-                hashIdx !== -1 ? curVals[r][hashIdx] : "",
+              const rowHash = (hashIdx !== -1 ? String(curVals[r][hashIdx] || "").trim() : "")
+                || (cidIdx !== -1 ? hashCitizenId(curVals[r][cidIdx]) : "");
+              dedupTracker.add(
+                rowHash,
                 fnIdx !== -1 ? curVals[r][fnIdx] : "",
                 lnIdx !== -1 ? curVals[r][lnIdx] : ""
               );
-              if (k) existingKeys.add(k);
             }
           }
         }
@@ -3385,12 +3441,11 @@ function doPost(e) {
           if (!firstName && !lastName) return;
           const cleanCid = isMaskedPlaceholder(item.citizenId) ? "" : normalizeCitizenId(item.citizenId);
           const cidHash = hashCitizenId(cleanCid);
-          const dedupKey = computeTraineeDedupKey(cidHash, firstName, lastName);
-          if (skipDuplicates && dedupKey && existingKeys.has(dedupKey)) {
+          if (skipDuplicates && dedupTracker.hasDuplicate(cidHash, firstName, lastName)) {
             skippedDuplicateCount++;
             return;
           }
-          if (dedupKey) existingKeys.add(dedupKey);
+          dedupTracker.add(cidHash, firstName, lastName);
 
           const cleanPhone = isMaskedPlaceholder(item.phone) ? "" : normalizePhoneText(item.phone);
           const rowMap = {
@@ -3534,22 +3589,25 @@ function doPost(e) {
           cleanPhone = isMaskedPlaceholder(tItem.phone) ? "" : normalizePhoneText(tItem.phone);
         }
 
-        const dedupKey = computeTraineeDedupKey(cidHash, firstName, lastName);
-        if (dedupKey && !payload.allowDuplicate) {
+        if (!payload.allowDuplicate) {
+          const singleTracker = makeProjectDedupTracker();
           for (let r = 1; r < values.length; r++) {
             if (r === matchRowIdx) continue;
             if (String(values[r][pidIdx] || "").trim() !== projectId) continue;
-            const otherKey = computeTraineeDedupKey(
-              hashIdx !== -1 ? values[r][hashIdx] : "",
+            const rowHash = (hashIdx !== -1 ? String(values[r][hashIdx] || "").trim() : "")
+              || (cidIdx !== -1 ? hashCitizenId(values[r][cidIdx]) : "");
+            singleTracker.add(
+              rowHash,
               fnIdx !== -1 ? values[r][fnIdx] : "",
               lnIdx !== -1 ? values[r][lnIdx] : ""
             );
-            if (otherKey && otherKey === dedupKey) {
-              return createJsonResponse({
-                status: 'error',
-                message: `พบรายชื่อหรือเลขบัตรประชาชนนี้ซ้ำในโครงการ "${projectId}" แล้ว`
-              });
-            }
+          }
+          const dupReason = singleTracker.hasDuplicate(cidHash, firstName, lastName);
+          if (dupReason) {
+            const msg = dupReason === "cid"
+              ? `พบเลขบัตรประจำตัวประชาชนนี้ซ้ำในโครงการ "${projectId}" แล้ว`
+              : `พบชื่อ-นามสกุลนี้ซ้ำในโครงการ "${projectId}" แล้ว`;
+            return createJsonResponse({ status: 'error', message: msg });
           }
         }
 
