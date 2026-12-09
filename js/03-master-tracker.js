@@ -594,12 +594,105 @@ function getLocalTodayIso() {
     return `${y}-${m}-${day}`;
 }
 
+function isProjectEligibleForRoster(item) {
+    if (!item) return false;
+    const op = String(item.Operation_Status || '').trim();
+    if (isInactiveOp(op)) return false;
+    return op === 'ดำเนินงานเสร็จสิ้น' || parseSafeNumber(item.Passed_People) > 0;
+}
+
+function isProjectMissingRoster(item, countsMap) {
+    if (!isProjectEligibleForRoster(item)) return false;
+    const id = String(item.ID || '').trim();
+    if (!id) return false;
+    const rec = countsMap && countsMap[id];
+    const total = rec ? parseSafeNumber(rec.total) : 0;
+    return total === 0;
+}
+
+function computeRosterCoverageAndMissing(data, countsMap) {
+    const list = Array.isArray(data) ? data : [];
+    const map = countsMap || {};
+    let eligibleCount = 0;
+    let filledCount = 0;
+    const missingItems = [];
+    const mismatchItems = [];
+    const missingAssocSet = new Set();
+    const coordMap = {};
+
+    list.forEach(item => {
+        if (!isProjectEligibleForRoster(item)) return;
+        eligibleCount++;
+        const id = String(item.ID || '').trim();
+        const rec = id ? map[id] : null;
+        const total = rec ? parseSafeNumber(rec.total) : 0;
+        const passedRoster = rec ? parseSafeNumber(rec.passed) : 0;
+        const projPassed = parseSafeNumber(item.Passed_People);
+
+        if (total > 0) {
+            filledCount++;
+            if (projPassed > 0 && passedRoster !== projPassed) {
+                mismatchItems.push({ item, rosterPassed: passedRoster, projectPassed: projPassed });
+            }
+            return;
+        }
+
+        missingItems.push(item);
+        const mainCat = String(item.Main_Category || '').trim();
+        const isSat = mainCat.includes('การกีฬา');
+        const subName = String(item.Sub_Category || mainCat || 'ไม่ระบุหน่วยงาน').trim();
+        missingAssocSet.add(subName);
+
+        const coordName = isSat
+            ? 'การกีฬาแห่งประเทศไทย (กกท.)'
+            : (getCoordinatorForAssociation(subName) || 'ยังไม่ระบุผู้ประสานงาน (รอจัดสรร)');
+
+        if (!coordMap[coordName]) {
+            coordMap[coordName] = {
+                coordName,
+                isSat,
+                missingCount: 0,
+                assocsMap: {}
+            };
+        }
+        coordMap[coordName].missingCount++;
+        if (!coordMap[coordName].assocsMap[subName]) {
+            coordMap[coordName].assocsMap[subName] = {
+                assocName: subName,
+                projects: []
+            };
+        }
+        coordMap[coordName].assocsMap[subName].projects.push(item);
+    });
+
+    const coveragePct = eligibleCount > 0 ? Math.round((filledCount / eligibleCount) * 100) : 0;
+    const byCoordinator = Object.values(coordMap).map(c => ({
+        coordName: c.coordName,
+        isSat: c.isSat,
+        missingCount: c.missingCount,
+        assocs: Object.values(c.assocsMap).sort((a, b) => (b.projects.length - a.projects.length) || a.assocName.localeCompare(b.assocName, 'th'))
+    })).sort((a, b) => (b.missingCount - a.missingCount) || a.coordName.localeCompare(b.coordName, 'th'));
+
+    return {
+        eligibleCount,
+        filledCount,
+        missingItems,
+        mismatchItems,
+        coveragePct,
+        missingAssocCount: missingAssocSet.size,
+        byCoordinator
+    };
+}
+
 function getBottleneckCountsAndLists(data) {
     const todayIso = getLocalTodayIso();
     const returnedItems = [];
     const overdueItems = [];
     const doneUnpaidItems = [];
     const unassignedTierItems = [];
+    const missingRosterItems = [];
+    const canCheckRoster = typeof traineeCountsLoaded !== 'undefined' && traineeCountsLoaded;
+    const countsRef = (typeof traineeCountsMap !== 'undefined' && traineeCountsMap) ? traineeCountsMap : {};
 
     (Array.isArray(data) ? data : []).forEach(item => {
         const op = String(item.Operation_Status || '').trim();
@@ -618,9 +711,12 @@ function getBottleneckCountsAndLists(data) {
         if (!isInactiveOp(op) && getEffectiveTrainingLevel(item).level === 'unassigned') {
             unassignedTierItems.push(item);
         }
+        if (canCheckRoster && isProjectMissingRoster(item, countsRef)) {
+            missingRosterItems.push(item);
+        }
     });
 
-    return { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems };
+    return { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems, missingRosterItems };
 }
 
 function getInactiveAssociationsContext() {
@@ -749,7 +845,7 @@ function updateExecutiveKpiAndAlerts(data) {
             alertsBar.classList.add('hidden');
             return;
         }
-        const { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems } = getBottleneckCountsAndLists(list);
+        const { returnedItems, overdueItems, doneUnpaidItems, unassignedTierItems, missingRosterItems } = getBottleneckCountsAndLists(list);
         const pills = [];
         if (returnedItems.length > 0) {
             pills.push(`<button type="button" onclick="handleAlertFilterClick('returned', 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)')" class="px-2.5 py-1 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold transition shadow-xs">🔴 ส่งกลับเพื่อปรับปรุง (โดยผจก.): ${returnedItems.length}</button>`);
@@ -759,6 +855,9 @@ function updateExecutiveKpiAndAlerts(data) {
         }
         if (doneUnpaidItems.length > 0) {
             pills.push(`<button type="button" onclick="handleAlertFilterClick('done_unpaid', 'ดำเนินงานเสร็จสิ้นแต่รอเบิกจ่าย')" class="px-2.5 py-1 rounded-full bg-yellow-100 hover:bg-yellow-200 text-yellow-900 border border-yellow-300 text-xs font-bold transition shadow-xs">🟡 ดำเนินงานเสร็จสิ้นแต่รอเบิกจ่าย: ${doneUnpaidItems.length}</button>`);
+        }
+        if (missingRosterItems.length > 0) {
+            pills.push(`<button type="button" onclick="handleAlertFilterClick('missing_roster', 'เสร็จสิ้น/มียอดผ่านแต่ยังไม่ลงรายชื่อ')" class="px-2.5 py-1 rounded-full bg-teal-100 hover:bg-teal-200 text-teal-900 border border-teal-300 text-xs font-bold transition shadow-xs">👥 ยังไม่ลงรายชื่อผู้ผ่านอบรม: ${missingRosterItems.length}</button>`);
         }
         if (unassignedTierItems.length > 0) {
             pills.push(`<button type="button" onclick="handleAlertFilterClick('unassigned_tier', 'รอระบุระดับหลักสูตร (L1–L3)')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition shadow-xs">⚠️ รอระบุระดับหลักสูตร: ${unassignedTierItems.length}</button>`);
@@ -790,6 +889,118 @@ function handleAlertFilterClick(alertKey, title) {
     btnClear.classList.remove('hidden'); btnClear.classList.add('flex');
     applyTableSearch();
     document.getElementById('view-section-table').parentElement.scrollIntoView({ behavior: 'smooth' });
+}
+
+function openMissingRosterModal() {
+    if (!isLoggedIn()) { openLoginModal(); return; }
+    renderMissingRosterModal();
+    const modal = document.getElementById('missingRosterModal');
+    const content = document.getElementById('missingRosterModalContent');
+    if (modal && content) {
+        modal.classList.remove('hidden');
+        setTimeout(() => content.classList.remove('scale-95', 'opacity-0'), 10);
+    }
+}
+
+function closeMissingRosterModal() {
+    const modal = document.getElementById('missingRosterModal');
+    const content = document.getElementById('missingRosterModalContent');
+    if (!modal || modal.classList.contains('hidden')) return;
+    if (content) content.classList.add('scale-95', 'opacity-0');
+    setTimeout(() => modal.classList.add('hidden'), 200);
+}
+
+function renderMissingRosterModal() {
+    const sumEl = document.getElementById('missingRosterModalSummary');
+    const bodyEl = document.getElementById('missingRosterModalBody');
+    if (!bodyEl) return;
+
+    if (typeof traineeCountsLoaded === 'undefined' || !traineeCountsLoaded) {
+        if (sumEl) sumEl.innerText = '⏳ กำลังโหลดยอดรายชื่อจากฐานข้อมูล...';
+        bodyEl.innerHTML = '<div class="p-6 text-center text-gray-500 text-sm">กำลังตรวจสอบรายการค้างลงรายชื่อ...</div>';
+        return;
+    }
+
+    const cov = computeRosterCoverageAndMissing(currentFilteredData, traineeCountsMap);
+    const yr = (document.getElementById('globalFilterYear') || {}).value || '';
+    const yrLabel = yr ? `ปีงบประมาณ พ.ศ. ${yr}` : 'ทุกปีงบประมาณ';
+
+    if (sumEl) {
+        sumEl.innerText = `${yrLabel} • ลงรายชื่อแล้ว ${cov.filledCount}/${cov.eligibleCount} โครงการ (${cov.coveragePct}%) • ค้าง ${cov.missingItems.length} โครงการ (${cov.missingAssocCount} หน่วยงาน)`;
+    }
+
+    if (cov.missingItems.length === 0) {
+        bodyEl.innerHTML = `<div class="p-8 text-center bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 font-bold text-sm">
+            ✅ ยอดเยี่ยม! ทุกโครงการที่ดำเนินงานเสร็จสิ้นหรือมียอดผ่านอบรมในช่วงที่เลือก ลงรายชื่อครบ 100% แล้ว
+        </div>`;
+        return;
+    }
+
+    bodyEl.innerHTML = cov.byCoordinator.map(c => {
+        const assocRows = c.assocs.map(a => {
+            const safeAssoc = escapeJsString(a.assocName);
+            const projChips = a.projects.map(p => {
+                const safeId = escapeJsString(p.ID);
+                const passedTxt = parseSafeNumber(p.Passed_People) > 0 ? ` (${parseSafeNumber(p.Passed_People)} คน)` : '';
+                return `<button type="button" onclick="openProjectDetailModal('${safeId}')" title="${escapeHtml(p.Project_Name || p.Project_Activity || '')}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 font-mono text-[11px] font-bold transition">${escapeHtml(p.ID)}${escapeHtml(passedTxt)}</button>`;
+            }).join('');
+            return `<div class="p-3 bg-white border border-gray-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="min-w-0 space-y-1.5">
+                    <div class="font-bold text-xs sm:text-sm text-gray-800">${escapeHtml(a.assocName)} <span class="ml-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">ค้าง ${a.projects.length} โครงการ</span></div>
+                    <div class="flex flex-wrap gap-1.5">${projChips}</div>
+                </div>
+                <button type="button" onclick="jumpToMissingRosterAssoc('${safeAssoc}')" class="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 text-xs font-bold transition whitespace-nowrap self-start sm:self-center">กรองดูในตาราง →</button>
+            </div>`;
+        }).join('');
+
+        return `<div class="bg-slate-50 border border-gray-200 rounded-xl overflow-hidden">
+            <div class="px-4 py-2.5 bg-gradient-to-r from-slate-100 to-white border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="font-bold text-sm text-blue-950">${c.isSat ? '🏢' : '👤'} ${escapeHtml(c.coordName)}</div>
+                <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">ค้าง ${c.missingCount} โครงการ (${c.assocs.length} หน่วยงาน)</span>
+            </div>
+            <div class="p-3 space-y-2">${assocRows}</div>
+        </div>`;
+    }).join('');
+}
+
+function jumpToMissingRosterAssoc(assocName) {
+    closeMissingRosterModal();
+    switchTab('dashboard');
+    const subSel = document.getElementById('subCategoryFilter');
+    if (subSel) subSel.value = assocName || '';
+    handleAlertFilterClick('missing_roster', `${assocName || 'ทั้งหมด'} • ยังไม่ลงรายชื่อ`);
+}
+
+function filterAllMissingRostersInTable() {
+    closeMissingRosterModal();
+    switchTab('dashboard');
+    const subSel = document.getElementById('subCategoryFilter');
+    if (subSel) subSel.value = '';
+    handleAlertFilterClick('missing_roster', 'เสร็จสิ้น/มียอดผ่านแต่ยังไม่ลงรายชื่อ');
+}
+
+function copyMissingRosterLineSummary() {
+    if (typeof traineeCountsLoaded === 'undefined' || !traineeCountsLoaded) {
+        showToast('กำลังโหลดข้อมูลรายชื่อ กรุณารอสักครู่', true);
+        return;
+    }
+    const yr = (document.getElementById('globalFilterYear') || {}).value || '';
+    const yrLabel = yr ? `ปีงบประมาณ พ.ศ. ${yr}` : 'ทุกปีงบประมาณ';
+    const cov = computeRosterCoverageAndMissing(currentFilteredData, traineeCountsMap);
+    if (cov.missingItems.length === 0) {
+        showToast('ทุกโครงการลงรายชื่อครบ 100% แล้ว');
+        return;
+    }
+    const lines = [
+        `👥 แจ้งเตือนโครงการที่เสร็จสิ้นแต่ยังไม่ลงรายชื่อผู้ผ่านอบรม (${yrLabel})`,
+        `• ความครบถ้วน: ${cov.filledCount}/${cov.eligibleCount} โครงการ (${cov.coveragePct}%) | ค้าง ${cov.missingItems.length} โครงการ (${cov.missingAssocCount} หน่วยงาน)`,
+        ``
+    ];
+    cov.byCoordinator.forEach((c, idx) => {
+        const assocTxt = c.assocs.map(a => `${a.assocName} (${a.projects.map(p => p.ID).join(', ')})`).join('; ');
+        lines.push(`${idx + 1}. ${c.coordName} [ค้าง ${c.missingCount}]: ${assocTxt}`);
+    });
+    copyTextToClipboard(lines.join('\n'), 'คัดลอกแจ้งเตือนค้างลงรายชื่อส่ง LINE แล้ว');
 }
 
 // ======================== Data Quality Guard (Phase 4 Step 1) ========================
@@ -1273,6 +1484,8 @@ const trackerExpandedSet = new Set();
 function computeCoordinatorTrackerStats() {
     const todayIso = getLocalTodayIso();
     const yearData = getYearFilteredData(globalData).filter(i => (i.Main_Category || '').includes('สมาคมกีฬา'));
+    const canCheckRoster = typeof traineeCountsLoaded !== 'undefined' && traineeCountsLoaded;
+    const countsRef = (typeof traineeCountsMap !== 'undefined' && traineeCountsMap) ? traineeCountsMap : {};
     const byAssoc = {};
     yearData.forEach(item => {
         const sub = String(item.Sub_Category || '').trim();
@@ -1287,6 +1500,7 @@ function computeCoordinatorTrackerStats() {
                 overdueCount: 0,
                 unassignedCount: 0,
                 returnedCount: 0,
+                missingRosterCount: 0,
                 latestUpdated: ''
             };
         }
@@ -1305,6 +1519,7 @@ function computeCoordinatorTrackerStats() {
             bucket.passed += parseSafeNumber(item.Passed_People);
             if (getEffectiveTrainingLevel(item).level === 'unassigned') bucket.unassignedCount++;
             if (op !== 'ดำเนินงานเสร็จสิ้น' && endStr && endStr < todayIso) bucket.overdueCount++;
+            if (canCheckRoster && isProjectMissingRoster(item, countsRef)) bucket.missingRosterCount++;
         }
         if (op === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)') bucket.returnedCount++;
         const upd = String(item.Last_Updated || '').trim();
@@ -1319,6 +1534,7 @@ function computeCoordinatorTrackerStats() {
         let overdueCount = 0;
         let unassignedCount = 0;
         let returnedCount = 0;
+        let missingRosterCount = 0;
         let latestUpdated = '';
 
         const assocDetails = assocs.map(assocName => {
@@ -1331,6 +1547,7 @@ function computeCoordinatorTrackerStats() {
                 overdueCount += b.overdueCount;
                 unassignedCount += b.unassignedCount;
                 returnedCount += b.returnedCount;
+                missingRosterCount += b.missingRosterCount;
                 if (b.latestUpdated && b.latestUpdated > latestUpdated) latestUpdated = b.latestUpdated;
             } else {
                 missingCount++;
@@ -1345,6 +1562,7 @@ function computeCoordinatorTrackerStats() {
                 overdueCount: b ? b.overdueCount : 0,
                 unassignedCount: b ? b.unassignedCount : 0,
                 returnedCount: b ? b.returnedCount : 0,
+                missingRosterCount: b ? b.missingRosterCount : 0,
                 latestUpdated: b ? b.latestUpdated : ''
             };
         });
@@ -1364,6 +1582,7 @@ function computeCoordinatorTrackerStats() {
             overdueCount,
             unassignedCount,
             returnedCount,
+            missingRosterCount,
             latestUpdated,
             assocDetails
         };
@@ -1388,7 +1607,8 @@ function computeCoordinatorTrackerStats() {
         totalBudget: coords.reduce((s, c) => s + c.totalBudget, 0),
         overdueCount: coords.reduce((s, c) => s + c.overdueCount, 0),
         unassignedCount: coords.reduce((s, c) => s + c.unassignedCount, 0),
-        returnedCount: coords.reduce((s, c) => s + c.returnedCount, 0)
+        returnedCount: coords.reduce((s, c) => s + c.returnedCount, 0),
+        missingRosterCount: coords.reduce((s, c) => s + c.missingRosterCount, 0)
     };
 
     return { coords, totals };
@@ -1480,9 +1700,10 @@ function renderCoordinatorTracker() {
     }
     if (kpiProj) kpiProj.innerText = `${totals.totalProjects.toLocaleString()} โครงการ`;
     if (kpiBudSub) kpiBudSub.innerText = `งบอนุมัติรวม: ${totals.totalBudget.toLocaleString()} ฿`;
-    const totalAlertItems = totals.overdueCount + totals.returnedCount + totals.unassignedCount;
+    const totalAlertItems = totals.overdueCount + totals.returnedCount + totals.unassignedCount + totals.missingRosterCount;
     if (kpiAlert) kpiAlert.innerText = `${totalAlertItems.toLocaleString()} รายการ`;
-    if (kpiAlertSub) kpiAlertSub.innerText = `เลยกำหนด: ${totals.overdueCount} | ส่งกลับ: ${totals.returnedCount} | รอ L1–L3: ${totals.unassignedCount}`;
+    const rosterSubTxt = (typeof traineeCountsLoaded !== 'undefined' && traineeCountsLoaded) ? ` | ค้างรายชื่อ: ${totals.missingRosterCount}` : '';
+    if (kpiAlertSub) kpiAlertSub.innerText = `เลยกำหนด: ${totals.overdueCount} | ส่งกลับ: ${totals.returnedCount} | รอ L1–L3: ${totals.unassignedCount}${rosterSubTxt}`;
 
     const query = String((document.getElementById('trackerSearchInput') || {}).value || '').trim().toLowerCase();
     const mode = (document.getElementById('trackerAssocMode') || {}).value || 'all';
@@ -1491,8 +1712,10 @@ function renderCoordinatorTracker() {
     let sorted = [...coords];
     if (sortMode === 'missing_desc') {
         sorted.sort((a, b) => (b.missingCount - a.missingCount) || (a.pct - b.pct) || (a.idx - b.idx));
+    } else if (sortMode === 'missing_roster_desc') {
+        sorted.sort((a, b) => (b.missingRosterCount - a.missingRosterCount) || (b.missingCount - a.missingCount) || (a.idx - b.idx));
     } else if (sortMode === 'alerts_desc') {
-        const alertSum = c => c.overdueCount + c.returnedCount + c.unassignedCount;
+        const alertSum = c => c.overdueCount + c.returnedCount + c.unassignedCount + c.missingRosterCount;
         sorted.sort((a, b) => (alertSum(b) - alertSum(a)) || (b.overdueCount - a.overdueCount) || (a.idx - b.idx));
     } else if (sortMode === 'pct_desc') {
         sorted.sort((a, b) => (b.pct - a.pct) || (b.totalProjects - a.totalProjects) || (a.idx - b.idx));
@@ -1505,7 +1728,8 @@ function renderCoordinatorTracker() {
         const visibleAssocs = coord.assocDetails.filter(a => {
             if (mode === 'missing' && a.count > 0) return false;
             if (mode === 'filled' && a.count === 0) return false;
-            if (mode === 'alerts' && (a.overdueCount + a.returnedCount + a.unassignedCount) === 0) return false;
+            if (mode === 'missing_roster' && a.missingRosterCount === 0) return false;
+            if (mode === 'alerts' && (a.overdueCount + a.returnedCount + a.unassignedCount + a.missingRosterCount) === 0) return false;
             if (query && !coordNameMatches && !a.name.toLowerCase().includes(query)) return false;
             return true;
         });
@@ -1532,6 +1756,7 @@ function renderCoordinatorTracker() {
                 const qualityTag = [
                     a.overdueCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">⏰ เลยกำหนด ${a.overdueCount}</span>` : '',
                     a.returnedCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">ส่งกลับ ${a.returnedCount}</span>` : '',
+                    a.missingRosterCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">👥 ค้างรายชื่อ ${a.missingRosterCount}</span>` : '',
                     a.unassignedCount > 0 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">รอ L1-L3: ${a.unassignedCount}</span>` : ''
                 ].join('');
                 const actionBtn = a.count > 0
@@ -1557,6 +1782,7 @@ function renderCoordinatorTracker() {
                             ${statusBadge}
                             ${coord.overdueCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-bold">⏰ เลยกำหนด ${coord.overdueCount}</span>` : ''}
                             ${coord.returnedCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">ส่งกลับ ${coord.returnedCount}</span>` : ''}
+                            ${coord.missingRosterCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">👥 ค้างรายชื่อ ${coord.missingRosterCount}</span>` : ''}
                             ${coord.unassignedCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">⚠️ รอ L1–L3: ${coord.unassignedCount}</span>` : ''}
                         </div>
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mt-1 tabular-nums">
@@ -1639,21 +1865,24 @@ function copyTrackerLineSummary() {
     const { coords, totals } = computeCoordinatorTrackerStats();
     const covPct = totals.totalAssocs > 0 ? Math.round((totals.filledAssocs / totals.totalAssocs) * 100) : 0;
 
+    const canRoster = typeof traineeCountsLoaded !== 'undefined' && traineeCountsLoaded;
+    const rosterTotTxt = (canRoster && totals.missingRosterCount > 0) ? ` | 👥 ค้างลงรายชื่อ ${totals.missingRosterCount} โครงการ` : '';
     const coordCount = Object.keys(COORDINATORS_MAP).length;
     const lines = [
         `📊 สรุปความคืบหน้าการกรอกข้อมูลผู้ประสานงาน ${coordCount} ท่าน (${yrLabel})`,
-        `• ภาพรวม: กรอกแล้ว ${totals.filledAssocs}/${totals.totalAssocs} สมาคม (${covPct}%) | ยังไม่กรอก ${totals.missingAssocs} สมาคม${totals.overdueCount > 0 ? ` | ⏰ เลยกำหนด ${totals.overdueCount} รายการ` : ''}`,
+        `• ภาพรวม: กรอกแล้ว ${totals.filledAssocs}/${totals.totalAssocs} สมาคม (${covPct}%) | ยังไม่กรอก ${totals.missingAssocs} สมาคม${totals.overdueCount > 0 ? ` | ⏰ เลยกำหนด ${totals.overdueCount} รายการ` : ''}${rosterTotTxt}`,
         ``
     ];
 
     coords.forEach((c, i) => {
         const labelPrefix = c.isUnassignedGroup ? '📌 ' : `${i + 1}. `;
         const overdueNote = c.overdueCount > 0 ? ` [เลยกำหนด ${c.overdueCount}]` : '';
+        const rosterNote = (canRoster && c.missingRosterCount > 0) ? ` [ค้างรายชื่อ ${c.missingRosterCount}]` : '';
         const missingNames = c.assocDetails.filter(a => a.count === 0).map(a => a.name);
         if (missingNames.length === 0) {
-            lines.push(`${labelPrefix}${c.name}: ✅ ครบ ${c.filledCount}/${c.totalAssocs} สมาคม (${c.totalProjects} โครงการ)${overdueNote}`);
+            lines.push(`${labelPrefix}${c.name}: ✅ ครบ ${c.filledCount}/${c.totalAssocs} สมาคม (${c.totalProjects} โครงการ)${overdueNote}${rosterNote}`);
         } else {
-            lines.push(`${labelPrefix}${c.name}: ${c.filledCount}/${c.totalAssocs} สมาคม (ค้าง ${missingNames.length}): ${missingNames.join(', ')}${overdueNote}`);
+            lines.push(`${labelPrefix}${c.name}: ${c.filledCount}/${c.totalAssocs} สมาคม (ค้าง ${missingNames.length}): ${missingNames.join(', ')}${overdueNote}${rosterNote}`);
         }
     });
 
@@ -1676,6 +1905,7 @@ function exportTrackerPdf() {
             <td class="text-center" style="color:${c.missingCount > 0 ? '#dc2626' : '#059669'};font-weight:700">${c.missingCount}</td>
             <td class="text-center">${c.totalProjects}</td>
             <td class="text-center" style="color:${c.overdueCount > 0 ? '#c2410c' : '#64748b'};font-weight:700">${c.overdueCount}</td>
+            <td class="text-center" style="color:${c.missingRosterCount > 0 ? '#0f766e' : '#64748b'};font-weight:700">${c.missingRosterCount}</td>
             <td class="text-right">${c.totalBudget.toLocaleString()}</td>
             <td class="text-center">${escapeHtml(c.latestUpdated || '-')}</td>
             <td style="font-size:9.5px">${missingNames.length > 0 ? escapeHtml(missingNames.join(', ')) : '<span style="color:#059669;font-weight:700">✅ ครบทุกสมาคม</span>'}</td>
@@ -1742,6 +1972,7 @@ tbody tr:nth-child(even) { background: #f8fafc; }
         <th class="text-center" style="width:55px">ยังไม่กรอก</th>
         <th class="text-center" style="width:52px">โครงการ</th>
         <th class="text-center" style="width:55px">เลยกำหนด</th>
+        <th class="text-center" style="width:62px">ค้างรายชื่อ</th>
         <th class="text-right" style="width:80px">งบอนุมัติ (฿)</th>
         <th class="text-center" style="width:100px">อัปเดตล่าสุด</th>
         <th>รายชื่อสมาคมที่ยังไม่กรอก (0 โครงการ)</th>

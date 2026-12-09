@@ -48,6 +48,57 @@ function renderDashboardPersonnelSummaryCard() {
     const noteEl = document.getElementById('dash-pers-status-note');
     const barNew = document.getElementById('dash-pers-bar-new');
     const barRet = document.getElementById('dash-pers-bar-returning');
+    const covPill = document.getElementById('dash-pers-coverage-pill');
+    const missingBtn = document.getElementById('btnDashMissingRoster');
+
+    const updateRosterCoverageBadge = () => {
+        if (loggedIn && typeof traineeCountsLoaded !== 'undefined' && traineeCountsLoaded && typeof computeRosterCoverageAndMissing === 'function') {
+            const scopedData = typeof currentFilteredData !== 'undefined' ? currentFilteredData : [];
+            const countsRef = typeof traineeCountsMap !== 'undefined' ? traineeCountsMap : {};
+            const cov = computeRosterCoverageAndMissing(scopedData, countsRef);
+            if (covPill) {
+                covPill.classList.remove('hidden');
+                if (cov.eligibleCount === 0) {
+                    covPill.className = 'px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold';
+                    covPill.innerText = 'ยังไม่มีโครงการที่เสร็จสิ้นในช่วงนี้';
+                } else {
+                    const colorCls = cov.coveragePct >= 80
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : cov.coveragePct >= 30
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-rose-50 text-rose-800 border-rose-200';
+                    covPill.className = `px-2 py-0.5 rounded-full border text-[10px] font-bold ${colorCls}`;
+                    covPill.innerText = cov.missingItems.length === 0
+                        ? `✅ ลงรายชื่อครบ ${cov.filledCount}/${cov.eligibleCount} โครงการ (100%)`
+                        : `ความครบถ้วนรายชื่อ: ${cov.filledCount}/${cov.eligibleCount} โครงการ (${cov.coveragePct}%)`;
+                }
+            }
+            if (missingBtn) {
+                const hasMissing = cov.missingItems.length > 0;
+                missingBtn.classList.toggle('hidden', !hasMissing);
+                if (hasMissing) {
+                    missingBtn.innerText = `⚠️ ค้างลงรายชื่อ ${cov.missingItems.length} โครงการ (${cov.missingAssocCount} หน่วยงาน) →`;
+                }
+            }
+            return;
+        }
+        if (missingBtn) missingBtn.classList.add('hidden');
+        if (covPill) {
+            const allData = typeof globalData !== 'undefined' && Array.isArray(globalData) ? globalData : [];
+            const eligibleAll = typeof isProjectEligibleForRoster === 'function'
+                ? allData.filter(i => isProjectEligibleForRoster(i)).length
+                : 0;
+            const projCnt = publicPersonnelSummaryCache ? parseSafeNumber(publicPersonnelSummaryCache.projectsWithTrainees) : 0;
+            if (!yrFilter && !catFilter && eligibleAll > 0 && publicPersonnelSummaryCache) {
+                const pct = Math.min(100, Math.round((projCnt / eligibleAll) * 100));
+                covPill.className = 'px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold';
+                covPill.innerText = `ความครบถ้วนรายชื่อรวม: ${projCnt}/${eligibleAll} โครงการ (${pct}%)`;
+                covPill.classList.remove('hidden');
+            } else {
+                covPill.classList.add('hidden');
+            }
+        }
+    };
 
     if (!publicPersonnelSummaryCache) {
         uniqEl.innerText = '-';
@@ -59,6 +110,7 @@ function renderDashboardPersonnelSummaryCard() {
         if (barNew) barNew.style.width = '0%';
         if (barRet) barRet.style.width = '0%';
         if (enrEl) enrEl.innerText = publicPersonnelSummaryLoading ? 'กำลังโหลดจากทะเบียนรายชื่อ...' : 'ยังไม่มีข้อมูลจากทะเบียนรายชื่อ';
+        updateRosterCoverageBadge();
         return;
     }
 
@@ -95,6 +147,7 @@ function renderDashboardPersonnelSummaryCard() {
     }
     if (barNew) barNew.style.width = uniq > 0 ? `${(newP / uniq) * 100}%` : '0%';
     if (barRet) barRet.style.width = uniq > 0 ? `${(retP / uniq) * 100}%` : '0%';
+    updateRosterCoverageBadge();
 }
 
 async function fetchPublicPersonnelSummary(forceRefresh = false) {

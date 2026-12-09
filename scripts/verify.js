@@ -560,4 +560,40 @@ browserCtx.renderDashboardPersonnelSummaryCard();
 assert.strictEqual(elements['dash-pers-unique'].innerText, '0');
 assert.strictEqual(elements['dash-pers-new-pct'].innerText, '0.0%');
 
-console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card verified');
+// Roster Coverage & Missing-Roster Executive Alerts tests
+const mrProjects = [
+  { ID: 'NSDF-69-01/100', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Sub_Category: 'สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย', Project_Name: 'เสร็จสิ้น+ลงรายชื่อแล้ว', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 25, Target_People: 25 },
+  { ID: 'NSDF-69-01/101', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Sub_Category: 'สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย', Project_Name: 'เสร็จสิ้น+ค้างรายชื่อ', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Passed_People: 30, Target_People: 30 },
+  { ID: 'NSDF-70-01/102', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Sub_Category: 'สมาคม A', Project_Name: 'กำลังจัด+มียอดผ่านแล้ว+ค้างรายชื่อ', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Passed_People: 12, Target_People: 30 },
+  { ID: 'NSDF-70-01/103', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Sub_Category: 'สมาคม A', Project_Name: 'กำลังจัด+ยังไม่ผ่าน (ไม่นับค้าง)', Operation_Status: 'ดำเนินงาน (โดยสมาคม)', Passed_People: 0, Target_People: 30 },
+  { ID: 'NSDF-70-01/104', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Sub_Category: 'สมาคม B', Project_Name: 'ยกเลิก (ไม่นับค้าง)', Operation_Status: 'ยกเลิก', Passed_People: 10, Target_People: 20 },
+  { ID: 'NSDF-70-01/105', Main_Category: 'การพัฒนาบุคลากรโดยสมาคมกีฬาแห่งประเทศไทย', Sub_Category: 'สมาคม B', Project_Name: 'ไม่ส่ง (ไม่นับค้าง)', Operation_Status: 'ไม่ส่งจัดอบรม', Passed_People: 0, Target_People: 20 }
+];
+const mrCounts = { 'NSDF-69-01/100': { total: 25, passed: 25 } };
+assert.strictEqual(browserCtx.isProjectEligibleForRoster(mrProjects[0]), true);
+assert.strictEqual(browserCtx.isProjectEligibleForRoster(mrProjects[2]), true);
+assert.strictEqual(browserCtx.isProjectEligibleForRoster(mrProjects[3]), false, 'Ongoing with 0 passed is NOT eligible');
+assert.strictEqual(browserCtx.isProjectEligibleForRoster(mrProjects[4]), false, 'Cancelled is NOT eligible');
+assert.strictEqual(browserCtx.isProjectMissingRoster(mrProjects[0], mrCounts), false);
+assert.strictEqual(browserCtx.isProjectMissingRoster(mrProjects[1], mrCounts), true);
+
+const mrCov = browserCtx.computeRosterCoverageAndMissing(mrProjects, mrCounts);
+assert.strictEqual(mrCov.eligibleCount, 3);
+assert.strictEqual(mrCov.filledCount, 1);
+assert.strictEqual(mrCov.missingItems.length, 2);
+assert.strictEqual(mrCov.missingAssocCount, 2);
+assert.strictEqual(mrCov.coveragePct, 33);
+const mrCoordBest = mrCov.byCoordinator.find(c => c.coordName === 'นายมงคล ศัพทะนาวิน (พี่เบส)');
+assert(mrCoordBest && mrCoordBest.missingCount === 1 && mrCoordBest.assocs[0].assocName === 'สมาคมกีฬาฮอกกี้น้ำแข็งแห่งประเทศไทย');
+
+vm.runInContext('currentFilteredData = ' + JSON.stringify(mrProjects) + '; traineeCountsMap = ' + JSON.stringify(mrCounts) + '; traineeCountsLoaded = true; currentUser = { username: "exec", displayName: "ผู้บริหาร", role: "EXECUTIVE" }; authToken = "tok";', browserCtx);
+browserCtx.document.getElementById('globalFilterYear').value = '';
+browserCtx.document.getElementById('globalFilterCategory').value = '';
+browserCtx.renderDashboardPersonnelSummaryCard();
+assert(elements['dash-pers-coverage-pill'].innerText.includes('1/3 โครงการ (33%)'));
+assert(elements['btnDashMissingRoster'].innerText.includes('ค้างลงรายชื่อ 2 โครงการ (2 หน่วยงาน)'));
+
+const mrBottle = browserCtx.getBottleneckCountsAndLists(mrProjects);
+assert.strictEqual(mrBottle.missingRosterItems.length, 2);
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts verified');

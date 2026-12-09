@@ -1915,6 +1915,10 @@ function filterTableDataset() {
                 matchChart = op !== 'ดำเนินงานเสร็จสิ้น' && !isInactiveOp(op) && Boolean(endStr && endStr < todayIso);
             } else if (activeChartFilter.label === 'done_unpaid') {
                 matchChart = op === 'ดำเนินงานเสร็จสิ้น' && isWaitingPayStatus(pay);
+            } else if (activeChartFilter.label === 'missing_roster') {
+                matchChart = typeof isProjectMissingRoster === 'function'
+                    ? isProjectMissingRoster(item, typeof traineeCountsMap !== 'undefined' ? traineeCountsMap : {})
+                    : false;
             } else if (activeChartFilter.label === 'unassigned_tier') {
                 matchChart = !isInactiveOp(op) && effLevel === 'unassigned';
             }

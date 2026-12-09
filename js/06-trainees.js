@@ -1,6 +1,7 @@
 // Module: js/06-trainees.js — Phase 3A Project Trainees Roster, PDPA Masking & Excel Import/Export
 // ======================== 🌟 Phase 3A: Project Trainees Roster & Import ========================
 let traineeCountsMap = {};
+let traineeCountsLoaded = false;
 let activeTraineesProjectId = '';
 let activeTraineesList = [];
 let activeTraineesSummary = { total: 0, passed: 0 };
@@ -400,6 +401,7 @@ function detectPasteColumnMapping(rows, hasHeader) {
 async function fetchTraineeCounts() {
     if (!isLoggedIn()) {
         traineeCountsMap = {};
+        traineeCountsLoaded = false;
         return;
     }
     try {
@@ -407,10 +409,14 @@ async function fetchTraineeCounts() {
         if (handleUnauthorizedResponse(res)) return;
         if (res && res.status === 'success' && res.counts && typeof res.counts === 'object') {
             traineeCountsMap = res.counts;
+            traineeCountsLoaded = true;
             if (currentDataView === 'table' && typeof renderPaginatedView === 'function') {
                 const startIdx = (currentPage - 1) * itemsPerPage;
                 renderTable(finalDataForTable.slice(startIdx, startIdx + itemsPerPage));
             }
+            if (typeof renderDashboardPersonnelSummaryCard === 'function') renderDashboardPersonnelSummaryCard();
+            if (typeof updateExecutiveKpiAndAlerts === 'function') updateExecutiveKpiAndAlerts(currentFilteredData);
+            if (typeof canViewTracker === 'function' && canViewTracker() && typeof renderCoordinatorTracker === 'function') renderCoordinatorTracker();
         }
     } catch (e) {}
 }
@@ -421,11 +427,17 @@ function updateTraineeCountInMap(projectId, summary) {
         total: parseSafeNumber(summary?.total),
         passed: parseSafeNumber(summary?.passed)
     };
+    traineeCountsLoaded = true;
     if (currentDataView === 'table' && typeof renderPaginatedView === 'function') {
         const startIdx = (currentPage - 1) * itemsPerPage;
         renderTable(finalDataForTable.slice(startIdx, startIdx + itemsPerPage));
     }
     if (typeof fetchPublicPersonnelSummary === 'function') fetchPublicPersonnelSummary(true);
+    if (typeof renderDashboardPersonnelSummaryCard === 'function') renderDashboardPersonnelSummaryCard();
+    if (typeof updateExecutiveKpiAndAlerts === 'function') updateExecutiveKpiAndAlerts(currentFilteredData);
+    if (typeof canViewTracker === 'function' && canViewTracker() && typeof renderCoordinatorTracker === 'function') renderCoordinatorTracker();
+    const mrM = document.getElementById('missingRosterModal');
+    if (mrM && !mrM.classList.contains('hidden') && typeof renderMissingRosterModal === 'function') renderMissingRosterModal();
 }
 
 function updateSingleCitizenIdHint() {

@@ -1084,8 +1084,10 @@
                         </h3>
                         <span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">ตัวเลขรวมไม่ระบุตัวตน (PDPA)</span>
                         <span id="dash-pers-scope-pill" class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">ทุกปีงบประมาณ</span>
+                        <span id="dash-pers-coverage-pill" class="hidden px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">ความครบถ้วนรายชื่อ: -</span>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0 no-print">
+                    <div class="flex flex-wrap items-center gap-2 shrink-0 no-print">
+                        <button type="button" id="btnDashMissingRoster" onclick="openMissingRosterModal()" class="hidden px-2.5 py-1 rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-[11px] font-bold transition whitespace-nowrap">⚠️ ค้างลงรายชื่อ 0 โครงการ →</button>
                         <button type="button" id="btnDashOpenPersonnel" onclick="switchTab('personnel')" class="hidden text-xs font-bold text-indigo-700 hover:text-indigo-900 hover:underline whitespace-nowrap">ดูทะเบียนประวัติบุคลากร →</button>
                         <span id="dash-pers-guest-hint" class="text-[11px] text-gray-400 whitespace-nowrap">🔒 เข้าสู่ระบบเพื่อดูรายบุคคล</span>
                     </div>
@@ -2012,12 +2014,14 @@
                         <select id="trackerAssocMode" onchange="renderCoordinatorTracker()" class="border border-blue-200 bg-blue-50/70 text-blue-900 font-semibold rounded-lg px-3 py-2 text-sm cursor-pointer">
                             <option id="trackerFilterAllOption" value="all">📋 แสดงสมาคมทั้งหมด (94 สมาคม)</option>
                             <option value="missing">🔴 เฉพาะที่ยังไม่กรอก (0 โครงการ)</option>
+                            <option value="missing_roster">👥 เฉพาะสมาคมที่ค้างลงรายชื่อผู้ผ่านอบรม</option>
                             <option value="filled">✅ เฉพาะที่กรอกข้อมูลแล้ว</option>
                             <option value="alerts">⚠️ เฉพาะสมาคมที่มีงานค้าง/เลยกำหนด/ส่งกลับ</option>
                         </select>
                         <select id="trackerSortMode" onchange="renderCoordinatorTracker()" class="border border-indigo-200 bg-indigo-50/70 text-indigo-900 font-semibold rounded-lg px-3 py-2 text-sm cursor-pointer">
                             <option value="default">เรียงตามลำดับผู้ประสานงาน</option>
                             <option value="missing_desc">เรียงตามค้างกรอกมากสุดก่อน</option>
+                            <option value="missing_roster_desc">เรียงตามค้างลงรายชื่อมากสุดก่อน</option>
                             <option value="alerts_desc">เรียงตามงานค้าง/แจ้งเตือนมากสุดก่อน</option>
                             <option value="pct_desc">เรียงตาม % ความคืบหน้าสูงสุดก่อน</option>
                             <option value="projects_desc">เรียงตามจำนวนโครงการมากสุดก่อน</option>
@@ -2742,6 +2746,24 @@
         </section>
 
     </main>
+
+    <!-- 🌟 Modal ติดตามรายการค้างลงรายชื่อผู้ผ่านการอบรม (แยกตามผู้ประสานงานและสมาคม) 🌟 -->
+    <div id="missingRosterModal" onclick="if(event.target.id === 'missingRosterModal') closeMissingRosterModal()" class="hidden fixed inset-0 bg-gray-900/70 backdrop-blur-[1px] z-[930] flex items-center justify-center p-2 sm:p-4 no-print">
+        <div id="missingRosterModalContent" class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden transform scale-95 opacity-0 transition-all duration-200">
+            <div class="bg-gradient-to-r from-teal-900 via-teal-800 to-blue-900 text-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-4 border-yellow-400 shrink-0">
+                <div class="min-w-0">
+                    <h3 class="font-bold text-base sm:text-lg">👥 ติดตามโครงการที่เสร็จสิ้น/มียอดผ่าน แต่ยังไม่ลงรายชื่อ</h3>
+                    <p id="missingRosterModalSummary" class="text-xs text-teal-100 mt-0.5">กำลังโหลด...</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-auto">
+                    <button type="button" onclick="copyMissingRosterLineSummary()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow transition whitespace-nowrap">📋 คัดลอกแจ้งเตือน LINE</button>
+                    <button type="button" onclick="filterAllMissingRostersInTable()" class="px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-blue-950 font-bold text-xs shadow transition whitespace-nowrap">🔍 กรองทั้งหมดในตาราง</button>
+                    <button type="button" onclick="closeMissingRosterModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white text-lg font-bold flex items-center justify-center transition">&times;</button>
+                </div>
+            </div>
+            <div id="missingRosterModalBody" class="p-4 sm:p-5 overflow-y-auto space-y-3 bg-gray-50/60"></div>
+        </div>
+    </div>
 
     <!-- 🌟 Modal เจาะลึกเส้นทางพัฒนา L1–L3 รายสมาคมกีฬา 🌟 -->
     <div id="pathwayDetailModal" onclick="if(event.target.id === 'pathwayDetailModal') closePathwayDetailModal()" class="hidden fixed inset-0 bg-gray-900/70 backdrop-blur-[1px] z-[920] flex items-center justify-center p-2 sm:p-4 no-print">
