@@ -1142,6 +1142,7 @@ function renderRoleActionHub(data) {
             <div class="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] text-gray-500 font-medium">ทางลัดใช้งานบ่อยสำหรับเจ้าหน้าที่:</span>
                 <div class="flex flex-wrap items-center gap-2">
+                    ${model.urgentCount > 0 ? `<button type="button" onclick="openUrgentAlertModal(false)" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition">🚨 ดูรายการด่วน (${model.urgentCount})</button>` : ''}
                     <button type="button" onclick="switchTab('form')" class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold shadow-xs transition">➕ บันทึกโครงการใหม่</button>
                     <button type="button" onclick="openMissingRosterModal()" class="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-bold transition">👥 สรุปค้างลงรายชื่อ</button>
                     <button type="button" onclick="switchTab('personnel')" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition">🎓 ทะเบียนบุคลากร</button>
@@ -1206,6 +1207,8 @@ function renderRoleActionHub(data) {
             </div>
             <div class="mt-3 pt-2.5 border-t border-amber-200/70 flex flex-wrap gap-1.5">
                 <button type="button" onclick="switchTab('tracker')" class="px-2.5 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-[11px] font-bold transition">👥 ติดตามผู้ประสานงาน →</button>
+                <button type="button" onclick="openUrgentAlertModal(false)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-800 border border-rose-300 text-[11px] font-bold transition">🚨 ดูงานด่วนทั้งหมด</button>
+                <button type="button" onclick="copyUrgentTasksLineSummary()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px] font-bold transition">📋 แจ้งเตือนงานด่วน LINE</button>
                 <button type="button" onclick="openMissingRosterModal()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-teal-50 text-teal-900 border border-teal-300 text-[11px] font-bold transition">👥 ดูค้างลงรายชื่อ</button>
             </div>
         </div>
@@ -1323,6 +1326,234 @@ function renderRoleGuideModal() {
         </div>
         <button type="button" onclick="${s.action}" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-900 text-blue-900 hover:text-white border border-blue-200 text-xs font-bold transition whitespace-nowrap self-end sm:self-center">${escapeHtml(s.btnText)} →</button>
     </div>`).join('');
+}
+
+const URGENT_POPUP_ACK_KEY = 'srtd_urgent_popup_ack_v1';
+let urgentPopupShownThisSessionKey = '';
+let lastUrgentModalAckSignature = '';
+
+function computeUrgentActionTasks(data) {
+    const todayIso = getLocalTodayIso();
+    const list = Array.isArray(data) ? data : [];
+    const tasks = [];
+    const seen = new Set();
+
+    const addTask = (item, type, priority, icon, typeLabel, reason) => {
+        const id = String(item.ID || '').trim();
+        if (!id) return;
+        const key = `${type}:${id}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+
+        const mainCat = String(item.Main_Category || '').trim();
+        const isSat = mainCat.includes('การกีฬา');
+        const subName = String(item.Sub_Category || mainCat || 'ไม่ระบุหน่วยงาน').trim();
+        const coordName = isSat
+            ? 'การกีฬาแห่งประเทศไทย (กกท.)'
+            : (getCoordinatorForAssociation(subName) !== '-' ? getCoordinatorForAssociation(subName) : 'ยังไม่ระบุผู้ประสานงาน (รอจัดสรร)');
+
+        tasks.push({
+            id,
+            fy: getFiscalYear(item),
+            subName,
+            projectName: String(item.Project_Name || item.Project_Activity || '').trim(),
+            coordName,
+            isSat,
+            type,
+            priority,
+            icon,
+            typeLabel,
+            reason
+        });
+    };
+
+    const dq = computeDataQualityIssues(list);
+    dq.buddhistDates.forEach(entry => {
+        addTask(entry.item, 'date_error', 2, '🩺', 'วันที่ผิดรูปแบบ (พ.ศ.)', `กรุณาแก้ปีวันที่เป็น ค.ศ. (${entry.startIso} – ${entry.endIso})`);
+    });
+    dq.invertedDates.forEach(entry => {
+        addTask(entry.item, 'date_error', 2, '🩺', 'วันสิ้นสุดอยู่ก่อนวันเริ่ม', `วันเริ่ม ${entry.startIso} → สิ้นสุด ${entry.endIso} (กรุณาตรวจสอบแก้ไข)`);
+    });
+
+    list.forEach(item => {
+        const op = String(item.Operation_Status || '').trim();
+        if (op === 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)') {
+            addTask(item, 'returned', 1, '🔴', 'ถูกส่งกลับเพื่อปรับปรุง (โดยผจก.)', 'ถูกส่งกลับเพื่อปรับปรุง (โดยผจก.) กรุณาแก้ไขและส่งตรวจใหม่');
+        }
+        const endStr = formatDateForInput(item.End_Date);
+        if (op !== 'ดำเนินงานเสร็จสิ้น' && !isInactiveOp(op) && endStr && endStr < todayIso) {
+            const fy = getFiscalYear(item);
+            const yrHint = (fy === '2571' && endStr.startsWith('2026-')) ? ' (อาจกรอกปีผิดเป็น 2026 แทน 2027)' : '';
+            addTask(item, 'overdue', 3, '🟠', 'เลยกำหนดปิดงาน', `เลยกำหนดวันสิ้นสุด (${formatIsoToThaiShort(endStr)}) แล้วยังไม่ปิดงาน${yrHint}`);
+        }
+    });
+
+    tasks.sort((a, b) => (a.priority - b.priority) || a.id.localeCompare(b.id));
+
+    const coordMap = {};
+    tasks.forEach(t => {
+        if (!coordMap[t.coordName]) {
+            coordMap[t.coordName] = { coordName: t.coordName, isSat: t.isSat, count: 0, tasks: [] };
+        }
+        coordMap[t.coordName].count++;
+        coordMap[t.coordName].tasks.push(t);
+    });
+    const byCoordinator = Object.values(coordMap).sort((a, b) => (b.count - a.count) || a.coordName.localeCompare(b.coordName, 'th'));
+
+    const signature = tasks.map(t => `${t.type}:${t.id}`).sort().join('|');
+    return {
+        tasks,
+        byCoordinator,
+        counts: {
+            returned: tasks.filter(t => t.type === 'returned').length,
+            dateError: tasks.filter(t => t.type === 'date_error').length,
+            overdue: tasks.filter(t => t.type === 'overdue').length,
+            total: tasks.length
+        },
+        signature
+    };
+}
+
+function buildUrgentTasksLineText(urgentObj) {
+    if (!urgentObj || !urgentObj.tasks || urgentObj.tasks.length === 0) return '';
+    const lines = [
+        `🚨 แจ้งเตือนรายการเร่งด่วนในระบบ SRTD (ทั้งหมด ${urgentObj.tasks.length} รายการ)`,
+        `• ส่งกลับแก้ไข: ${urgentObj.counts.returned} | วันที่ผิดรูปแบบ: ${urgentObj.counts.dateError} | เลยกำหนดปิดงาน: ${urgentObj.counts.overdue}`,
+        ``
+    ];
+    urgentObj.byCoordinator.forEach((c, idx) => {
+        lines.push(`${idx + 1}. ${c.coordName} — ${c.count} รายการ`);
+        c.tasks.forEach(t => {
+            lines.push(`• ${t.id} ${t.subName} — ${t.reason}`);
+        });
+        lines.push('');
+    });
+    return lines.join('\n').trim();
+}
+
+function copyUrgentTasksLineSummary() {
+    if (!isLoggedIn()) { openLoginModal(); return; }
+    const dataset = isStaff() ? getAccessibleData(globalData) : globalData;
+    const urgent = computeUrgentActionTasks(dataset);
+    if (urgent.tasks.length === 0) {
+        showToast('✅ ขณะนี้ไม่มีรายการเร่งด่วนระดับ 1 ในระบบแล้วครับ');
+        return;
+    }
+    copyTextToClipboard(buildUrgentTasksLineText(urgent), `คัดลอกแจ้งเตือนงานด่วน ${urgent.tasks.length} รายการ (${urgent.byCoordinator.length} ผู้รับผิดชอบ) ส่ง LINE แล้ว`);
+}
+
+function renderUrgentAlertModal() {
+    const titleEl = document.getElementById('urgentAlertModalTitle');
+    const subEl = document.getElementById('urgentAlertModalSubtitle');
+    const bodyEl = document.getElementById('urgentAlertModalBody');
+    const lineBtn = document.getElementById('btnUrgentCopyLine');
+    const ackBtn = document.getElementById('btnUrgentAckToday');
+    if (!bodyEl || !isLoggedIn()) return false;
+
+    const staffMode = isStaff();
+    const dataset = staffMode ? getAccessibleData(globalData) : globalData;
+    const urgent = computeUrgentActionTasks(dataset);
+    lastUrgentModalAckSignature = urgent.signature;
+
+    if (lineBtn) lineBtn.classList.toggle('hidden', staffMode || urgent.tasks.length === 0);
+    if (ackBtn) ackBtn.classList.toggle('hidden', urgent.tasks.length === 0);
+
+    if (titleEl) {
+        titleEl.innerText = staffMode
+            ? `🚨 แจ้งเตือนงานเร่งด่วนของคุณ (${urgent.tasks.length} รายการ)`
+            : `🚨 รายการเร่งด่วนระดับ 1 ทั้งระบบ (${urgent.tasks.length} รายการ • ${urgent.byCoordinator.length} ผู้รับผิดชอบ)`;
+    }
+    if (subEl) {
+        subEl.innerText = urgent.tasks.length > 0
+            ? `ส่งกลับแก้ไข ${urgent.counts.returned} • วันที่ผิดรูปแบบ ${urgent.counts.dateError} • เลยกำหนดปิดงาน ${urgent.counts.overdue} (รวมทุกปีงบประมาณ)`
+            : 'ไม่มีรายการเร่งด่วนค้างดำเนินการ';
+    }
+
+    if (urgent.tasks.length === 0) {
+        bodyEl.innerHTML = `<div class="p-8 text-center bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 font-bold text-sm">
+            🎉 ยอดเยี่ยม! ไม่มีรายการเร่งด่วนระดับ 1 (ส่งกลับ / วันที่ผิด / เลยกำหนด) ค้างอยู่ในระบบแล้ว
+        </div>`;
+        return false;
+    }
+
+    const renderTaskRow = (t) => {
+        const safeId = escapeJsString(t.id);
+        const canEditRow = canWriteAnyProject() && (!staffMode || canUserEditItem(globalData.find(d => String(d.ID || '').trim() === t.id)));
+        const pillCls = t.type === 'returned'
+            ? 'bg-rose-100 text-rose-800 border-rose-300'
+            : t.type === 'date_error'
+                ? 'bg-amber-100 text-amber-950 border-amber-400'
+                : 'bg-orange-100 text-orange-800 border-orange-300';
+        return `<div class="p-3 rounded-xl bg-white border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-mono font-bold text-xs text-blue-900">${escapeHtml(t.id)}</span>
+                    <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${pillCls}">${t.icon} ${escapeHtml(t.typeLabel)}</span>
+                    <span class="text-xs font-bold text-gray-800">${escapeHtml(t.subName)}</span>
+                </div>
+                ${t.projectName ? `<div class="text-[11px] text-gray-500 truncate">${escapeHtml(t.projectName)}</div>` : ''}
+                <div class="text-xs font-medium text-rose-700">${escapeHtml(t.reason)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                ${canEditRow ? `<button type="button" onclick="closeUrgentAlertModal(false); openEditModal('${safeId}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition whitespace-nowrap">✏️ แก้ไขเลย →</button>` : ''}
+                <button type="button" onclick="openProjectDetailModal('${safeId}')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold transition whitespace-nowrap">📋 ดู</button>
+            </div>
+        </div>`;
+    };
+
+    if (staffMode) {
+        bodyEl.innerHTML = urgent.tasks.map(renderTaskRow).join('');
+    } else {
+        bodyEl.innerHTML = urgent.byCoordinator.map(c => `<div class="bg-slate-50 border border-gray-200 rounded-xl overflow-hidden">
+            <div class="px-4 py-2.5 bg-gradient-to-r from-rose-50 to-white border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="font-bold text-sm text-blue-950">${c.isSat ? '🏢' : '👤'} ${escapeHtml(c.coordName)}</div>
+                <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold">${c.count} รายการ</span>
+            </div>
+            <div class="p-3 space-y-2">${c.tasks.map(renderTaskRow).join('')}</div>
+        </div>`).join('');
+    }
+    return true;
+}
+
+function openUrgentAlertModal(isAuto = false) {
+    if (!isLoggedIn()) return;
+    renderUrgentAlertModal();
+    const modal = document.getElementById('urgentAlertModal');
+    const content = document.getElementById('urgentAlertModalContent');
+    if (modal && content) {
+        modal.classList.remove('hidden');
+        setTimeout(() => content.classList.remove('scale-95', 'opacity-0'), 10);
+    }
+}
+
+function closeUrgentAlertModal(ackToday = false) {
+    if (ackToday && isLoggedIn() && lastUrgentModalAckSignature) {
+        const ackKey = `${currentUser.username}|${getLocalTodayIso()}|${lastUrgentModalAckSignature}`;
+        urgentPopupShownThisSessionKey = ackKey;
+        try { localStorage.setItem(URGENT_POPUP_ACK_KEY, ackKey); } catch (e) {}
+    }
+    const modal = document.getElementById('urgentAlertModal');
+    const content = document.getElementById('urgentAlertModalContent');
+    if (!modal || modal.classList.contains('hidden')) return;
+    if (content) content.classList.add('scale-95', 'opacity-0');
+    setTimeout(() => modal.classList.add('hidden'), 200);
+}
+
+function maybeAutoShowStaffUrgentPopup() {
+    if (!isLoggedIn() || !isStaff()) return false;
+    if (!Array.isArray(globalData) || globalData.length === 0) return false;
+    const urgent = computeUrgentActionTasks(getAccessibleData(globalData));
+    if (urgent.tasks.length === 0) return false;
+
+    const ackKey = `${currentUser.username}|${getLocalTodayIso()}|${urgent.signature}`;
+    if (urgentPopupShownThisSessionKey === ackKey) return false;
+    try {
+        if (localStorage.getItem(URGENT_POPUP_ACK_KEY) === ackKey) return false;
+    } catch (e) {}
+
+    urgentPopupShownThisSessionKey = ackKey;
+    openUrgentAlertModal(true);
+    return true;
 }
 
 function handleAlertFilterClick(alertKey, title) {

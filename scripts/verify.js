@@ -722,4 +722,42 @@ assert.strictEqual(nbTracker2569.totals.missingAssocs, 1);
 browserCtx.applyAssocYearStatuses({});
 browserCtx.document.getElementById('globalFilterYear').value = '';
 
-console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub + Dual-Key Dedup + No-Budget Year Status verified');
+// Urgent Tasks Auto-Popup & Admin/Executive LINE Alert tests
+browserCtx.applyMasterConfig({
+  associations: ['สมาคมกีฬาตะกร้อแห่งประเทศไทย', 'สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย', 'สมาคมกีฬาหมากล้อมแห่งประเทศไทย'],
+  coordinatorsMap: {
+    'น.ส.คนึงนิจ ทองปลื้ม (พี่ก้อย)': ['สมาคมกีฬาตะกร้อแห่งประเทศไทย'],
+    'น.ส.ศิญารัตน์ ฐิติพงศ์ตระการ (พี่แป้ง)': ['สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย', 'สมาคมกีฬาหมากล้อมแห่งประเทศไทย']
+  },
+  fiscalYears: ['2569', '2570', '2571']
+}, { silent: true });
+
+const urgProjects = [
+  { ID: 'NSDF-70-01/01188', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคมกีฬาตะกร้อแห่งประเทศไทย', Project_Name: 'ผู้ตัดสิน', Operation_Status: 'ส่งกลับเพื่อปรับปรุง (โดยผจก.)', Start_Date: '2026-09-01', End_Date: '2027-09-30' },
+  { ID: 'NSDF-69-01/00688', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย', Project_Name: 'คอร์ฟบอล', Operation_Status: 'ดำเนินงานเสร็จสิ้น', Start_Date: '2026-01-20', End_Date: '2026-01-16' },
+  { ID: 'NSDF-71-01/01732', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคมกีฬาหมากล้อมแห่งประเทศไทย', Project_Name: 'หมากล้อม', Operation_Status: 'ตรวจคำขอ (โดยกองทุน)', Start_Date: '2026-12-04', End_Date: '2026-12-06' },
+  { ID: 'NSDF-71-01/01999', Main_Category: 'สมาคมกีฬา', Sub_Category: 'สมาคมกีฬาหมากล้อมแห่งประเทศไทย', Project_Name: 'ยกเลิกแล้ว', Operation_Status: 'ยกเลิก', Start_Date: '2026-12-04', End_Date: '2026-12-06' }
+];
+const urgRes = browserCtx.computeUrgentActionTasks(urgProjects);
+assert.strictEqual(urgRes.tasks.length, 3, 'Cancelled item must be excluded from urgent tasks');
+assert.strictEqual(urgRes.tasks[0].type, 'returned');
+assert.strictEqual(urgRes.tasks[1].type, 'date_error');
+assert.strictEqual(urgRes.tasks[2].type, 'overdue');
+assert(urgRes.tasks[2].reason.includes('2026 แทน 2027'), 'Must hint 2026 vs 2027 typo for FY 2571');
+assert.strictEqual(urgRes.byCoordinator[0].coordName, 'น.ส.ศิญารัตน์ ฐิติพงศ์ตระการ (พี่แป้ง)');
+assert.strictEqual(urgRes.byCoordinator[0].count, 2);
+const urgLineText = browserCtx.buildUrgentTasksLineText(urgRes);
+assert(urgLineText.includes('น.ส.คนึงนิจ ทองปลื้ม (พี่ก้อย)') && urgLineText.includes('NSDF-70-01/01188'));
+
+// Staff auto-popup triggers once per day+signature, remembers daily ack, and re-triggers on new urgent item
+vm.runInContext('globalData = ' + JSON.stringify(urgProjects) + '; currentUser = { username: "pang", displayName: "พี่แป้ง", role: "STAFF", allowedAssociations: ["สมาคมกีฬาคอร์ฟบอลแห่งประเทศไทย", "สมาคมกีฬาหมากล้อมแห่งประเทศไทย"] }; authToken = "tok"; urgentPopupShownThisSessionKey = ""; localStorage.removeItem("srtd_urgent_popup_ack_v1");', browserCtx);
+assert.strictEqual(browserCtx.maybeAutoShowStaffUrgentPopup(), true, 'First login with urgent items must trigger popup');
+assert(elements['urgentAlertModalTitle'].innerText.includes('2 รายการ'));
+assert.strictEqual(browserCtx.maybeAutoShowStaffUrgentPopup(), false, 'Second call in same session must not re-open');
+browserCtx.closeUrgentAlertModal(true);
+vm.runInContext('urgentPopupShownThisSessionKey = "";', browserCtx);
+assert.strictEqual(browserCtx.maybeAutoShowStaffUrgentPopup(), false, 'Same day after ack must stay suppressed for same signature');
+vm.runInContext('globalData = globalData.concat([{ ID: "NSDF-70-01/02222", Main_Category: "สมาคมกีฬา", Sub_Category: "สมาคมกีฬาหมากล้อมแห่งประเทศไทย", Operation_Status: "ส่งกลับเพื่อปรับปรุง (โดยผจก.)", Start_Date: "2026-10-01", End_Date: "2027-01-01" }]);', browserCtx);
+assert.strictEqual(browserCtx.maybeAutoShowStaffUrgentPopup(), true, 'New urgent item appearing same day must re-trigger popup');
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub + Dual-Key Dedup + No-Budget Year Status + Urgent Staff Popup verified');

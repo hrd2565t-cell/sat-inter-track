@@ -1020,6 +1020,7 @@ async function loadData(retryCount = 3, preserveState = false, showSuccessToast 
 
                 updateLastSyncTimestamp();
                 overlay.classList.add('hidden');
+                if (typeof maybeAutoShowStaffUrgentPopup === 'function') maybeAutoShowStaffUrgentPopup();
                 if (isLoggedIn() && typeof fetchTraineeCounts === 'function') fetchTraineeCounts();
                 if (typeof fetchPublicPersonnelSummary === 'function') fetchPublicPersonnelSummary(Boolean(showSuccessToast));
                 if (isAdmin()) fetchAdminProjectMeta();
