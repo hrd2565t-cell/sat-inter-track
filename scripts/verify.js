@@ -102,7 +102,8 @@ function makeMockEl(id) {
     setAttribute: () => {},
     getAttribute: () => '',
     setCustomValidity: () => {},
-    reportValidity: () => true
+    reportValidity: () => true,
+    getContext: () => ({})
   };
 }
 const mockStorage = () => {
@@ -121,7 +122,7 @@ const browserCtx = vm.createContext({
   fetch: async () => ({ ok: true, json: async () => ({ status: 'success', data: [] }) }),
   alert: () => {},
   confirm: () => true,
-  Chart: { register: () => {} },
+  Chart: Object.assign(function() { return { destroy: () => {}, update: () => {} }; }, { register: () => {} }),
   ChartDataLabels: {},
   XLSX: {},
   L: {},
@@ -760,4 +761,92 @@ assert.strictEqual(browserCtx.maybeAutoShowStaffUrgentPopup(), false, 'Same day 
 vm.runInContext('globalData = globalData.concat([{ ID: "NSDF-70-01/02222", Main_Category: "สมาคมกีฬา", Sub_Category: "สมาคมกีฬาหมากล้อมแห่งประเทศไทย", Operation_Status: "ส่งกลับเพื่อปรับปรุง (โดยผจก.)", Start_Date: "2026-10-01", End_Date: "2027-01-01" }]);', browserCtx);
 assert.strictEqual(browserCtx.maybeAutoShowStaffUrgentPopup(), true, 'New urgent item appearing same day must re-trigger popup');
 
-console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub + Dual-Key Dedup + No-Budget Year Status + Urgent Staff Popup verified');
+// Personnel Sport Badges & Same-Sport vs Cross-Sport Returning Split tests
+const sportSplitRecords = [
+  // P_NEW: Sport A once in 2570
+  { traineeId: 'S1', projectId: 'NSDF-70-01/901', personKey: 'P_NEW', firstName: 'ใหม่', lastName: 'หนึ่ง', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาเทควันโดแห่งประเทศไทย', isPassed: true, startDate: '2026-11-01', createdAt: '2026-11-01 09:00:00' },
+  // P_SAME: Sport A twice (L1 in 2569, L2 in 2570)
+  { traineeId: 'S2', projectId: 'NSDF-69-01/902', personKey: 'P_SAME', firstName: 'เดิม', lastName: 'กีฬาเดียว', fiscalYear: '2569', fiscalYearNum: 2569, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาเทควันโดแห่งประเทศไทย', isPassed: true, startDate: '2025-11-01', createdAt: '2025-11-01 09:00:00' },
+  { traineeId: 'S3', projectId: 'NSDF-70-01/901', personKey: 'P_SAME', firstName: 'เดิม', lastName: 'กีฬาเดียว', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L2', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาเทควันโดแห่งประเทศไทย', isPassed: true, startDate: '2026-11-01', createdAt: '2026-11-01 09:00:00' },
+  // P_CROSS: Sport A in 2569 + Sport B in 2570
+  { traineeId: 'S4', projectId: 'NSDF-69-01/902', personKey: 'P_CROSS', firstName: 'ข้าม', lastName: 'สองกีฬา', fiscalYear: '2569', fiscalYearNum: 2569, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาเทควันโดแห่งประเทศไทย', isPassed: true, startDate: '2025-11-01', createdAt: '2025-11-01 09:00:00' },
+  { traineeId: 'S5', projectId: 'NSDF-70-01/903', personKey: 'P_CROSS', firstName: 'ข้าม', lastName: 'สองกีฬา', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์', isPassed: true, startDate: '2026-12-01', createdAt: '2026-12-01 09:00:00' },
+  // P_BOTH: Sport A twice (2569, 2570) + Sport B once (2570)
+  { traineeId: 'S6', projectId: 'NSDF-69-01/902', personKey: 'P_BOTH', firstName: 'ทั้งคู่', lastName: 'สามครั้ง', fiscalYear: '2569', fiscalYearNum: 2569, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาเทควันโดแห่งประเทศไทย', isPassed: true, startDate: '2025-11-01', createdAt: '2025-11-01 09:00:00' },
+  { traineeId: 'S7', projectId: 'NSDF-70-01/901', personKey: 'P_BOTH', firstName: 'ทั้งคู่', lastName: 'สามครั้ง', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L2', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาเทควันโดแห่งประเทศไทย', isPassed: true, startDate: '2026-11-01', createdAt: '2026-11-01 09:00:00' },
+  { traineeId: 'S8', projectId: 'NSDF-70-01/903', personKey: 'P_BOTH', firstName: 'ทั้งคู่', lastName: 'สามครั้ง', fiscalYear: '2570', fiscalYearNum: 2570, trainingLevel: 'L1', mainCategory: 'สมาคมกีฬา', subCategory: 'สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์', isPassed: true, startDate: '2026-12-01', createdAt: '2026-12-01 09:00:00' }
+];
+
+const repAll = gasCtx.computePersonnelAnalyticsReport(sportSplitRecords, { supportedYears: ['2569', '2570'] });
+assert.strictEqual(repAll.kpi.uniquePersons, 4);
+assert.strictEqual(repAll.kpi.newPersons, 1);
+assert.strictEqual(repAll.kpi.returningPersons, 3);
+assert.strictEqual(repAll.kpi.returningSameSportPersons, 1);
+assert.strictEqual(repAll.kpi.returningCrossSportPersons, 1);
+assert.strictEqual(repAll.kpi.returningBothPersons, 1);
+assert.strictEqual(repAll.kpi.returningSameSportPersons + repAll.kpi.returningCrossSportPersons + repAll.kpi.returningBothPersons, repAll.kpi.returningPersons);
+assert.strictEqual(repAll.kpi.multiSportPersons, 2);
+
+const findP = (rep, pk) => rep.directory.find(d => d.personKey === pk);
+assert.strictEqual(findP(repAll, 'P_NEW').returningType, 'new');
+assert.strictEqual(findP(repAll, 'P_NEW').sportsTrained.length, 1);
+assert.strictEqual(findP(repAll, 'P_SAME').returningType, 'same_sport');
+assert.strictEqual(findP(repAll, 'P_SAME').sportsTrained.length, 1);
+assert.strictEqual(findP(repAll, 'P_SAME').sportsTrained[0].count, 2);
+assert.strictEqual(findP(repAll, 'P_SAME').sportsTrained[0].highestLevel, 'L2');
+assert.strictEqual(findP(repAll, 'P_CROSS').returningType, 'cross_sport');
+assert.strictEqual(findP(repAll, 'P_CROSS').isMultiSport, true);
+assert.strictEqual(findP(repAll, 'P_CROSS').sportsTrained.length, 2);
+assert.strictEqual(findP(repAll, 'P_BOTH').returningType, 'both');
+
+// byAssociation splits returningSameSport vs returningCrossSport cleanly
+const tkdRow = repAll.byAssociation.find(a => a.subCategory === 'สมาคมกีฬาเทควันโดแห่งประเทศไทย');
+const ftbRow = repAll.byAssociation.find(a => a.subCategory === 'สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์');
+assert.strictEqual(tkdRow.uniquePersons, 4);
+assert.strictEqual(tkdRow.newPersons, 1);
+assert.strictEqual(tkdRow.returningSameSport, 2); // P_SAME, P_BOTH
+assert.strictEqual(tkdRow.returningCrossSport, 1); // P_CROSS (only 1 time in TKD)
+assert.strictEqual(tkdRow.newPersons + tkdRow.returningSameSport + tkdRow.returningCrossSport, tkdRow.uniquePersons);
+assert.strictEqual(ftbRow.uniquePersons, 2);
+assert.strictEqual(ftbRow.newPersons, 0);
+assert.strictEqual(ftbRow.returningSameSport, 0);
+assert.strictEqual(ftbRow.returningCrossSport, 2); // P_CROSS & P_BOTH (1 time in FTB)
+
+// Filter by Sport A / Sport B + YoY 2570
+const rep2570A = gasCtx.computePersonnelAnalyticsReport(sportSplitRecords, { fiscalYear: '2570', subCategory: 'สมาคมกีฬาเทควันโดแห่งประเทศไทย', supportedYears: ['2569', '2570'] });
+assert.strictEqual(findP(rep2570A, 'P_BOTH').returningType, 'same_sport');
+const repAllB = gasCtx.computePersonnelAnalyticsReport(sportSplitRecords, { subCategory: 'สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์', supportedYears: ['2569', '2570'] });
+assert.strictEqual(findP(repAllB, 'P_CROSS').returningType, 'cross_sport');
+
+// statusFilter checks
+const repFiltCross = gasCtx.computePersonnelAnalyticsReport(sportSplitRecords, { statusFilter: 'returning_cross', supportedYears: ['2569', '2570'] });
+assert.deepStrictEqual(JSON.parse(JSON.stringify(repFiltCross.directory.map(d => d.personKey).sort())), ['P_BOTH', 'P_CROSS']);
+const repFiltSame = gasCtx.computePersonnelAnalyticsReport(sportSplitRecords, { statusFilter: 'returning_same', supportedYears: ['2569', '2570'] });
+assert.deepStrictEqual(JSON.parse(JSON.stringify(repFiltSame.directory.map(d => d.personKey).sort())), ['P_BOTH', 'P_SAME']);
+
+// STAFF scope isolation: STAFF allowed only FTB must only see FTB in sportsTrained (not TKD!)
+const repStaffFtb = gasCtx.computePersonnelAnalyticsReport(sportSplitRecords, {
+  scopeFilterFn: r => r.subCategory === 'สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์',
+  supportedYears: ['2569', '2570']
+});
+assert.deepStrictEqual(JSON.parse(JSON.stringify(findP(repStaffFtb, 'P_CROSS').sportsTrained.map(s => s.subCategory))), ['สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์']);
+
+// Public summary includes returning split with zero PII
+const pubSplit = gasCtx.computePublicPersonnelSummary(sportSplitRecords, { supportedYears: ['2569', '2570'] });
+assert.strictEqual(pubSplit.byFilter['all|all'].returningSameSportPersons, 1);
+assert.strictEqual(pubSplit.byFilter['all|all'].returningCrossSportPersons, 1);
+assert.strictEqual(pubSplit.byFilter['all|all'].returningBothPersons, 1);
+assert(!JSON.stringify(pubSplit).includes('ข้าม'));
+
+// FE helper & DOM rendering checks
+assert.strictEqual(browserCtx.formatShortSportLabel('สมาคมกีฬาฟุตบอลแห่งประเทศไทย ในพระบรมราชูปถัมภ์'), 'ฟุตบอล');
+const badgesHtml = browserCtx.renderPersonnelSportBadgesHtml(findP(repAll, 'P_CROSS').sportsTrained);
+assert(badgesHtml.includes('เทควันโด') && badgesHtml.includes('ฟุตบอล'));
+vm.runInContext('personnelAnalyticsCache = ' + JSON.stringify(repAll) + ';', browserCtx);
+browserCtx.document.getElementById('globalFilterYear').value = '';
+browserCtx.renderPersonnelDashboard(repAll, '');
+assert(elements['pkpi-returning-split'].innerText.includes('กีฬาเดิม: 1') && elements['pkpi-returning-split'].innerText.includes('ข้ามกีฬา: 1'));
+assert(elements['personnelDirectoryBody'].innerHTML.includes('🔀 ข้ามกีฬา (2 กีฬา)') && elements['personnelDirectoryBody'].innerHTML.includes('🎯 กีฬาเดิม'));
+assert(elements['personnelByAssocBody'].innerHTML.includes('สมาคมกีฬาเทควันโดแห่งประเทศไทย'));
+
+console.log('PASS: All 9 deferred JS modules + Style B (3x2) + Budgets + Trainee Trash/Restore + Guest Snapshot PDF + 5-Year Pathway L1-L3 + Overview Personnel Card + Missing Roster Alerts + Role Action Hub + Dual-Key Dedup + No-Budget Year Status + Urgent Staff Popup + Sport Badges & Returning Split verified');

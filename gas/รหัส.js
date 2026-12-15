@@ -1210,22 +1210,69 @@ function buildGlobalPersonIndex(allRecords) {
         firstProjectId: r.projectId,
         totalPassedCount: 0,
         passedFiscalYears: {},
+        bySport: {},
+        sportsList: [],
         records: []
       };
       byPerson[r.personKey] = entry;
     }
+    const sportName = r.subCategory || "ไม่ระบุสมาคม";
+    let sportEntry = entry.bySport[sportName];
+    if (!sportEntry) {
+      sportEntry = {
+        count: 0,
+        firstFiscalYear: r.fiscalYear || "",
+        firstFiscalYearNum: r.fiscalYearNum || 0
+      };
+      entry.bySport[sportName] = sportEntry;
+      entry.sportsList.push(sportName);
+    }
     entry.totalPassedCount++;
+    sportEntry.count++;
     if (r.fiscalYear) entry.passedFiscalYears[r.fiscalYear] = true;
     entry.records.push(r);
     if (r.traineeId) {
       enrollmentMetaByTraineeId[r.traineeId] = {
         occurrenceNo: entry.totalPassedCount,
-        isFirstEver: entry.totalPassedCount === 1
+        isFirstEver: entry.totalPassedCount === 1,
+        sportOccurrenceNo: sportEntry.count,
+        isSameSportRepeat: sportEntry.count > 1,
+        isCrossSport: entry.totalPassedCount > 1 && sportEntry.count === 1
       };
     }
   });
 
   return { byPerson: byPerson, enrollmentMetaByTraineeId: enrollmentMetaByTraineeId };
+}
+
+function classifyReturningType(gp, pRecs, fYear, fSub) {
+  if (!gp) return "same_sport";
+  let hasSameSport = false;
+  let hasCrossSport = false;
+  if (fYear) {
+    const targetYrNum = parseInt(fYear, 10) || 0;
+    const priorSports = {};
+    (gp.records || []).forEach(rec => {
+      if (rec.fiscalYearNum > 0 && rec.fiscalYearNum < targetYrNum) {
+        priorSports[rec.subCategory || "ไม่ระบุสมาคม"] = true;
+      }
+    });
+    (pRecs || []).forEach(rec => {
+      const sp = rec.subCategory || "ไม่ระบุสมาคม";
+      if (priorSports[sp]) hasSameSport = true;
+      else hasCrossSport = true;
+    });
+  } else if (fSub) {
+    const inThisSport = (gp.bySport && gp.bySport[fSub]) ? gp.bySport[fSub].count : 0;
+    hasSameSport = inThisSport >= 2;
+    hasCrossSport = (gp.sportsList || []).length >= 2;
+  } else {
+    hasSameSport = Object.keys(gp.bySport || {}).some(s => gp.bySport[s].count >= 2);
+    hasCrossSport = (gp.sportsList || []).length >= 2;
+  }
+  if (hasSameSport && hasCrossSport) return "both";
+  if (hasCrossSport) return "cross_sport";
+  return "same_sport";
 }
 
 function computePersonnelAnalyticsReport(allRecords, options) {
@@ -1305,6 +1352,7 @@ function computePersonnelAnalyticsReport(allRecords, options) {
     } else {
       isReturning = gp.totalPassedCount >= 2;
     }
+    const returningType = isReturning ? classifyReturningType(gp, pRecs, fYear, fSub) : "new";
 
     const rankedLevels = {};
     let maxRank = -1;
@@ -1312,6 +1360,8 @@ function computePersonnelAnalyticsReport(allRecords, options) {
     const levelTrail = [];
     let maxRankSeenSoFar = -1;
     let hasUpgrade = false;
+    const sportsMap = {};
+    const sportsOrder = [];
 
     const history = allScopedRecs.map(r => {
       const eMeta = globalIdx.enrollmentMetaByTraineeId[r.traineeId] || null;
@@ -1337,6 +1387,16 @@ function computePersonnelAnalyticsReport(allRecords, options) {
             levelTrail.push(r.trainingLevel);
           }
         }
+        const spName = r.subCategory || "ไม่ระบุสมาคม";
+        if (!sportsMap[spName]) {
+          sportsMap[spName] = { subCategory: spName, count: 0, highestLevel: "unassigned", _maxRank: -1 };
+          sportsOrder.push(spName);
+        }
+        sportsMap[spName].count++;
+        if (rRank > sportsMap[spName]._maxRank) {
+          sportsMap[spName]._maxRank = rRank;
+          sportsMap[spName].highestLevel = r.trainingLevel || "unassigned";
+        }
       }
       return {
         traineeId: r.traineeId,
@@ -1352,6 +1412,9 @@ function computePersonnelAnalyticsReport(allRecords, options) {
         isPassed: r.isPassed,
         entryType: entryType,
         occurrenceNo: occNo,
+        sportOccurrenceNo: eMeta ? eMeta.sportOccurrenceNo : (r.isPassed ? 1 : 0),
+        isSameSportRepeat: Boolean(eMeta && eMeta.isSameSportRepeat),
+        isCrossSport: Boolean(eMeta && eMeta.isCrossSport),
         isLevelUpgrade: isLevelUpgrade
       };
     });
@@ -1359,6 +1422,12 @@ function computePersonnelAnalyticsReport(allRecords, options) {
     if (!hasUpgrade && Object.keys(rankedLevels).length >= 2) {
       hasUpgrade = true;
     }
+
+    const sportsTrained = sportsOrder.map(spName => ({
+      subCategory: sportsMap[spName].subCategory,
+      count: sportsMap[spName].count,
+      highestLevel: sportsMap[spName].highestLevel
+    }));
 
     const latestRec = pRecs[pRecs.length - 1];
     const firstGlobalRank = getTrainingLevelRank(gp.firstLevel);
@@ -1381,6 +1450,10 @@ function computePersonnelAnalyticsReport(allRecords, options) {
       passedInPeriodCount: pRecs.length,
       totalPassedCount: gp.totalPassedCount,
       isReturning: isReturning,
+      returningType: returningType,
+      sportsTrained: sportsTrained,
+      distinctSportsCount: sportsTrained.length,
+      isMultiSport: sportsTrained.length >= 2,
       isUpgraded: hasUpgrade,
       l2l3FirstSeen: l2l3FirstSeen,
       firstFiscalYear: gp.firstFiscalYear || pRecs[0].fiscalYear || "-",
@@ -1398,6 +1471,10 @@ function computePersonnelAnalyticsReport(allRecords, options) {
     uniquePersons: personEntries.length,
     newPersons: personEntries.filter(p => !p.isReturning).length,
     returningPersons: personEntries.filter(p => p.isReturning).length,
+    returningSameSportPersons: personEntries.filter(p => p.isReturning && p.returningType === "same_sport").length,
+    returningCrossSportPersons: personEntries.filter(p => p.isReturning && p.returningType === "cross_sport").length,
+    returningBothPersons: personEntries.filter(p => p.isReturning && p.returningType === "both").length,
+    multiSportPersons: personEntries.filter(p => p.isMultiSport).length,
     upgradedPersons: personEntries.filter(p => p.isUpgraded).length,
     l2l3FirstSeenNoteCount: personEntries.filter(p => p.l2l3FirstSeen).length
   };
@@ -1433,12 +1510,27 @@ function computePersonnelAnalyticsReport(allRecords, options) {
     const pks = Object.keys(bucket.uniqMap);
     let nCnt = 0;
     let rCnt = 0;
+    let rSameCnt = 0;
+    let rCrossCnt = 0;
     let uCnt = 0;
+    const targetYrNum = fYear ? (parseInt(fYear, 10) || 0) : 0;
     pks.forEach(pk => {
       const p = personByKey[pk];
       if (!p) return;
-      if (p.isReturning) rCnt++;
-      else nCnt++;
+      if (p.isReturning) {
+        rCnt++;
+        const gp = globalIdx.byPerson[pk];
+        let isSameAssoc = false;
+        if (targetYrNum > 0) {
+          isSameAssoc = Boolean(gp && Array.isArray(gp.records) && gp.records.some(rec => (rec.subCategory || "ไม่ระบุสมาคม") === name && rec.fiscalYearNum > 0 && rec.fiscalYearNum < targetYrNum));
+        } else {
+          isSameAssoc = Boolean(gp && gp.bySport && gp.bySport[name] && gp.bySport[name].count >= 2);
+        }
+        if (isSameAssoc) rSameCnt++;
+        else rCrossCnt++;
+      } else {
+        nCnt++;
+      }
       if (p.isUpgraded) uCnt++;
     });
     return {
@@ -1447,6 +1539,8 @@ function computePersonnelAnalyticsReport(allRecords, options) {
       uniquePersons: pks.length,
       newPersons: nCnt,
       returningPersons: rCnt,
+      returningSameSport: rSameCnt,
+      returningCrossSport: rCrossCnt,
       upgradedPersons: uCnt
     };
   }).sort((a, b) => b.uniquePersons - a.uniquePersons || a.subCategory.localeCompare(b.subCategory));
@@ -1455,6 +1549,9 @@ function computePersonnelAnalyticsReport(allRecords, options) {
   const filteredDir = personEntries.filter(p => {
     if (fStatus === "new" && p.isReturning) return false;
     if (fStatus === "returning" && !p.isReturning) return false;
+    if (fStatus === "returning_same" && !(p.isReturning && (p.returningType === "same_sport" || p.returningType === "both"))) return false;
+    if (fStatus === "returning_cross" && !(p.isReturning && (p.returningType === "cross_sport" || p.returningType === "both"))) return false;
+    if (fStatus === "multi_sport" && !p.isMultiSport) return false;
     if (fStatus === "upgraded" && !p.isUpgraded) return false;
     if (searchKw) {
       const matchHash = Boolean(searchCidHash && p.citizenHash && p.citizenHash === searchCidHash);
@@ -1487,6 +1584,10 @@ function computePersonnelAnalyticsReport(allRecords, options) {
     passedInPeriodCount: p.passedInPeriodCount,
     totalPassedCount: p.totalPassedCount,
     isReturning: p.isReturning,
+    returningType: p.returningType,
+    sportsTrained: p.sportsTrained,
+    distinctSportsCount: p.distinctSportsCount,
+    isMultiSport: p.isMultiSport,
     isUpgraded: p.isUpgraded,
     l2l3FirstSeen: p.l2l3FirstSeen,
     firstFiscalYear: p.firstFiscalYear,
@@ -1555,21 +1656,32 @@ function computePublicPersonnelSummary(allRecords, options) {
 
   const summarizeSlice = (slicePassed, fiscalYear) => {
     const targetYrNum = fiscalYear ? (parseInt(fiscalYear, 10) || 0) : 0;
-    const personSeen = {};
+    const recsByPerson = {};
     slicePassed.forEach(r => {
-      personSeen[r.personKey] = true;
+      if (!recsByPerson[r.personKey]) recsByPerson[r.personKey] = [];
+      recsByPerson[r.personKey].push(r);
     });
-    const keys = Object.keys(personSeen);
+    const keys = Object.keys(recsByPerson);
     let newPersons = 0;
     let returningPersons = 0;
+    let returningSameSportPersons = 0;
+    let returningCrossSportPersons = 0;
+    let returningBothPersons = 0;
     let upgradedPersons = 0;
     keys.forEach(pk => {
       const gp = globalIdx.byPerson[pk];
       const isReturning = targetYrNum > 0
         ? Boolean(gp && gp.firstFiscalYearNum > 0 && gp.firstFiscalYearNum < targetYrNum)
         : Boolean(gp && gp.totalPassedCount >= 2);
-      if (isReturning) returningPersons++;
-      else newPersons++;
+      if (isReturning) {
+        returningPersons++;
+        const rType = classifyReturningType(gp, recsByPerson[pk], fiscalYear || "", "");
+        if (rType === "same_sport") returningSameSportPersons++;
+        else if (rType === "cross_sport") returningCrossSportPersons++;
+        else if (rType === "both") returningBothPersons++;
+      } else {
+        newPersons++;
+      }
       if (upgradeSetByPerson[pk]) upgradedPersons++;
     });
     return {
@@ -1577,6 +1689,9 @@ function computePublicPersonnelSummary(allRecords, options) {
       uniquePersons: keys.length,
       newPersons: newPersons,
       returningPersons: returningPersons,
+      returningSameSportPersons: returningSameSportPersons,
+      returningCrossSportPersons: returningCrossSportPersons,
+      returningBothPersons: returningBothPersons,
       upgradedPersons: upgradedPersons
     };
   };

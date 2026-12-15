@@ -7,7 +7,7 @@ let publicPersonnelSummaryCache = null;
 let publicPersonnelSummaryLoading = false;
 
 function selectDashboardPersonnelSlice(cache, yearFilter = '', categoryFilter = '') {
-    const empty = { enrollments: 0, uniquePersons: 0, newPersons: 0, returningPersons: 0, upgradedPersons: 0 };
+    const empty = { enrollments: 0, uniquePersons: 0, newPersons: 0, returningPersons: 0, returningSameSportPersons: 0, returningCrossSportPersons: 0, returningBothPersons: 0, upgradedPersons: 0 };
     if (!cache || !cache.byFilter || typeof cache.byFilter !== 'object') return empty;
     const yrKey = String(yearFilter || '').trim() || 'all';
     let catKey = 'all';
@@ -44,6 +44,7 @@ function renderDashboardPersonnelSummaryCard() {
     const newDescEl = document.getElementById('dash-pers-new-desc');
     const retEl = document.getElementById('dash-pers-returning');
     const retPctEl = document.getElementById('dash-pers-returning-pct');
+    const retDescEl = document.getElementById('dash-pers-returning-desc');
     const upgEl = document.getElementById('dash-pers-upgraded');
     const noteEl = document.getElementById('dash-pers-status-note');
     const barNew = document.getElementById('dash-pers-bar-new');
@@ -119,6 +120,9 @@ function renderDashboardPersonnelSummaryCard() {
     const enr = parseSafeNumber(slice.enrollments);
     const newP = parseSafeNumber(slice.newPersons);
     const retP = parseSafeNumber(slice.returningPersons);
+    const retSameP = parseSafeNumber(slice.returningSameSportPersons);
+    const retCrossP = parseSafeNumber(slice.returningCrossSportPersons);
+    const retBothP = parseSafeNumber(slice.returningBothPersons);
     const upgP = parseSafeNumber(slice.upgradedPersons);
     const newPct = uniq > 0 ? ((newP / uniq) * 100).toFixed(1) : '0.0';
     const retPct = uniq > 0 ? ((retP / uniq) * 100).toFixed(1) : '0.0';
@@ -138,6 +142,15 @@ function renderDashboardPersonnelSummaryCard() {
     }
     if (retEl) retEl.innerText = retP.toLocaleString();
     if (retPctEl) retPctEl.innerText = `${retPct}%`;
+    if (retDescEl) {
+        if (retP > 0 && (retSameP + retCrossP + retBothP) > 0) {
+            const parts = [`🎯 กีฬาเดิม ${retSameP.toLocaleString()}`, `🔀 ข้ามกีฬา ${retCrossP.toLocaleString()}`];
+            if (retBothP > 0) parts.push(`ทั้งคู่ ${retBothP.toLocaleString()}`);
+            retDescEl.innerText = parts.join(' • ');
+        } else {
+            retDescEl.innerText = 'เคยผ่านการอบรมมาก่อนแล้ว';
+        }
+    }
     if (upgEl) upgEl.innerText = upgP.toLocaleString();
     if (noteEl) {
         const projCnt = parseSafeNumber(publicPersonnelSummaryCache.projectsWithTrainees);
@@ -252,6 +265,9 @@ function renderPersonnelDashboard(res, yrFilter) {
     const uniq = parseSafeNumber(kpi.uniquePersons);
     const newP = parseSafeNumber(kpi.newPersons);
     const retP = parseSafeNumber(kpi.returningPersons);
+    const retSameP = parseSafeNumber(kpi.returningSameSportPersons);
+    const retCrossP = parseSafeNumber(kpi.returningCrossSportPersons);
+    const retBothP = parseSafeNumber(kpi.returningBothPersons);
     const upgP = parseSafeNumber(kpi.upgradedPersons);
     const l2l3NoteCnt = parseSafeNumber(kpi.l2l3FirstSeenNoteCount);
 
@@ -273,6 +289,16 @@ function renderPersonnelDashboard(res, yrFilter) {
     document.getElementById('pkpi-new-pct').innerText = `${newPct}%`;
     document.getElementById('pkpi-returning').innerText = retP.toLocaleString();
     document.getElementById('pkpi-returning-pct').innerText = `${retPct}%`;
+    const retSplitEl = document.getElementById('pkpi-returning-split');
+    if (retSplitEl) {
+        if (retP > 0 && (retSameP + retCrossP + retBothP) > 0) {
+            const splitParts = [`🎯 กีฬาเดิม: ${retSameP.toLocaleString()}`, `🔀 ข้ามกีฬา: ${retCrossP.toLocaleString()}`];
+            if (retBothP > 0) splitParts.push(`ทั้งคู่: ${retBothP.toLocaleString()}`);
+            retSplitEl.innerText = splitParts.join(' • ');
+        } else {
+            retSplitEl.innerText = retP > 0 ? 'เคยผ่านการอบรมมาก่อนแล้ว' : 'ยังไม่มีบุคลากรเดิมในช่วงนี้';
+        }
+    }
     document.getElementById('pkpi-new-desc').innerText = yrFilter
         ? `ยังไม่เคยมีประวัติผ่านอบรมก่อนปีงบ ${yrFilter}`
         : 'อบรม 1 โครงการ (ยังไม่พบประวัติต่อเนื่องหลายครั้ง)';
@@ -365,6 +391,70 @@ function getPersLevelBadgeHtml(lv) {
     return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500">-</span>';
 }
 
+function formatShortSportLabel(name) {
+    let s = String(name || '').trim();
+    if (!s) return '-';
+    s = s.replace(/ในพระบรมราชูปถัมภ์/g, '')
+        .replace(/ในพระราชูปถัมภ์/g, '')
+        .replace(/แห่งประเทศไทย/g, '')
+        .trim();
+    if (s.startsWith('สมาคมกีฬา')) {
+        const rest = s.slice('สมาคมกีฬา'.length).trim();
+        if (rest) s = rest;
+    }
+    s = s.replace(/\s+/g, ' ').trim() || String(name || '').trim();
+    return s.length > 26 ? `${s.slice(0, 25)}…` : s;
+}
+
+function deriveSportsTrained(person) {
+    if (person && Array.isArray(person.sportsTrained) && person.sportsTrained.length > 0) {
+        return person.sportsTrained;
+    }
+    const map = {};
+    const order = [];
+    const rankMap = { L1: 1, L2: 2, L3: 3 };
+    const hist = (person && Array.isArray(person.history)) ? person.history : [];
+    hist.forEach(h => {
+        if (!h || !h.isPassed) return;
+        const sp = h.subCategory || 'ไม่ระบุสมาคม';
+        if (!map[sp]) {
+            map[sp] = { subCategory: sp, count: 0, highestLevel: 'unassigned', _r: -1 };
+            order.push(sp);
+        }
+        map[sp].count++;
+        const r = rankMap[h.trainingLevel] || 0;
+        if (r > map[sp]._r) {
+            map[sp]._r = r;
+            map[sp].highestLevel = h.trainingLevel || 'unassigned';
+        }
+    });
+    return order.map(sp => ({ subCategory: map[sp].subCategory, count: map[sp].count, highestLevel: map[sp].highestLevel }));
+}
+
+function renderPersonnelSportBadgesHtml(sportsTrained) {
+    const list = Array.isArray(sportsTrained) ? sportsTrained : [];
+    if (list.length === 0) return '<span class="text-xs text-gray-400">-</span>';
+    const isMulti = list.length >= 2;
+    const shown = list.slice(0, 3);
+    const pills = shown.map(s => {
+        const full = String(s.subCategory || 'ไม่ระบุสมาคม');
+        const shortLabel = formatShortSportLabel(full);
+        const cnt = parseSafeNumber(s.count) || 1;
+        const lvlNote = s.highestLevel && s.highestLevel !== 'unassigned' ? ` • สูงสุด ${s.highestLevel}` : '';
+        const title = `${full} (ผ่าน ${cnt} ครั้ง${lvlNote})`;
+        const cls = isMulti
+            ? 'bg-teal-50 text-teal-800 border-teal-200'
+            : (cnt >= 2 ? 'bg-indigo-50 text-indigo-800 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200');
+        const cntTag = cnt > 1 ? ` <span class="opacity-75 font-mono">×${cnt}</span>` : '';
+        return `<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${cls}" title="${escapeHtml(title)}">🏅 ${escapeHtml(shortLabel)}${cntTag}</span>`;
+    });
+    if (list.length > 3) {
+        const restTitle = list.slice(3).map(s => `${s.subCategory} (×${parseSafeNumber(s.count) || 1})`).join(', ');
+        pills.push(`<span class="inline-flex items-center px-2 py-0.5 rounded-full border bg-gray-100 text-gray-700 border-gray-300 text-[10px] font-bold" title="${escapeHtml(restTitle)}">+${list.length - 3} กีฬา</span>`);
+    }
+    return `<div class="flex flex-wrap gap-1 max-w-[260px]">${pills.join('')}</div>`;
+}
+
 function renderPersonnelDirectoryTable() {
     const tbody = document.getElementById('personnelDirectoryBody');
     const infoEl = document.getElementById('personnelDirCountInfo');
@@ -379,18 +469,34 @@ function renderPersonnelDirectoryTable() {
     }
 
     if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-gray-400">ไม่พบประวัติบุคลากรที่ตรงกับเงื่อนไข</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-gray-400">ไม่พบประวัติบุคลากรที่ตรงกับเงื่อนไข</td></tr>';
         return;
     }
 
     tbody.innerHTML = list.map((p, idx) => {
         const fullName = `${p.prefix || ''}${p.firstName || ''} ${p.lastName || ''}`.trim();
-        const statusBadge = p.isReturning
-            ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800">🔁 เดิม (${p.totalPassedCount} ครั้ง)</span>`
-            : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">🆕 หน้าใหม่</span>`;
+        const sports = deriveSportsTrained(p);
+        const sportCount = parseSafeNumber(p.distinctSportsCount) || sports.length;
+        const rType = p.returningType || (p.isReturning ? (sportCount >= 2 ? 'cross_sport' : 'same_sport') : 'new');
+
+        let statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">🆕 หน้าใหม่</span>`;
+        let retSubPill = '';
+        if (p.isReturning) {
+            const isCrossOnly = rType === 'cross_sport';
+            const badgeCls = isCrossOnly ? 'bg-teal-100 text-teal-800' : 'bg-indigo-100 text-indigo-800';
+            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badgeCls}">🔁 เดิม (${p.totalPassedCount} ครั้ง)</span>`;
+            if (rType === 'both') {
+                retSubPill = '<div class="mt-1"><span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">🎯 กีฬาเดิม + 🔀 ข้ามกีฬา</span></div>';
+            } else if (isCrossOnly) {
+                retSubPill = `<div class="mt-1"><span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200">🔀 ข้ามกีฬา (${sportCount} กีฬา)</span></div>`;
+            } else {
+                retSubPill = '<div class="mt-1"><span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">🎯 กีฬาเดิม</span></div>';
+            }
+        }
         const upgPill = p.isUpgraded
             ? '<div class="mt-1"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">⬆️ อัปเกรดระดับ</span></div>'
             : (p.l2l3FirstSeen ? '<div class="mt-1"><span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-50 text-amber-800 border border-amber-200" title="ยังไม่พบประวัติ L1 ในระบบ">เริ่มที่ L2/L3</span></div>' : '');
+        const sportsHtml = renderPersonnelSportBadgesHtml(sports);
         const trailHtml = (p.levelTrail && p.levelTrail.length > 0)
             ? p.levelTrail.map(lv => getPersLevelBadgeHtml(lv)).join(' <span class="text-gray-400 text-[10px]">→</span> ')
             : getPersLevelBadgeHtml(p.highestLevel);
@@ -408,7 +514,8 @@ function renderPersonnelDirectoryTable() {
                 <div class="font-bold text-gray-800">${escapeHtml(fullName || '-')}</div>
                 <div class="mt-0.5">${idBadge}</div>
             </td>
-            <td class="p-3 text-center">${statusBadge}${upgPill}</td>
+            <td class="p-3 text-center">${statusBadge}${retSubPill}${upgPill}</td>
+            <td class="p-3">${sportsHtml}</td>
             <td class="p-3"><div class="flex items-center flex-wrap gap-1">${trailHtml}</div></td>
             <td class="p-3 text-xs">
                 <div class="font-medium text-gray-800">${escapeHtml(p.roleType || '-')} (${escapeHtml(p.gender || '-')})</div>
@@ -429,20 +536,25 @@ function renderPersonnelByAssocTable() {
     const list = (personnelAnalyticsCache.byAssociation || []).filter(r => !q || String(r.subCategory || '').toLowerCase().includes(q));
 
     if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-gray-400">ไม่พบข้อมูลสรุปรายสมาคม</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-gray-400">ไม่พบข้อมูลสรุปรายสมาคม</td></tr>';
         return;
     }
 
     tbody.innerHTML = list.map((r, idx) => {
-        const newPct = r.uniquePersons > 0 ? ((r.newPersons / r.uniquePersons) * 100).toFixed(0) : '0';
-        const retPct = r.uniquePersons > 0 ? ((r.returningPersons / r.uniquePersons) * 100).toFixed(0) : '0';
+        const u = parseSafeNumber(r.uniquePersons);
+        const sameCnt = r.returningSameSport != null ? parseSafeNumber(r.returningSameSport) : parseSafeNumber(r.returningPersons);
+        const crossCnt = parseSafeNumber(r.returningCrossSport);
+        const newPct = u > 0 ? ((r.newPersons / u) * 100).toFixed(0) : '0';
+        const samePct = u > 0 ? ((sameCnt / u) * 100).toFixed(0) : '0';
+        const crossPct = u > 0 ? ((crossCnt / u) * 100).toFixed(0) : '0';
         return `<tr class="hover:bg-blue-50/40">
             <td class="p-3 text-center text-gray-400 font-mono">${idx + 1}</td>
             <td class="p-3 font-medium text-gray-800">${escapeHtml(r.subCategory)}</td>
             <td class="p-3 text-right font-mono">${r.enrollments.toLocaleString()}</td>
-            <td class="p-3 text-right font-mono font-bold text-gray-900">${r.uniquePersons.toLocaleString()}</td>
+            <td class="p-3 text-right font-mono font-bold text-gray-900">${u.toLocaleString()}</td>
             <td class="p-3 text-right font-mono font-bold text-emerald-700">${r.newPersons.toLocaleString()} <span class="text-[10px] font-normal text-gray-500">(${newPct}%)</span></td>
-            <td class="p-3 text-right font-mono font-bold text-indigo-700">${r.returningPersons.toLocaleString()} <span class="text-[10px] font-normal text-gray-500">(${retPct}%)</span></td>
+            <td class="p-3 text-right font-mono font-bold text-indigo-700">${sameCnt.toLocaleString()} <span class="text-[10px] font-normal text-gray-500">(${samePct}%)</span></td>
+            <td class="p-3 text-right font-mono font-bold text-teal-700">${crossCnt.toLocaleString()} <span class="text-[10px] font-normal text-gray-500">(${crossPct}%)</span></td>
             <td class="p-3 text-right font-mono font-bold text-purple-700">${r.upgradedPersons.toLocaleString()}</td>
         </tr>`;
     }).join('');
@@ -454,20 +566,41 @@ function openPersonnelDetailModal(personKey) {
     if (!p) { showToast('ไม่พบข้อมูลประวัติบุคคลนี้', true); return; }
 
     const fullName = `${p.prefix || ''}${p.firstName || ''} ${p.lastName || ''}`.trim();
+    const sports = deriveSportsTrained(p);
+    const sportCount = parseSafeNumber(p.distinctSportsCount) || sports.length;
+    const rType = p.returningType || (p.isReturning ? (sportCount >= 2 ? 'cross_sport' : 'same_sport') : 'new');
+
     document.getElementById('persModalFullName').innerText = `🎓 ${fullName || '-'}`;
     const badgeEl = document.getElementById('persModalStatusBadge');
     if (badgeEl) {
-        badgeEl.className = p.isReturning
-            ? 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-indigo-500/30 border border-indigo-200/50 text-white'
-            : 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-500/30 border border-emerald-200/50 text-white';
-        badgeEl.innerText = p.isReturning ? `🔁 บุคลากรเดิม (ผ่าน ${p.totalPassedCount} ครั้ง)` : '🆕 บุคลากรหน้าใหม่';
+        if (!p.isReturning) {
+            badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-500/30 border border-emerald-200/50 text-white';
+            badgeEl.innerText = '🆕 บุคลากรหน้าใหม่';
+        } else if (rType === 'both') {
+            badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-sky-500/30 border border-sky-200/50 text-white';
+            badgeEl.innerText = `🔁 เดิม ${p.totalPassedCount} ครั้ง (🎯 กีฬาเดิม + 🔀 ข้ามกีฬา)`;
+        } else if (rType === 'cross_sport') {
+            badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-teal-500/30 border border-teal-200/50 text-white';
+            badgeEl.innerText = `🔁 เดิม ${p.totalPassedCount} ครั้ง (🔀 ข้ามกีฬา ${sportCount} กีฬา)`;
+        } else {
+            badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-bold bg-indigo-500/30 border border-indigo-200/50 text-white';
+            badgeEl.innerText = `🔁 เดิม ${p.totalPassedCount} ครั้ง (🎯 กีฬาเดิม)`;
+        }
     }
     document.getElementById('persModalSubInfo').innerText = `เลขบัตร (PDPA): ${p.citizenId || 'ไม่ได้ระบุ (จับคู่จากชื่อ-สกุล)'}${p.phone ? ' • 📞 ' + p.phone : ''}`;
+
+    const modalSportsHtml = sports.length > 0
+        ? `<div class="sm:col-span-3 p-3 rounded-xl bg-teal-50/60 border border-teal-200">
+            <div class="text-xs text-teal-800 font-bold mb-1.5">🏅 ชนิดกีฬา / สมาคมที่ผ่านการอบรม (${sports.length} รายการ)</div>
+            <div class="flex flex-wrap gap-1.5">${sports.map(s => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-teal-200 text-xs font-semibold text-teal-900">🏅 ${escapeHtml(s.subCategory)} <span class="text-[11px] font-mono text-teal-700">×${parseSafeNumber(s.count) || 1}</span></span>`).join('')}</div>
+           </div>`
+        : '';
 
     document.getElementById('persModalProfileMeta').innerHTML = `
         <div class="p-3 rounded-xl bg-gray-50 border border-gray-200"><div class="text-xs text-gray-400">ประเภทบุคลากร / เพศ</div><div class="font-bold text-gray-800 mt-0.5">${escapeHtml(p.roleType || '-')} (${escapeHtml(p.gender || '-')})</div></div>
         <div class="p-3 rounded-xl bg-gray-50 border border-gray-200"><div class="text-xs text-gray-400">สังกัด / จังหวัด</div><div class="font-bold text-gray-800 mt-0.5">${escapeHtml(p.organization || '-')}${p.province ? ` (${escapeHtml(p.province)})` : ''}</div></div>
         <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200"><div class="text-xs text-indigo-700 font-bold">ระดับสูงสุด / ผ่านสะสม</div><div class="mt-0.5 flex items-center gap-2">${getPersLevelBadgeHtml(p.highestLevel)} <span class="font-bold text-indigo-950">ผ่าน ${p.totalPassedCount} โครงการ</span></div></div>
+        ${modalSportsHtml}
     `;
 
     const histBody = document.getElementById('personnelTimelineBody');
@@ -477,12 +610,14 @@ function openPersonnelDetailModal(personKey) {
         const dotCls = h.entryType === 'new'
             ? 'bg-emerald-600 text-white'
             : h.entryType === 'returning'
-                ? 'bg-indigo-600 text-white'
+                ? (h.isCrossSport ? 'bg-teal-600 text-white' : 'bg-indigo-600 text-white')
                 : 'bg-gray-400 text-white';
         const stepPill = h.entryType === 'new'
             ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">🆕 หน้าใหม่ (ครั้งแรก)</span>'
             : h.entryType === 'returning'
-                ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">🔁 ต่อยอด (ครั้งที่ ${h.occurrenceNo})</span>`
+                ? (h.isCrossSport
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800">🔀 ข้ามชนิดกีฬา (ครั้งที่ ${h.occurrenceNo})</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">🎯 ต่อยอดกีฬาเดิม (ครั้งที่ ${h.sportOccurrenceNo || h.occurrenceNo} ในกีฬานี้)</span>`)
                 : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">${escapeHtml(h.resultStatus)}</span>`;
         const upgTag = h.isLevelUpgrade
             ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">⬆️ อัปเกรดระดับ</span>'
@@ -532,22 +667,31 @@ function exportPersonnelByAssocExcel() {
     const yrFilter = (document.getElementById('globalFilterYear') || {}).value || '';
     const yrLabel = yrFilter ? `ปีงบ_${yrFilter}` : 'รวมทุกปีงบ';
     const kpi = personnelAnalyticsCache.kpi || {};
-    const headers = ['ลำดับ', 'สมาคมกีฬา / หลักสูตร', 'ผ่านอบรม (ครั้ง)', 'บุคลากรไม่ซ้ำคน (Unique)', 'หน้าใหม่ (คน)', 'สัดส่วนหน้าใหม่ (%)', 'บุคลากรเดิม (คน)', 'สัดส่วนเดิม (%)', 'อัปเกรดระดับ L1→L3 (คน)'];
+    const headers = ['ลำดับ', 'สมาคมกีฬา / หลักสูตร', 'ผ่านอบรม (ครั้ง)', 'บุคลากรไม่ซ้ำคน (Unique)', 'หน้าใหม่ (คน)', 'สัดส่วนหน้าใหม่ (%)', 'เดิม-กีฬาเดิม (คน)', 'สัดส่วนกีฬาเดิม (%)', 'เดิม-ข้ามกีฬา (คน)', 'สัดส่วนข้ามกีฬา (%)', 'อัปเกรดระดับ L1→L3 (คน)'];
     const aoa = [headers];
     personnelAnalyticsCache.byAssociation.forEach((r, idx) => {
-        const newPct = r.uniquePersons > 0 ? Number(((r.newPersons / r.uniquePersons) * 100).toFixed(1)) : 0;
-        const retPct = r.uniquePersons > 0 ? Number(((r.returningPersons / r.uniquePersons) * 100).toFixed(1)) : 0;
-        aoa.push([idx + 1, r.subCategory, r.enrollments, r.uniquePersons, r.newPersons, newPct, r.returningPersons, retPct, r.upgradedPersons]);
+        const u = parseSafeNumber(r.uniquePersons);
+        const sameCnt = r.returningSameSport != null ? parseSafeNumber(r.returningSameSport) : parseSafeNumber(r.returningPersons);
+        const crossCnt = parseSafeNumber(r.returningCrossSport);
+        const newPct = u > 0 ? Number(((r.newPersons / u) * 100).toFixed(1)) : 0;
+        const samePct = u > 0 ? Number(((sameCnt / u) * 100).toFixed(1)) : 0;
+        const crossPct = u > 0 ? Number(((crossCnt / u) * 100).toFixed(1)) : 0;
+        aoa.push([idx + 1, r.subCategory, r.enrollments, u, r.newPersons, newPct, sameCnt, samePct, crossCnt, crossPct, r.upgradedPersons]);
     });
     aoa.push([]);
     const totUniq = parseSafeNumber(kpi.uniquePersons);
+    const totRetSame = kpi.returningSameSportPersons != null ? parseSafeNumber(kpi.returningSameSportPersons) : parseSafeNumber(kpi.returningPersons);
+    const totRetCross = parseSafeNumber(kpi.returningCrossSportPersons);
+    const totRetBoth = parseSafeNumber(kpi.returningBothPersons);
     const totNewPct = totUniq > 0 ? Number(((parseSafeNumber(kpi.newPersons) / totUniq) * 100).toFixed(1)) : 0;
-    const totRetPct = totUniq > 0 ? Number(((parseSafeNumber(kpi.returningPersons) / totUniq) * 100).toFixed(1)) : 0;
-    aoa.push(['รวมทั้งระบบ', `(Unique จริงข้ามสมาคมอาจน้อยกว่าผลรวมรายแถว)`, parseSafeNumber(kpi.totalEnrollments), totUniq, parseSafeNumber(kpi.newPersons), totNewPct, parseSafeNumber(kpi.returningPersons), totRetPct, parseSafeNumber(kpi.upgradedPersons)]);
+    const totSamePct = totUniq > 0 ? Number(((totRetSame / totUniq) * 100).toFixed(1)) : 0;
+    const totCrossPct = totUniq > 0 ? Number(((totRetCross / totUniq) * 100).toFixed(1)) : 0;
+    const bothNote = totRetBoth > 0 ? `; เดิมทั้ง 2 แบบ ${totRetBoth} คน` : '';
+    aoa.push(['รวมทั้งระบบ', `(Unique จริงข้ามสมาคมอาจน้อยกว่าผลรวมรายแถว${bothNote})`, parseSafeNumber(kpi.totalEnrollments), totUniq, parseSafeNumber(kpi.newPersons), totNewPct, totRetSame, totSamePct, totRetCross, totCrossPct, parseSafeNumber(kpi.upgradedPersons)]);
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 8 }, { wch: 45 }, { wch: 16 }, { wch: 22 }, { wch: 15 }, { wch: 18 }, { wch: 15 }, { wch: 15 }, { wch: 20 }];
+    ws['!cols'] = [{ wch: 8 }, { wch: 45 }, { wch: 16 }, { wch: 22 }, { wch: 15 }, { wch: 18 }, { wch: 17 }, { wch: 18 }, { wch: 17 }, { wch: 18 }, { wch: 20 }];
     XLSX.utils.book_append_sheet(wb, ws, 'หน้าใหม่_vs_เดิม');
     XLSX.writeFile(wb, `สรุปบุคลากรหน้าใหม่_vs_เดิม_${yrLabel}_SRTD.xlsx`);
     showToast('Export รายงานบุคลากรหน้าใหม่ vs เดิมเรียบร้อยแล้ว');
@@ -570,16 +714,28 @@ function exportPersonnelExecutivePdf() {
     const uniq = parseSafeNumber(kpi.uniquePersons);
     const newP = parseSafeNumber(kpi.newPersons);
     const retP = parseSafeNumber(kpi.returningPersons);
+    const retSameP = kpi.returningSameSportPersons != null ? parseSafeNumber(kpi.returningSameSportPersons) : retP;
+    const retCrossP = parseSafeNumber(kpi.returningCrossSportPersons);
+    const retBothP = parseSafeNumber(kpi.returningBothPersons);
     const upgP = parseSafeNumber(kpi.upgradedPersons);
     const newPct = uniq > 0 ? ((newP / uniq) * 100).toFixed(1) : '0.0';
     const retPct = uniq > 0 ? ((retP / uniq) * 100).toFixed(1) : '0.0';
+    const retSamePct = uniq > 0 ? ((retSameP / uniq) * 100).toFixed(1) : '0.0';
+    const retCrossPct = uniq > 0 ? ((retCrossP / uniq) * 100).toFixed(1) : '0.0';
 
     const yrFilter = (document.getElementById('globalFilterYear') || {}).value || '';
     const assocFilter = (document.getElementById('personnelAssocFilter') || {}).value || '';
     const roleFilter = (document.getElementById('personnelRoleFilter') || {}).value || '';
     const levelFilter = (document.getElementById('personnelLevelFilter') || {}).value || '';
     const statusFilter = (document.getElementById('personnelStatusFilter') || {}).value || '';
-    const statusLabels = { new: 'เฉพาะหน้าใหม่', returning: 'เฉพาะบุคลากรเดิม', upgraded: 'เฉพาะผู้อัปเกรดระดับ' };
+    const statusLabels = {
+        new: 'เฉพาะหน้าใหม่',
+        returning: 'เฉพาะบุคลากรเดิม',
+        returning_same: 'เดิมในชนิดกีฬาเดียวกัน',
+        returning_cross: 'เดิมข้ามชนิดกีฬา',
+        multi_sport: 'ผ่านหลายชนิดกีฬา (≥2 กีฬา)',
+        upgraded: 'เฉพาะผู้อัปเกรดระดับ'
+    };
     const scopeParts = [
         yrFilter ? `ปีงบประมาณ พ.ศ. ${yrFilter}` : 'ทุกปีงบประมาณ',
         assocFilter || 'ทุกสมาคม/หลักสูตร',
@@ -608,18 +764,22 @@ function exportPersonnelExecutivePdf() {
     const assocList = Array.isArray(res.byAssociation) ? res.byAssociation : [];
     const assocRows = assocList.map((r, i) => {
         const u = parseSafeNumber(r.uniquePersons);
+        const sameCnt = r.returningSameSport != null ? parseSafeNumber(r.returningSameSport) : parseSafeNumber(r.returningPersons);
+        const crossCnt = parseSafeNumber(r.returningCrossSport);
         const np = u > 0 ? ((parseSafeNumber(r.newPersons) / u) * 100).toFixed(1) : '0.0';
-        const rp = u > 0 ? ((parseSafeNumber(r.returningPersons) / u) * 100).toFixed(1) : '0.0';
+        const sp = u > 0 ? ((sameCnt / u) * 100).toFixed(1) : '0.0';
+        const cp = u > 0 ? ((crossCnt / u) * 100).toFixed(1) : '0.0';
         return `<tr>
             <td class="text-center">${i + 1}</td>
             <td>${escapeHtml(r.subCategory || '-')}</td>
             <td class="text-right">${parseSafeNumber(r.enrollments).toLocaleString()}</td>
             <td class="text-right"><b>${u.toLocaleString()}</b></td>
             <td class="text-right" style="color:#047857;font-weight:700">${parseSafeNumber(r.newPersons).toLocaleString()} (${np}%)</td>
-            <td class="text-right" style="color:#4338ca;font-weight:700">${parseSafeNumber(r.returningPersons).toLocaleString()} (${rp}%)</td>
+            <td class="text-right" style="color:#4338ca;font-weight:700">${sameCnt.toLocaleString()} (${sp}%)</td>
+            <td class="text-right" style="color:#0f766e;font-weight:700">${crossCnt.toLocaleString()} (${cp}%)</td>
             <td class="text-right" style="color:#7e22ce;font-weight:700">${parseSafeNumber(r.upgradedPersons).toLocaleString()}</td>
         </tr>`;
-    }).join('') || '<tr><td colspan="7" class="text-center">ไม่มีข้อมูลรายสมาคม</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="text-center">ไม่มีข้อมูลรายสมาคม</td></tr>';
 
     const html = `<!DOCTYPE html>
 <html lang="th">
@@ -675,7 +835,7 @@ tfoot td { background: #eff6ff; font-weight: 700; color: #1e3a8a; }
 <div class="card"><div class="lbl">ผ่านอบรมสะสม (ครั้ง/ที่นั่ง)</div><div class="val">${totalEnr.toLocaleString()}</div><div class="sub">นับผู้มีผลประเมิน "ผ่านการอบรม"</div></div>
 <div class="card"><div class="lbl">บุคลากรตัวจริงไม่ซ้ำคน (Unique)</div><div class="val">${uniq.toLocaleString()} คน</div><div class="sub">จับคู่เลขบัตร 13 หลัก + ชื่อ-สกุล</div></div>
 <div class="card"><div class="lbl">🆕 บุคลากรหน้าใหม่</div><div class="val" style="color:#047857">${newP.toLocaleString()} คน (${newPct}%)</div><div class="sub">ยังไม่เคยมีประวัติอบรมในปีก่อน</div></div>
-<div class="card"><div class="lbl">🔁 บุคลากรเดิม (ต่อยอด)</div><div class="val" style="color:#4338ca">${retP.toLocaleString()} คน (${retPct}%)</div><div class="sub">⬆️ อัปเกรดระดับ (L1→L3): ${upgP.toLocaleString()} คน</div></div>
+<div class="card"><div class="lbl">🔁 บุคลากรเดิม (ต่อยอด)</div><div class="val" style="color:#4338ca">${retP.toLocaleString()} คน (${retPct}%)</div><div class="sub">🎯 กีฬาเดิม ${retSameP.toLocaleString()} • 🔀 ข้ามกีฬา ${retCrossP.toLocaleString()}${retBothP > 0 ? ` • ทั้งคู่ ${retBothP.toLocaleString()}` : ''} • ⬆️ อัปเกรด ${upgP.toLocaleString()}</div></div>
     </div>
     <div class="two-col">
 <div class="box">
@@ -711,19 +871,21 @@ tfoot td { background: #eff6ff; font-weight: 700; color: #1e3a8a; }
             <th>สมาคมกีฬา / หลักสูตร</th>
             <th class="text-right" style="width:75px">ผ่าน (ครั้ง)</th>
             <th class="text-right" style="width:80px">ไม่ซ้ำคน</th>
-            <th class="text-right" style="width:95px">🆕 หน้าใหม่</th>
-            <th class="text-right" style="width:95px">🔁 เดิม</th>
-            <th class="text-right" style="width:80px">⬆️ อัปเกรด</th>
+            <th class="text-right" style="width:90px">🆕 หน้าใหม่</th>
+            <th class="text-right" style="width:92px">🎯 เดิม (กีฬาเดิม)</th>
+            <th class="text-right" style="width:92px">🔀 เดิม (ข้ามกีฬา)</th>
+            <th class="text-right" style="width:76px">⬆️ อัปเกรด</th>
         </tr>
     </thead>
     <tbody>${assocRows}</tbody>
     <tfoot>
         <tr>
-            <td colspan="2">รวมทั้งระบบ (ตัดซ้ำข้ามสมาคมแล้ว)</td>
+            <td colspan="2">รวมทั้งระบบ (ตัดซ้ำข้ามสมาคมแล้ว${retBothP > 0 ? ` • เดิมทั้ง 2 แบบ ${retBothP.toLocaleString()} คน` : ''})</td>
             <td class="text-right">${totalEnr.toLocaleString()}</td>
             <td class="text-right">${uniq.toLocaleString()}</td>
             <td class="text-right">${newP.toLocaleString()} (${newPct}%)</td>
-            <td class="text-right">${retP.toLocaleString()} (${retPct}%)</td>
+            <td class="text-right">${retSameP.toLocaleString()} (${retSamePct}%)</td>
+            <td class="text-right">${retCrossP.toLocaleString()} (${retCrossPct}%)</td>
             <td class="text-right">${upgP.toLocaleString()}</td>
         </tr>
     </tfoot>
